@@ -1,0 +1,20 @@
+import type { Entry, EntryType } from "../api/types";
+import { formatPesos } from "../format/peso";
+import { TYPE_LABELS } from "./describe-entry";
+
+const TYPE_CLASSES: Record<EntryType, string> = {
+  income: "text-income",
+  expense: "text-danger",
+};
+
+/** The type and amount of the entry that a notification is about. */
+export function NotifiedAmount({ entry }: { entry: Entry }) {
+  return (
+    <span>
+      <span className="text-sm font-normal text-faded">{TYPE_LABELS[entry.entryType]}</span>{" "}
+      <span className={`font-semibold tabular-nums ${TYPE_CLASSES[entry.entryType]}`}>
+        {formatPesos(entry.amountCentavos)}
+      </span>
+    </span>
+  );
+}

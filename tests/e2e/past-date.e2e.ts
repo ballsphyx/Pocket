@@ -3,11 +3,12 @@ import { formatDateTime } from "../../src/format/date-time";
 import { startWithoutEntries } from "./support/app";
 import {
   button,
-  chooseOption,
   entryRow,
   entryRows,
   field,
+  fillInEntry,
   logEntry,
+  openNewEntry,
 } from "./support/screen";
 
 /** A local date as the date field expects it, counted in days from today. */
@@ -22,23 +23,17 @@ describe("Logging an entry for a past date and time", () => {
   before(startWithoutEntries);
 
   it("records the given date and time", async () => {
-    await field("Date").setValue(dateFromToday(-1));
-    await field("Time").setValue("18:30");
-    await logEntry({ amount: "10", category: "Food" });
+    await logEntry({ amount: "10", category: "Food", date: dateFromToday(-1), time: "18:30" });
 
     await expect(entryRow(1)).toHaveText(
       expect.stringContaining(formatDateTime(`${dateFromToday(-1)}T18:30`)),
     );
-    await expect(field("Date")).toHaveValue("");
-    await expect(field("Time")).toHaveValue("");
   });
 
   it("lists entries by when they happened, not by when they were saved", async () => {
     await logEntry({ amount: "20", category: "Food" });
     await expect(entryRows()).toBeElementsArrayOfSize(2);
-    await field("Date").setValue(dateFromToday(-2));
-    await field("Time").setValue("08:00");
-    await logEntry({ amount: "30", category: "Food" });
+    await logEntry({ amount: "30", category: "Food", date: dateFromToday(-2), time: "08:00" });
 
     await expect(entryRows()).toBeElementsArrayOfSize(3);
     await expect(entryRow(1)).toHaveText(/₱20\.00/);
@@ -47,10 +42,8 @@ describe("Logging an entry for a past date and time", () => {
   });
 
   it("rejects a future date and keeps the values", async () => {
-    await field("Amount").setValue("40");
-    await chooseOption("Category", "Food");
-    await field("Date").setValue(dateFromToday(1));
-    await field("Time").setValue("00:00");
+    await openNewEntry();
+    await fillInEntry({ amount: "40", category: "Food", date: dateFromToday(1), time: "00:00" });
 
     await button("Save expense").click();
 

@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import categories from "../../tests/fixtures/categories.json";
 import type { CommandError, Entry } from "../api/types";
 import { pressEscape } from "../test-helpers";
-import { EditEntryDialog } from "./EditEntryDialog";
+import { EntryFormDialog } from "./EntryFormDialog";
 
 const lunch: Entry = {
   id: 7,
@@ -26,11 +26,11 @@ const UNCHANGED_INPUT = {
 };
 
 function renderDialog(
-  props: Partial<Parameters<typeof EditEntryDialog>[0]> = {},
+  props: Partial<Parameters<typeof EntryFormDialog>[0]> = {},
 ): { onClose: ReturnType<typeof vi.fn> } {
   const onClose = vi.fn();
   render(
-    <EditEntryDialog
+    <EntryFormDialog
       entry={lunch}
       categories={categories}
       onSave={async () => null}
@@ -54,7 +54,7 @@ function failWith(error: CommandError) {
   return vi.fn(async () => error);
 }
 
-describe("EditEntryDialog", () => {
+describe("EntryFormDialog", () => {
   it("starts with the entry's current values", () => {
     renderDialog();
 
@@ -245,6 +245,38 @@ describe("EditEntryDialog", () => {
 
       expect(onClose).toHaveBeenCalledOnce();
       expect(onSave).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("for a new entry", () => {
+    function newForm() {
+      return within(screen.getByRole("dialog", { name: "New entry" }));
+    }
+
+    it("starts empty, on expense", () => {
+      renderDialog({ entry: undefined });
+
+      expect(newForm().getByRole("radio", { name: "Expense" })).toBeChecked();
+      expect(newForm().getByRole("textbox", { name: "Amount" })).toHaveValue("");
+      expect(newForm().getByRole("button", { name: "Save expense" })).toBeVisible();
+    });
+
+    it("closes at once when nothing was entered", async () => {
+      const { onClose } = renderDialog({ entry: undefined });
+
+      await userEvent.click(newForm().getByRole("button", { name: "Cancel" }));
+
+      expect(onClose).toHaveBeenCalledOnce();
+    });
+
+    it("asks before losing what was entered", async () => {
+      const { onClose } = renderDialog({ entry: undefined });
+      await userEvent.type(newForm().getByRole("textbox", { name: "Amount" }), "5");
+
+      pressEscape();
+
+      expect(discardQuestion()).toHaveTextContent("The new entry will not be saved.");
+      expect(onClose).not.toHaveBeenCalled();
     });
   });
 });

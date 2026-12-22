@@ -1,7 +1,7 @@
 # Pocket
 
-A desktop app for logging your income and expenses in Philippine pesos. It shows your Total Balance
-and keeps every entry on your own computer.
+A desktop app for logging your income and expenses in Philippine pesos. It keeps every entry on your
+own computer.
 
 Pocket runs on Windows, macOS, and Linux. It is built with Tauri, Rust, React, and SQLite.
 

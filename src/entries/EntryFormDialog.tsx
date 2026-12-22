@@ -5,22 +5,24 @@ import { Button } from "../components/Button";
 import { Dialog } from "../components/Dialog";
 import { EntryForm, type EntryFormHandle } from "./EntryForm";
 
-interface EditEntryDialogProps {
-  entry: Entry;
+interface EntryFormDialogProps {
+  /** The entry to edit. Without one, the dialog is for a new entry. */
+  entry?: Entry;
   categories: Categories;
-  /** Saves the changes, and returns the error if that fails. */
+  /** Saves the values, and returns the error if that fails. */
   onSave: (input: EntryInput) => Promise<CommandError | null>;
   onClose: () => void;
   fallbackFocus: RefObject<HTMLElement | null>;
 }
 
-export function EditEntryDialog({
+/** The form for a new or saved entry, over the page. Asks before closing would lose changes. */
+export function EntryFormDialog({
   entry,
   categories,
   onSave,
   onClose,
   fallbackFocus,
-}: EditEntryDialogProps) {
+}: EntryFormDialogProps) {
   const [isAskingToDiscard, setIsAskingToDiscard] = useState(false);
   const form = useRef<EntryFormHandle>(null);
 
@@ -43,7 +45,11 @@ export function EditEntryDialog({
 
   return (
     <>
-      <Dialog title="Edit entry" onCancel={handleCancel} fallbackFocus={fallbackFocus}>
+      <Dialog
+        title={entry ? "Edit entry" : "New entry"}
+        onCancel={handleCancel}
+        fallbackFocus={fallbackFocus}
+      >
         <EntryForm
           ref={form}
           entry={entry}
@@ -55,7 +61,11 @@ export function EditEntryDialog({
       {isAskingToDiscard && (
         <Dialog title="Discard your changes?" onCancel={() => setIsAskingToDiscard(false)}>
           <div className="flex flex-col gap-3">
-            <p className="mb-1">The entry will stay as it was before you opened it.</p>
+            <p className="mb-1">
+              {entry
+                ? "The entry will stay as it was before you opened it."
+                : "The new entry will not be saved."}
+            </p>
             <Button onClick={() => setIsAskingToDiscard(false)}>Keep editing</Button>
             <Button variant="danger" onClick={handleDiscard}>
               Discard changes
