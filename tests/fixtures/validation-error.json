@@ -1,0 +1,9 @@
+{
+  "kind": "validation",
+  "fields": [
+    { "field": "amount", "message": "Enter an amount." },
+    { "field": "category", "message": "Choose a category." },
+    { "field": "note", "message": "Shorten the note." },
+    { "field": "dateTime", "message": "Enter both a date and a time." }
+  ]
+}

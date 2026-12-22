@@ -1,0 +1,38 @@
+[package]
+name = "pocket"
+version = "0.1.0"
+description = "Log income and expenses and see your Total Balance"
+edition = "2024"
+rust-version = "1.92"
+publish = false
+
+[lib]
+# A different name from the binary, because Windows cannot build both with the same one
+name = "pocket_lib"
+
+[features]
+# Lets the end-to-end tests control the app. Never enable this in a release build
+e2e = ["dep:tauri-plugin-wdio-webdriver"]
+
+[build-dependencies]
+tauri-build = { version = "2.8", features = [] }
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
+rusqlite_migration = "2.9"
+serde = { version = "1", features = ["derive"] }
+tauri = { version = "2.13", features = [] }
+tauri-plugin-wdio-webdriver = { version = "2", optional = true }
+thiserror = "2"
+
+[dev-dependencies]
+serde_json = "1"
+tauri = { version = "2.13", features = ["test"] }
+tempfile = "3"
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+unwrap_used = "deny"

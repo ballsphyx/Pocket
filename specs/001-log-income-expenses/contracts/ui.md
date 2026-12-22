@@ -7,7 +7,7 @@ One screen holds the Total Balance, the entry form, and the list.
 | Window width | Layout |
 |---|---|
 | 360 to 767 pixels | One column: balance, form, list |
-| 768 pixels and up | Balance across the top, with form and list side by side |
+| 768 pixels and up | Form on the left. Balance on the right, with the list below it |
 
 The window cannot be made narrower than 360 pixels. Long notes wrap, and nothing scrolls sideways.
 

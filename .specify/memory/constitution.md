@@ -58,16 +58,15 @@ Every feature MUST be tested at all three levels:
 Rationale: each level catches failures that the others miss, especially across the Rust and
 TypeScript boundary.
 
-### VII. Responsive and Consistent UI
+### VII. User Interface Design
 
-- Every screen MUST remain usable at all supported window sizes, with no clipped content or
-  unintended horizontal scrolling.
-- Colors, spacing, and typography MUST come from the shared Tailwind theme. One-off values require a
-  stated reason.
-- Existing shared components MUST be reused before new ones are created. The same kind of element
-  MUST look and behave the same on every screen.
+- Every screen, dialog, and component MUST follow every rule in `Designs/design.md`. Read it before
+  any UI work.
+- UI design rules MUST be written only in `Designs/design.md`. Its rules have the same authority as
+  the principles in this constitution.
 
-Rationale: shared building blocks keep the interface predictable for users and cheap to change.
+Rationale: one place for design rules keeps them complete and easy to find, and cannot contradict a
+second copy.
 
 ## Technology Stack
 
@@ -84,18 +83,20 @@ Rationale: shared building blocks keep the interface predictable for users and c
 2. Write the tests and confirm that they fail.
 3. Implement until those tests pass.
 4. Run the unit, integration, and end-to-end suites. All MUST pass before the work is merged.
-5. Review the change against every principle in this constitution.
+5. Review the change against every principle in this constitution and, for UI work, every rule in
+   `Designs/design.md`.
 
 ## Governance
 
 - **Authority**: This constitution takes precedence over other project practices and guidance.
-- **Amendments**: A change MUST be made in this file, with its reason recorded in the commit message
-  or pull request, and MUST be approved by the project owner. If existing code no longer complies,
-  the amendment MUST say how it will be brought into line.
+- **Amendments**: A change MUST be made in this file or, for a UI design rule, in `Designs/design.md`.
+  Its reason MUST be recorded in the commit message or pull request, and it MUST be approved by the
+  project owner. If existing code no longer complies, the amendment MUST say how it will be brought
+  into line. Changing a design rule also gives this constitution a new version.
 - **Versioning**: Versions follow semantic versioning. MAJOR removes or redefines a principle or
   governance rule incompatibly, MINOR adds or materially expands a principle or section, and PATCH
   clarifies wording without changing meaning.
 - **Compliance**: Every implementation plan and code review MUST check compliance. An exception MUST
   be documented with its reason and the simpler compliant alternative that was rejected.
 
-**Version**: 1.1.0 | **Ratified**: 2026-12-23 | **Last Amended**: 2026-12-23
+**Version**: 1.3.0 | **Ratified**: 2026-12-23 | **Last Amended**: 2026-12-23

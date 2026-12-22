@@ -48,8 +48,19 @@ Versions were checked against npm and crates.io on 2026-12-23.
 - **Rationale**: A single combined field reports an incomplete value as empty, which would silently
   save the current time. Separate fields let the app detect a missing half. Each field's browser
   "bad input" state must also block saving.
-- **To verify early**: How WebKitGTK on Linux renders these fields. If it falls back to plain text,
-  format hints are shown, and Rust's validation still applies.
+- **Verified on Linux** (2026-12-23, WebKitGTK 2.54 in the real app, with native key presses):
+  - Both fields work as real pickers with separate parts (12/23/2026 and 6:30 PM), so no format hints
+    or picker library are needed. Tab and the arrow keys move between parts; typing does not.
+  - A half-filled field, or an impossible date such as February 31, has the value `""`, exactly like an
+    empty one, and sends no input event if it was empty before. Only `validity.badInput` reveals it.
+  - Setting the value of a half-filled field to `""` leaves the half-filled parts in place.
+  - An empty field shows an example date in a pale color with a contrast of 2.42:1, below the required
+    4.5:1. The theme gives it the secondary text color instead.
+  - The fields never match `:focus-visible`, so the theme shows their focus ring on `:focus`.
+- **Chosen approach**: Browser date and time fields. On saving, a field with `badInput` is sent as text
+  that is not a date or time, so that Rust rejects it together with every other invalid field. Clearing
+  and resetting replace the fields with new ones. A "Clear date and time" button does this for the user,
+  because otherwise each part has to be deleted separately.
 - **Alternatives considered**: One `datetime-local` field; a date picker library (more weight and
   styling work, kept as a fallback).
 
@@ -62,6 +73,18 @@ Versions were checked against npm and crates.io on 2026-12-23.
 - **To test**: Typing, deleting across a comma, editing the middle, and pasting.
 - **Alternatives considered**: An input mask library (a dependency for one field); a number field
   (cannot show commas).
+
+## 5b. Dialogs
+
+- **Decision**: The browser's own `<dialog>` with `showModal()`, in one shared component. It keeps the
+  rest of the page out of reach, so no library is needed.
+- **Verified on Linux** (2026-12-23, WebKitGTK 2.54 in the real app, with native key presses):
+  - When Escape is pressed again without any other action, the browser closes every open dialog and
+    ignores `preventDefault()` on the `cancel` event. This would lose changes. Handling the key press
+    itself prevents it.
+  - When one dialog is open above another, nothing below can receive focus. They must therefore close
+    one at a time for focus to return to the control that opened the first.
+- **Alternatives considered**: A dialog library (a dependency for one component).
 
 ## 6. Fixed categories
 
@@ -99,8 +122,10 @@ Versions were checked against npm and crates.io on 2026-12-23.
   provider also covers macOS, without a paid service, so one suite can check FR-022.
 - **Safeguard**: The embedded driver plugin can control the app. It is compiled only with an `e2e`
   Cargo feature and its own config file, and MUST never be in a release build.
-- **To verify during setup**: The plugin's permission identifier, because its documentation pages
-  disagree. `driverProvider: 'embedded'` must be set explicitly for Windows and Linux.
+- **Verified during setup**: The embedded provider works, including closing and reopening the app. The
+  permission is `wdio-webdriver:default`, which grants no commands. The optional `tauri-plugin-wdio` is
+  left out because no test needs it. Without it, the service pauses 5 seconds before every element
+  lookup unless the test selects the window itself, which `tests/e2e/support/app.ts` does.
 - **Alternatives considered**: `tauri-driver` (no macOS); the CrabNebula driver (needs an API key);
   Playwright against the web page alone (does not test the real app).
 - **Sources**: [Tauri WebDriver docs](https://v2.tauri.app/develop/tests/webdriver/),

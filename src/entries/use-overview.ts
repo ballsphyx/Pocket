@@ -1,0 +1,87 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { getOverview, listCategories } from "../api/commands";
+import type { Categories, Overview } from "../api/types";
+import { getErrorMessage } from "./describe-entry";
+
+const PAGE_SIZE = 100;
+
+type OverviewState =
+  | { status: "loading" }
+  | { status: "failed"; message: string }
+  | { status: "ready"; overview: Overview };
+
+/**
+ * Loads the categories and the saved entries, and loads the entries again after each change.
+ *
+ * Attach `section` to the element that shows the entries. When an update removes the control that
+ * has focus, such as "Try again", focus moves to that element, so that keyboard users keep their
+ * place.
+ */
+export function useOverview() {
+  const [categories, setCategories] = useState<Categories | null>(null);
+  const [state, setState] = useState<OverviewState>({ status: "loading" });
+  const section = useRef<HTMLElement>(null);
+  const areCategoriesLoaded = useRef(false);
+  const limit = useRef(PAGE_SIZE);
+  const latestRequest = useRef(0);
+
+  const showState = useCallback((newState: OverviewState) => {
+    const hadFocus = section.current?.contains(document.activeElement);
+    flushSync(() => setState(newState));
+    if (hadFocus && !section.current?.contains(document.activeElement)) {
+      section.current?.focus({ preventScroll: true });
+    }
+  }, []);
+
+  const load = useCallback(
+    async (failurePrefix = "") => {
+      latestRequest.current += 1;
+      const request = latestRequest.current;
+
+      if (!areCategoriesLoaded.current) {
+        const result = await listCategories();
+        if (!result.ok) {
+          showState({ status: "failed", message: getErrorMessage(result.error) });
+          return;
+        }
+        areCategoriesLoaded.current = true;
+        setCategories(result.value);
+      }
+
+      const result = await getOverview(limit.current);
+      // An answer that a newer request has overtaken would show old entries
+      if (request !== latestRequest.current) {
+        return;
+      }
+      showState(
+        result.ok
+          ? { status: "ready", overview: result.value }
+          : { status: "failed", message: failurePrefix + getErrorMessage(result.error) },
+      );
+    },
+    [showState],
+  );
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  return {
+    categories,
+    state,
+    section,
+    tryAgain() {
+      showState({ status: "loading" });
+      void load();
+    },
+    showMore() {
+      limit.current += PAGE_SIZE;
+      void load();
+    },
+    refresh: () => load(),
+    /** Shows a saved change. If that fails, says that the change itself is safe. */
+    refreshAfterChange: () =>
+      load("Your change was saved, but the list could not be updated. "),
+  };
+}

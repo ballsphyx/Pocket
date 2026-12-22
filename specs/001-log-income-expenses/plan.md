@@ -35,7 +35,8 @@ thiserror 2, React 19, Vite 8, Tailwind CSS 4
 
 *GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
 
-Checked against constitution v1.1.0.
+Checked against constitution v1.1.0. The design rules, now in `Designs/design.md`, were added later and
+checked after the redesign.
 
 | Principle | How the plan complies | Before research | After design |
 |---|---|---|---|
@@ -45,7 +46,7 @@ Checked against constitution v1.1.0.
 | IV. Descriptive Naming | Commands and functions are named for their action, such as `create_entry` | Pass | Pass |
 | V. Test-First | Each step below starts with failing tests | Pass | Pass |
 | VI. Complete Test Coverage Levels | Unit, integration, and end-to-end tests for every user story | Pass | Pass |
-| VII. Responsive and Consistent UI | Shared Tailwind theme and components; tested at 360 pixels | Pass | Pass |
+| VII. User Interface Design | Shared Tailwind theme, glass styles, and components; tested at 360 pixels; `src/theme.test.ts` checks neutral colors and worst-case contrast | Pass | Pass |
 | Technology Stack | Tauri, Rust, React, TypeScript, Tailwind, and SQLite only through Rust | Pass | Pass |
 
 No violations.

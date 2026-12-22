@@ -1,0 +1,22 @@
+# Dependencies and builds
+node_modules/
+dist/
+build/
+target/
+src-tauri/gen/
+coverage/
+*.rs.bk
+
+# Test output
+tests/e2e/.data/
+tests/e2e/logs/
+
+# Local files
+*.log
+.env*
+.DS_Store
+Thumbs.db
+*.tmp
+*.swp
+.vscode/
+.idea/

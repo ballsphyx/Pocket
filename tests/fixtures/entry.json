@@ -1,0 +1,8 @@
+{
+  "id": 7,
+  "entryType": "expense",
+  "amountCentavos": 1250,
+  "category": "food",
+  "note": "Lunch with Sam",
+  "occurredAt": "2026-12-23T18:30"
+}
