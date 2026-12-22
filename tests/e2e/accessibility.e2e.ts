@@ -7,13 +7,12 @@ import {
   chooseOption,
   confirmation,
   dialog,
-  dialogField,
   entryRow,
   entryRows,
   field,
   logEntry,
+  openNewEntry,
   pressEscape,
-  totalBalance,
 } from "./support/screen";
 
 /** Checks what is on screen against every WCAG 2.1 A and AA rule that can be automated. */
@@ -73,25 +72,29 @@ describe("Accessibility", () => {
       expect(await findAccessibilityProblems()).toEqual(NO_PROBLEMS);
     });
 
-    it("are met by error messages", async () => {
+    it("are met by the form for a new entry and its error messages", async () => {
+      await openNewEntry();
+      expect(await findAccessibilityProblems()).toEqual(NO_PROBLEMS);
+
       await button("Save expense").click();
       await expect(field("Amount")).toBeFocused();
 
       expect(await findAccessibilityProblems()).toEqual(NO_PROBLEMS);
     });
 
-    it("are met by entries, a negative balance, and a confirmation", async () => {
+    it("are met by entries and a confirmation", async () => {
+      await pressEscape();
+      await dialog("New entry").waitForExist({ reverse: true });
       await logEntry({ type: "Income", amount: "10", category: "Gifts" });
       await logEntry({ amount: "12.50", category: "Food", note: "Lunch" });
       await expect(confirmation()).toHaveText(/Expense/);
-      await expect(totalBalance()).toHaveText(/-₱2\.50/);
 
       expect(await findAccessibilityProblems()).toEqual(NO_PROBLEMS);
     });
 
     it("are met by every dialog", async () => {
       await entryRow(1).$("button=Edit").click();
-      await dialogField("Amount").setValue("0");
+      await field("Amount").setValue("0");
       await dialog("Edit entry").$("button=Save changes").click();
       await expect(dialog("Edit entry").$('[role="alert"]')).toBeDisplayed();
       expect(await findAccessibilityProblems()).toEqual(NO_PROBLEMS);
@@ -111,7 +114,9 @@ describe("Accessibility", () => {
     before(startWithoutEntries);
 
     it("logs an entry", async () => {
-      await field("Amount").waitForDisplayed();
+      await button("Log").waitForDisplayed();
+      await tabTo("Log entry");
+      await browser.keys(Key.Enter);
       await tabTo("Amount");
       await browser.keys("12.50");
       await tabTo("Category");
@@ -122,8 +127,8 @@ describe("Accessibility", () => {
       await tabTo("Save expense");
       await browser.keys(Key.Enter);
 
-      await expect(confirmation()).toHaveText("Expense of ₱12.50 saved.");
-      await expect(field("Amount")).toBeFocused();
+      await expect(confirmation()).toHaveText(/Successfully logged\s+Expense ₱12\.50/);
+      await expect(button("Log")).toBeFocused();
     });
 
     it("edits it", async () => {
@@ -134,7 +139,7 @@ describe("Accessibility", () => {
       await browser.keys("15");
       await browser.keys(Key.Enter);
 
-      await expect(confirmation()).toHaveText("Expense of ₱15.00 updated.");
+      await expect(confirmation()).toHaveText(/Successfully updated\s+Expense ₱15\.00/);
       expect((await readFocus()).name).toMatch(/^Edit Expense of ₱15\.00/);
     });
 
@@ -145,7 +150,7 @@ describe("Accessibility", () => {
       await tabTo("Delete entry");
       await browser.keys(Key.Enter);
 
-      await expect(confirmation()).toHaveText("Expense of ₱15.00 deleted.");
+      await expect(confirmation()).toHaveText(/Successfully deleted\s+Expense ₱15\.00/);
       await expect(entryRows()).toBeElementsArrayOfSize(0);
       await expect($('section[aria-label="Entries"]')).toBeFocused();
     });

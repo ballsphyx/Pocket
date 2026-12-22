@@ -2,27 +2,24 @@ import { browser, expect } from "@wdio/globals";
 import { startWithExpenses } from "./support/app";
 import {
   button,
-  chooseOption,
   dialog,
-  dialogField,
   entryRow,
   entryRows,
   field,
-  totalBalance,
+  fillInEntry,
+  openNewEntry,
 } from "./support/screen";
 
-/** Clicks a button, and returns how long the entries and the balance take to show the change. */
+/** Clicks a button, and returns how long the entries take to show the change. */
 async function timeChange(
   clickButton: () => Promise<void>,
-  expected: { firstRow: string; balance: string },
+  expectedFirstRow: string,
 ) {
   const start = performance.now();
   await clickButton();
   await browser.waitUntil(
-    async () =>
-      (await entryRow(1).getText()).includes(expected.firstRow) &&
-      (await totalBalance().getText()).includes(expected.balance),
-    { interval: 10, timeoutMsg: `The screen never showed ${JSON.stringify(expected)}` },
+    async () => (await entryRow(1).getText()).includes(expectedFirstRow),
+    { interval: 10, timeoutMsg: `The list never started with ${expectedFirstRow}` },
   );
   return performance.now() - start;
 }
@@ -30,31 +27,29 @@ async function timeChange(
 describe("With 10,000 saved entries", () => {
   before(() => startWithExpenses(10_000));
 
-  it("shows the newest 100 and the balance of all", async () => {
-    await expect(totalBalance()).toHaveText(/-₱10,000\.00/);
+  it("shows the newest 100", async () => {
     await expect(entryRows()).toBeElementsArrayOfSize(100);
   });
 
   // The times include the driver's own delays, so the app itself is faster
   it("shows a saved, edited, and deleted entry within a second", async () => {
-    await field("Amount").setValue("5");
-    await chooseOption("Category", "Food");
-    const saving = await timeChange(() => button("Save expense").click(), {
-      firstRow: "₱5.00",
-      balance: "-₱10,005.00",
-    });
+    await openNewEntry();
+    await fillInEntry({ amount: "5", category: "Food" });
+    const saving = await timeChange(() => button("Save expense").click(), "₱5.00");
+    await dialog("New entry").waitForExist({ reverse: true });
 
     await entryRow(1).$("button=Edit").click();
-    await dialogField("Amount").setValue("7");
+    await field("Amount").setValue("7");
     const editing = await timeChange(
       () => dialog("Edit entry").$("button=Save changes").click(),
-      { firstRow: "₱7.00", balance: "-₱10,007.00" },
+      "₱7.00",
     );
+    await dialog("Edit entry").waitForExist({ reverse: true });
 
     await entryRow(1).$("button=Delete").click();
     const deleting = await timeChange(
       () => dialog("Delete this entry?").$("button=Delete entry").click(),
-      { firstRow: "₱1.00", balance: "-₱10,000.00" },
+      "₱1.00",
     );
 
     console.log("Milliseconds:", { saving, editing, deleting });

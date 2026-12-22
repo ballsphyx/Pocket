@@ -1,19 +1,10 @@
 import { $, $$, browser } from "@wdio/globals";
 import { Key } from "webdriverio";
 
-/** Finds a field of the new-entry form by its visible label. */
+/** Finds a field of the open form by its visible label. */
 export function field(label: string) {
-  return findField("//main", label);
-}
-
-/** Finds a field of the open edit dialog by its visible label. */
-export function dialogField(label: string) {
-  return findField("//dialog[@open]", label);
-}
-
-function findField(container: string, label: string) {
   return $(
-    `${container}//*[@id = //label[starts-with(normalize-space(.), "${label}")]/@for]`,
+    `//dialog[@open]//*[@id = //label[starts-with(normalize-space(.), "${label}")]/@for]`,
   );
 }
 
@@ -33,10 +24,6 @@ export function confirmation() {
   return $('[role="status"]');
 }
 
-export function totalBalance() {
-  return $('section[aria-label="Total Balance"]');
-}
-
 export function entryRows() {
   return $$('section[aria-label="Entries"] li');
 }
@@ -47,7 +34,7 @@ export function entryRow(position: number) {
 }
 
 /** Chooses an option as a user would. The embedded driver can click an option, but not choose it. */
-export async function chooseOption(label: string, optionText: string, find = field) {
+export async function chooseOption(label: string, optionText: string) {
   await browser.execute(
     (select: HTMLSelectElement, text: string) => {
       const option = [...select.options].find((candidate) => candidate.text === text);
@@ -58,7 +45,7 @@ export async function chooseOption(label: string, optionText: string, find = fie
       option.selected = true;
       select.dispatchEvent(new Event("change", { bubbles: true }));
     },
-    (await find(label).getElement()) as unknown as HTMLSelectElement,
+    (await field(label).getElement()) as unknown as HTMLSelectElement,
     optionText,
   );
 }
@@ -68,19 +55,46 @@ interface EntryValues {
   amount: string;
   category: string;
   note?: string;
+  date?: string;
+  time?: string;
 }
 
 export async function chooseType(type: "Expense" | "Income") {
   await $(`label=${type}`).click();
 }
 
-/** Fills in the new-entry form and saves it. */
-export async function logEntry({ type = "Expense", amount, category, note }: EntryValues) {
+export async function openNewEntry() {
+  await button("Log").click();
+  await dialog("New entry").waitForDisplayed();
+}
+
+/** Opens the form for a new entry, fills it in, saves it, and waits until the form is gone. */
+export async function logEntry(values: EntryValues) {
+  await openNewEntry();
+  await fillInEntry(values);
+  await button(`Save ${(values.type ?? "Expense").toLowerCase()}`).click();
+  await dialog("New entry").waitForExist({ reverse: true });
+}
+
+/** Fills in the open form. */
+export async function fillInEntry({
+  type = "Expense",
+  amount,
+  category,
+  note,
+  date,
+  time,
+}: EntryValues) {
   await chooseType(type);
   await field("Amount").setValue(amount);
   await chooseOption("Category", category);
   if (note !== undefined) {
     await field("Note").setValue(note);
   }
-  await button(`Save ${type.toLowerCase()}`).click();
+  if (date !== undefined) {
+    await field("Date").setValue(date);
+  }
+  if (time !== undefined) {
+    await field("Time").setValue(time);
+  }
 }

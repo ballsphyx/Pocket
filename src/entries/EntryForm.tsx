@@ -5,7 +5,7 @@ import { AmountField } from "../components/AmountField";
 import { Button } from "../components/Button";
 import { DateTimeField, type DateTimeFieldHandle } from "../components/DateTimeField";
 import { SelectField } from "../components/SelectField";
-import { ErrorMessage } from "../components/StatusMessage";
+import { ErrorMessage } from "../components/ErrorMessage";
 import { TextField } from "../components/TextField";
 import { formatAmount } from "../format/peso";
 import { getErrorMessage, TYPE_LABELS } from "./describe-entry";
@@ -51,7 +51,6 @@ export function EntryForm({ categories, entry, onSave, onCancel, ref }: EntryFor
   const [failureMessage, setFailureMessage] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const form = useRef<HTMLFormElement>(null);
-  const amountField = useRef<HTMLInputElement>(null);
   const dateTimeField = useRef<DateTimeFieldHandle>(null);
 
   function readInput(): EntryInput {
@@ -86,20 +85,15 @@ export function EntryForm({ categories, entry, onSave, onCancel, ref }: EntryFor
     // Focus can only move once the screen shows the result
     flushSync(() => {
       setIsSaving(false);
-      if (error === null) {
-        setValues(startValues);
-        dateTimeField.current?.clear();
-      } else if (error.kind === "validation") {
+      if (error?.kind === "validation") {
         setFieldMessages(
           Object.fromEntries(error.fields.map(({ field, message }) => [field, message])),
         );
-      } else {
+      } else if (error !== null) {
         setFailureMessage(`Not saved. ${getErrorMessage(error)}`);
       }
     });
-    if (error === null) {
-      amountField.current?.focus();
-    } else {
+    if (error !== null) {
       findControlToFix(form.current)?.focus();
     }
   }
@@ -111,7 +105,6 @@ export function EntryForm({ categories, entry, onSave, onCancel, ref }: EntryFor
         onChange={(entryType) => changeValues("category", { entryType, category: null })}
       />
       <AmountField
-        ref={amountField}
         label="Amount"
         required
         value={values.amount}

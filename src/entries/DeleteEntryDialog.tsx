@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import type { Categories, CommandError, Entry } from "../api/types";
 import { Button } from "../components/Button";
 import { Dialog } from "../components/Dialog";
-import { ErrorMessage } from "../components/StatusMessage";
+import { ErrorMessage } from "../components/ErrorMessage";
 import { formatDateTime } from "../format/date-time";
 import { describeEntry, findCategoryLabel, getErrorMessage } from "./describe-entry";
 

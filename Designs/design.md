@@ -55,8 +55,8 @@ Rationale: clear levels of importance let users find their numbers and the next 
   component MUST NOT define a theme of its own.
 - Backgrounds, surfaces, borders, text, icons, and light effects MUST be neutral: black, white, or a
   gray without any tint.
-- Other colors MUST be used only for meaning: green for income and red for errors, destructive
-  actions, and negative balances. They MUST NOT be decoration, or the only sign of that meaning.
+- Other colors MUST be used only for meaning: green for income, and red for errors, destructive
+  actions, negative balances, and the amounts of expenses in notifications. They MUST NOT be decoration, or the only sign of that meaning.
 - The main action and the selected option MUST be solid white with black text. Other actions MUST be
   quieter.
 
@@ -79,6 +79,21 @@ Rationale: keeping color for meaning makes that meaning clear.
   solid.
 
 Rationale: see-through surfaces are readable only when their worst case is checked.
+
+## Notifications
+
+- Every message that confirms a finished action MUST be a notification: a small pop-up in the middle of
+  the top of the window. It MUST look and behave the same on every screen.
+- It MUST say what happened, such as "Successfully logged". When it is about an entry, it MUST also show
+  the entry's type and amount, with the amount in green for income and red for an expense.
+- It MUST float over the page without moving it or blocking what is behind it. It MUST disappear
+  on its own after 5 seconds, or when the next one replaces it. Clicking MUST NOT close it.
+- Screen readers MUST announce it, and it MUST NOT take focus.
+- Errors MUST stay beside what they are about until they are dealt with, and MUST NOT disappear like a
+  notification.
+
+Rationale: one familiar place and form lets users see at a glance that their action worked, without
+interrupting them.
 
 ## Where the rules are applied
 
