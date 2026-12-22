@@ -25,13 +25,21 @@
 - Q: Which choices close the bar in a narrow window? → A: Any choice of page, including the Pocket name and the page already open.
 - Q: Where does keyboard focus go after changing page? → A: To the start of the page area, and screen readers say the page's name.
 - Q: Do loading and failures look the same on both pages? → A: Yes, and trying again on one page fixes both.
+- Q: Which word do users see for what they log? → A: "Entries".
+- Q: How quickly must the home page appear after starting the app? → A: Within 2 seconds, with 10,000 entries.
+- Q: How is the visual hierarchy checked? → A: With measurable checks (FR-023).
+- Q: What are people told before the user test? → A: Only the goals, not where the controls are.
+- Q: Are older entries that were revealed still shown after leaving the Income/Expense page and returning? → A: Yes, with the list starting at the top.
+- Q: What is the smallest supported window height? → A: 480 pixels.
+- Q: How do long notes appear on the home page? → A: Shortened to 2 lines, ending with "…".
+- Q: Are the details in the UI contract requirements? → A: Yes, all of them.
 
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - See My Money at a Glance (Priority: P1)
 
 A user opens Pocket and lands on the home page. Without doing anything else, they see their Total
-Balance and the 10 transactions they added most recently.
+Balance and the 10 entries they added most recently.
 
 **Why this priority**: This is the purpose of the home page. It answers "how much do I have, and what
 happened lately?" as soon as the app opens.
@@ -54,6 +62,8 @@ correct Total Balance and only the 10 most recently added entries, last added fi
 6. **Given** 10 saved entries dated this week, **When** the user logs an expense dated last year and
    opens the home page, **Then** that expense is first in the list, showing last year's date, and the
    entry that was added first is no longer listed.
+7. **Given** an entry with a note of 500 characters, **When** the user views the home page, **Then** the
+   note takes up at most 2 lines and ends with "…". On the Income/Expense page, it is shown in full.
 
 ---
 
@@ -84,6 +94,11 @@ page, and confirm that the expense is listed and the Total Balance is lower by i
    cannot until they save or close the form.
 6. **Given** the navigation bar is shown, **When** the user looks at its page buttons, **Then**
    "Income/Expense" is the only one.
+7. **Given** the home page is open in a wide window, **When** the user reaches "Income/Expense" with Tab
+   and presses Enter, **Then** the page opens, focus moves to the start of the page area, and a screen
+   reader says "Income/Expense".
+8. **Given** the user has revealed 200 entries, **When** they go to the home page and come back, **Then**
+   all 200 are still listed, and the list starts at the top.
 
 ---
 
@@ -113,6 +128,10 @@ the page widens. Press it again and confirm that the full bar returns.
 6. **Given** a window less than 768 pixels wide with the bar opened over the page, **When** the user
    chooses "Income/Expense" or the Pocket name, presses Escape, or presses outside the bar, **Then** the
    bar closes. Only choosing a different page changes the page.
+7. **Given** keyboard focus is on the bar's button, **When** the user presses Enter, **Then** the bar
+   collapses or expands, focus stays on the button, and a screen reader says the new state.
+8. **Given** a narrow window with the bar open and keyboard focus inside it, **When** the user presses
+   Escape, **Then** the bar closes and focus moves to its button.
 
 ### Edge Cases
 
@@ -134,7 +153,11 @@ the page widens. Press it again and confirm that the full bar returns.
 - **Window resized across 768 pixels**: below it, the bar disappears. At or above it, the bar returns to
   how the user last left it in a wide window. The page stays as it is.
 - **Window resized while keyboard focus is in the bar**: if the bar disappears, focus moves to its button.
-- **Very long note or very large balance**: wraps within the page, with nothing cut off.
+- **Entry saved, but the balance and list cannot be updated**: both pages say that the change was saved
+  and offer "Try again", instead of showing old numbers.
+- **Very long note**: shortened to 2 lines on the home page, and shown in full on the Income/Expense page.
+  Line breaks in the note count as lines.
+- **Very large balance**: wraps within the page, with nothing cut off.
 - **Window too short to show the whole page**: the page scrolls, while the navigation bar and its
   button stay in reach.
 
@@ -153,14 +176,16 @@ the page widens. Press it again and confirm that the full bar returns.
   MUST NOT change its place. The list MUST be headed "Recently added". The order of the list on the
   Income/Expense page does not change.
 - **FR-004**: Each listed entry MUST show its type, amount, category, date and time, and note if
-  present, in the same form as on the Income/Expense page. Income and expenses MUST be distinguishable
-  by more than color alone.
+  present, in the same form as on the Income/Expense page, except that a note longer than 2 lines MUST be
+  shortened to 2 lines ending with "…". Screen readers MUST still get the whole note. Income and
+  expenses MUST be distinguishable by more than color alone.
 - **FR-005**: The home page MUST only display entries, with no action on them. Logging, editing, and
   deleting MUST remain on the Income/Expense page.
 - **FR-006**: When there are no entries, the home page MUST show a Total Balance of ₱0.00 and a message
   that invites the user to log their first entry on the Income/Expense page.
 - **FR-007**: The home page MUST reflect every entry saved, edited, or deleted before it is shown,
-  without the user refreshing it.
+  without the user refreshing it. The form or delete question MUST stay open until the balance and list
+  are updated, so that old numbers are never shown.
 - **FR-008**: While entries are loading, the home page MUST say so. If loading fails, it MUST show an
   error and a way to try again, and MUST NOT show a zero balance or an empty list. The Income/Expense
   page MUST behave the same, and trying again on one page MUST update both.
@@ -203,15 +228,23 @@ the page widens. Press it again and confirm that the full bar returns.
 **Usability**
 
 - **FR-020**: Both pages and the navigation bar MUST be fully usable at every window width from 360
-  pixels up: all content readable and every control reachable, with no horizontal scrolling, clipping,
-  or unintended overlap.
+  pixels and window height from 480 pixels up: all content readable and every control reachable, with no
+  horizontal scrolling, clipping, or unintended overlap.
 - **FR-021**: Every action MUST be possible with the keyboard alone, with visible focus. After a page
   change, focus MUST move to the start of the page area. When the bar closes without a page change,
   focus MUST be on its button if it was inside the bar.
 - **FR-022**: Screen readers MUST be able to identify the navigation bar, the name of the current page,
   and whether the bar is expanded or collapsed, and MUST say the page's name after a page change.
-- **FR-023**: The feature MUST meet WCAG 2.1 level AA and follow the project's design rules.
+- **FR-023**: The feature MUST meet WCAG 2.1 level AA and follow the project's design rules. For the
+  hierarchy rules, this means that:
+  - the Total Balance has the largest text on the home page;
+  - section headings are larger than main text;
+  - secondary text is smaller or dimmer than main text;
+  - in the header and the navigation bar, only the open page's button is solid white.
 - **FR-024**: The feature MUST work on Windows, macOS, and Linux desktops.
+- **FR-026**: All text that users see MUST say "entry" or "entries", not "transaction".
+- **FR-027**: The exact texts, sizes, and behavior in the [UI contract](./contracts/ui.md) are part of these
+  requirements.
 
 ### Key Entities
 
@@ -228,14 +261,15 @@ No new information is stored. The home page uses what already exists:
 - **SC-001**: Users see their Total Balance and most recently added entries on opening the app, with no
   clicks or key presses.
 - **SC-002**: With 10,000 saved entries, the home page shows its balance and list within 1 second of
-  being opened from another page.
+  being opened from another page, and within 2 seconds of starting the app.
 - **SC-003**: The Total Balance and entries on the home page match the saved entries exactly in 100% of
   checks, including after logging, editing, deleting, and restarting.
 - **SC-004**: Users can reach the Income/Expense page from the home page in one action in a
   wide window, and in two in a narrow one.
 - **SC-005**: At least 90% of first-time users can open the Income/Expense page, return to the home page,
   and collapse and expand the navigation bar without help, measured with at least 10 people who have not
-  used the app.
+  used the app. They are told only what to achieve, such as "log an expense, then go back to your
+  balance", and not where the controls are.
 - **SC-006**: Every action available before this feature can still be completed.
 
 ## Assumptions

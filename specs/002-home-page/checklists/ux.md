@@ -30,26 +30,26 @@
 - [x] CHK012 Are the requirements for loading and failed states consistent between the home page and the Income/Expense page? [Consistency, Spec §FR-008, §FR-013] → Settled by FR-008
 - [x] CHK013 Is "the same rules and results" on the Income/Expense page consistent with its planned changes in heading size and in when the form sits beside the list? [Consistency, Spec §FR-013, §FR-023] → Settled by FR-013: the form is no longer beside the list, so the layout stays the same
 - [x] CHK014 Are the requirements for the page button, the hide/show button, and the Pocket name consistent with the design rules on the selected option and on content standing out more than components? [Consistency, Spec §FR-012, Design §Hierarchy, §Black and white] → Settled by FR-012
-- [ ] CHK015 Are "transaction" and "entry" used consistently in the text that users will see? [Consistency, Spec §Key Entities]
+- [x] CHK015 Are "transaction" and "entry" used consistently in the text that users will see? [Consistency, Spec §Key Entities] → Settled by FR-026
 
 ## Acceptance Criteria Quality
 
-- [ ] CHK016 Is a time limit stated for showing the balance and list when the app starts, and not only when changing page? [Measurability, Spec §SC-001, §SC-002]
-- [ ] CHK017 Can "stand out more" and "clearly different" in the hierarchy rules be judged objectively for this feature? [Measurability, Spec §FR-023, Design §Hierarchy]
-- [ ] CHK018 Is success defined for the 90% first-time target, including whether participants are told that the Pocket name can be chosen? [Measurability, Spec §SC-005]
-- [ ] CHK019 Do acceptance scenarios exist for the keyboard, focus, and screen reader requirements? [Traceability, Spec §FR-021, §FR-022]
+- [x] CHK016 Is a time limit stated for showing the balance and list when the app starts, and not only when changing page? [Measurability, Spec §SC-001, §SC-002] → Settled by SC-002
+- [x] CHK017 Can "stand out more" and "clearly different" in the hierarchy rules be judged objectively for this feature? [Measurability, Spec §FR-023, Design §Hierarchy] → Settled by FR-023
+- [x] CHK018 Is success defined for the 90% first-time target, including whether participants are told that the Pocket name can be chosen? [Measurability, Spec §SC-005] → Settled by SC-005
+- [x] CHK019 Do acceptance scenarios exist for the keyboard, focus, and screen reader requirements? [Traceability, Spec §FR-021, §FR-022] → Settled by Story 2 scenario 7 and Story 3 scenarios 7 and 8
 
 ## Scenario and Edge Case Coverage
 
-- [ ] CHK020 Is it specified what the home page shows between a successful save and the updated balance and list being ready? [Gap, Spec §FR-007]
-- [ ] CHK021 Is it specified whether older entries the user has already revealed, and their place in the list, are kept when they return to the Income/Expense page? [Gap, Spec §FR-014]
-- [ ] CHK022 Is it specified where focus goes when resizing the window hides a bar that contains it? [Coverage, Spec §FR-021, Edge Cases]
-- [ ] CHK023 Is the smallest supported window height stated, as the smallest width is? [Gap, Spec §FR-020, Edge Cases]
-- [ ] CHK024 Are requirements defined for how a long note affects the home page, such as showing it in full or shortening it? [Coverage, Spec §FR-004, Edge Cases]
+- [x] CHK020 Is it specified what the home page shows between a successful save and the updated balance and list being ready? [Gap, Spec §FR-007] → Settled by FR-007 and Edge Cases
+- [x] CHK021 Is it specified whether older entries the user has already revealed, and their place in the list, are kept when they return to the Income/Expense page? [Gap, Spec §FR-014] → Settled by Story 2 scenario 8
+- [x] CHK022 Is it specified where focus goes when resizing the window hides a bar that contains it? [Coverage, Spec §FR-021, Edge Cases] → Settled by Edge Cases
+- [x] CHK023 Is the smallest supported window height stated, as the smallest width is? [Gap, Spec §FR-020, Edge Cases] → Settled by FR-020
+- [x] CHK024 Are requirements defined for how a long note affects the home page, such as showing it in full or shortening it? [Coverage, Spec §FR-004, Edge Cases] → Settled by FR-004 and Edge Cases
 
 ## Dependencies and Assumptions
 
-- [ ] CHK025 Is it stated which user-visible decisions exist only in the plan or UI contract, such as text, page names, and starting each page at the top, and are they accepted as requirements? [Assumption, Traceability]
+- [x] CHK025 Is it stated which user-visible decisions exist only in the plan or UI contract, such as text, page names, and starting each page at the top, and are they accepted as requirements? [Assumption, Traceability] → Settled by FR-027
 
 ## Notes
 
@@ -58,5 +58,4 @@
 - `/speckit-implement` reads checklist checkbox state as a gate and must not modify markers
 - `checklists/requirements.md` has a separate built-in lifecycle maintained by `/speckit-specify` and `/speckit-clarify`
 - "Design" refers to [Designs/design.md](../../../Designs/design.md)
-- Some of these are already answered in the [UI contract](../contracts/ui.md) but not in the spec
 - Add comments or findings inline

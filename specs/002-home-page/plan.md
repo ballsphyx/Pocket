@@ -6,9 +6,10 @@
 
 Add a home page that opens first and shows the Total Balance and the 10 most recently added entries.
 Move the current screen to an Income/Expense page, reached from a navigation bar on the left. A button
-collapses the bar to a strip of icons in wide windows, and opens it over the page in narrow ones. The existing `get_overview` command also returns the recently added entries, so
-there are no new commands, stored data, or libraries. The rest is frontend work. See
-[research.md](./research.md) for the reasoning.
+collapses the bar to a strip of icons in wide windows, and opens it over the page in narrow ones. The
+existing `get_overview` command also returns the recently added entries, so there are no new commands,
+stored data, or libraries. The rest is frontend work. See [research.md](./research.md) for the
+reasoning.
 
 `Designs/design.md` is binding for every part. [contracts/ui.md](./contracts/ui.md#design-rules) says
 how each of its rules is met and checked.
@@ -30,9 +31,9 @@ Nothing is added.
 **Project Type**: Desktop app
 
 **Performance Goals**: The home page shows its balance and list within 1 second of being opened from
-another page
+another page, and within 2 seconds of starting the app
 
-**Constraints**: Works offline; usable from 360 pixels wide; every rule in `Designs/design.md`
+**Constraints**: Works offline; usable from 360 pixels wide and 480 high; every rule in `Designs/design.md`
 
 **Scale/Scope**: One user, 10,000 entries, two pages
 
@@ -46,15 +47,15 @@ Checked against constitution v1.5.0, including the hierarchy and notification ru
 | Principle | How the plan complies | Before research | After design |
 |---|---|---|---|
 | I. Safe Rust | The one new query needs no `unsafe` | Pass | Pass |
-| II. Explicit Error Handling | The new query returns its errors with `?`, like the others; loading and saving failures are shown on whichever page is open | Pass | Pass |
+| II. Explicit Error Handling | The new query returns its errors with `?`, like the others; loading failures are shown on both pages, and saving failures in the open form | Pass | Pass |
 | III. Borrow Before Owning | The query borrows the connection. Entries in both lists are read separately, not cloned. | Pass | Pass |
 | IV. Descriptive Naming | Names state their purpose, such as `read_recently_added_entries`, `HomePage`, and `useNavigationBar` | Pass | Pass |
 | V. Test-First | Each step below starts with failing tests | Pass | Pass |
 | VI. Complete Test Coverage Levels | Unit tests for the Rust overview and for each new component and hook; integration tests that call `get_overview` and that run the whole React app with mocked commands; end-to-end tests for each story | Pass | Pass |
-| VII. User Interface Design | Every rule in `Designs/design.md` is mapped to a decision and a check in the [UI contract](./contracts/ui.md#design-rules) | Pass | Pass |
+| VII. User Interface Design | Every rule in `Designs/design.md` is mapped to a decision and a check in the [UI contract](./contracts/ui.md#design-rules). One exception is justified under Complexity Tracking. | Pass | Pass, with the exception |
 | Technology Stack | Rust chooses and orders the entries and calculates the balance. React only shows them. | Pass | Pass |
 
-No violations.
+One exception, justified under Complexity Tracking.
 
 ## Project Structure
 
@@ -101,7 +102,7 @@ src/
     ├── IncomeExpensePage.tsx    # New: the current screen, moved out of App.tsx
     ├── EntriesSection.tsx       # New: heading, loading, failure, and list, shared by both pages
     ├── EntryList.tsx            # Changed: optional actions, own empty message
-    ├── EntryRow.tsx             # Changed: optional actions
+    ├── EntryRow.tsx             # Changed: optional actions, and an option to shorten the note
     └── BalanceCard.tsx          # Changed: used again; its label is no longer a heading
 
 src-tauri/
@@ -140,8 +141,9 @@ Every step writes failing tests first, then the code. The app works after each s
    highlight, and the shared tooltip.
 4. **Story 3, collapsing the bar**: The button, the icon strip in wide windows, opening over the page in
    narrow ones, Escape, pressing outside, and the animation.
-5. **Final checks**: Layout at 360, 768, and 1000 pixels with every form of the bar, keyboard use, WCAG 2.1
-   AA, 10,000 entries, every rule in `Designs/design.md`, and all three systems in CI.
+5. **Final checks**: Layout at 360, 768, and 1000 pixels, and at 360 by 480, with every form of the bar,
+   keyboard use, WCAG 2.1 AA, both time limits with 10,000 entries, every rule in `Designs/design.md`,
+   and all three systems in CI.
 
 Stories 1 and 2 share the bar and header, so release them together.
 
@@ -154,8 +156,11 @@ Stories 1 and 2 share the bar and header, so release them together.
 | Tooltips and notifications could cover each other or be cut off by the bar | Check their positions in end-to-end tests at 360 and 768 pixels |
 | Animations make end-to-end tests unreliable | Wait for the final state, never for a fixed time |
 | jsdom does not lay out pages or keep focus out of hidden or blocked content | Check these in end-to-end tests |
+| The 2-second start includes delays from the test driver | Measure from starting the app until the balance is shown, and report the time. If only the driver makes it fail, measure inside the app instead of raising the limit. |
 | End-to-end tests open windows on the user's desktop | Run them one at a time, as the current setup does |
 
 ## Complexity Tracking
 
-No constitution violations to justify.
+| Exception | Why needed | Simpler compliant alternative rejected because |
+|---|---|---|
+| Notes are shortened to 2 lines on the home page but shown in full on Income/Expense. `Designs/design.md` says that the same kind of element must look the same on every screen. | The user decided this, so that a long note cannot push the other recent entries out of view | Showing notes in full on both pages lets one note of 500 characters fill most of a small window. Shortening them on both would leave no list where a note can be read in full. |

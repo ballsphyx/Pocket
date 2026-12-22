@@ -108,6 +108,11 @@ No technical unknowns remain. These are the design choices, checked against the 
 - **Decision**: `EntryRow` and `EntryList` show "Edit" and "Delete" only when they are given those
   actions. The home page gives none.
 - **Heading**: The home page's list is called "Recently added", which says how it is ordered (FR-003).
-- **Rationale**: Entries look the same on both pages, as FR-004 and the design rules require, and the
-  home page stays view-only (FR-005).
-- **Alternatives considered**: A separate row for the home page (the two could drift apart).
+- **Notes**: On the home page, `EntryRow` shortens the note with Tailwind's built-in `line-clamp-2`. This
+  only hides the rest from view, so screen readers still get the whole note (FR-004).
+- **Revealed entries**: They stay revealed without extra work, because `useOverview` keeps their number for
+  the whole app.
+- **Rationale**: Apart from the note, entries look the same on both pages, as the design rules require, and
+  the home page stays view-only (FR-005).
+- **Alternatives considered**: A separate row for the home page (the two could drift apart); cutting
+  the text itself at a number of characters (does not fit every width, and hides it from screen readers).

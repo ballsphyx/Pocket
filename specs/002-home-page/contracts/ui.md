@@ -22,6 +22,7 @@ Wide window, full bar                 Wide window, icon strip          Narrow wi
 |---|---|
 | Header | At the top of every page and never scrolls. The button comes first, then the Pocket name. |
 | Navigation bar | 14rem (224 pixels) wide as the full bar, and 4rem (64 pixels) as the strip. Beside the page in wide windows (from 768 pixels), over it in narrow ones. |
+| Window | At least 360 pixels wide and 480 pixels high. |
 | Home page | The Total Balance, then "Recently added". The page scrolls as a whole when the window is too short. |
 | Income/Expense page | As now: the list fills the page, and only the entries scroll. |
 | Notification | As now, at the top of the window over everything except dialogs. |
@@ -36,7 +37,7 @@ Wide window, full bar                 Wide window, icon strip          Narrow wi
 | `HomePage` | The Total Balance, and "Recently added" with the last 10 entries added, last added first. No Log, Edit, Delete, or Show more. |
 | `IncomeExpensePage` | The existing list, Log button, and dialogs. |
 | `EntriesSection` | A panel with a heading that shows loading, a failure with "Try again", or the list. Used by both pages. |
-| `EntryList`, `EntryRow` | As now. "Edit" and "Delete" appear only on the Income/Expense page. |
+| `EntryList`, `EntryRow` | As now. "Edit" and "Delete" appear only on the Income/Expense page. On the home page, notes are shortened to 2 lines ending with "…". |
 
 ## Text
 
@@ -53,6 +54,8 @@ Wide window, full bar                 Wide window, icon strip          Narrow wi
 - The app opens on the home page, with the full bar in a wide window and no bar in a narrow one.
 - Choosing a page shows it from the top and moves focus to the start of the page area. Choosing the page
   that is already open changes nothing, except that it closes the bar in a narrow window.
+- Older entries that were revealed with "Show more" stay revealed when the user leaves the
+  Income/Expense page and returns. The list starts at the top.
 - While a dialog is open, the header and the bar cannot be used.
 - Notifications stay for their full time when the page changes.
 - While loading or after a failure, no balance is shown.
@@ -80,13 +83,13 @@ eye against that file before the work is done.
 
 | Rule | In this feature | Check |
 |---|---|---|
-| Usable at all window sizes | The bar covers the page only in narrow windows | `responsive.e2e.ts` at 360, 768, and 1000 pixels: both pages, with every form of the bar |
+| Usable at all window sizes | The bar covers the page only in narrow windows | `responsive.e2e.ts` at 360, 768, and 1000 pixels wide, and at 360 by 480: both pages, with every form of the bar |
 | Values come from the shared theme | Widths come from the theme's spacing. No one-off values. | Review; the theme already removes Tailwind's own colors, type sizes, and corners |
 | Reuse shared components | `Button`, `BalanceCard`, `EntryRow`, `EntryList`, and `ErrorMessage` are reused or extended. `Tooltip` is new because nothing like it exists. | Review |
-| Same element, same look | Entries, loading, and errors come from the same components on both pages | Integration tests |
-| Most important content is most prominent | The Total Balance comes first on the home page and has the largest text. "Recently added" follows. | End-to-end check of order and text size |
-| Content stands out more than components | The bar, the collapse button, and the Pocket name are quiet. Only the open page's button is solid white. | Unit test for the solid white button; review |
-| Clear text levels | No visible page headings, by the user's choice. Section headings, main text, and secondary text keep their current looks. "Total Balance" is a label, not a heading. | A new check of the heading levels in `accessibility.e2e.ts`; review |
+| Same element, same look | Entries, loading, and errors come from the same components on both pages. **Exception**: notes are shortened on the home page ([reason](../plan.md#complexity-tracking)). | Integration tests |
+| Most important content is most prominent | The Total Balance comes first on the home page and has the largest text. "Recently added" follows. | End-to-end check that the balance is first and has the largest text |
+| Content stands out more than components | The bar, the collapse button, and the Pocket name are quiet. Only the open page's button is solid white. | End-to-end check that nothing else in the header or bar is solid white |
+| Clear text levels | No visible page headings, by the user's choice. Section headings, main text, and secondary text keep their current looks. "Total Balance" is a label, not a heading. | End-to-end checks of heading levels, of section headings being larger than main text, and of secondary text being smaller or dimmer |
 | At most one main action in each group | "Log" on the Income/Expense page, as now. The home page has none. | Review |
 | Related items are grouped | The balance and the list each have their own panel. The page button is inside the bar. | Review |
 | One neutral theme | No new colors | `theme.test.ts` |

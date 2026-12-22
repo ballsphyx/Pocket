@@ -43,6 +43,9 @@ POCKET_DATA_DIR=/path/to/an/empty/folder npm run tauri dev
 | 16 | Turn on reduced motion in the system and repeat steps 8 and 12 | The bar changes instantly |
 | 17 | Turn on reduced transparency in the system, where available, and repeat step 12 | The bar is solid |
 | 18 | Close and reopen the app in a wide window | Home page, with the full bar |
+| 19 | Log an expense with a note of about 500 characters, then return home | The note takes up 2 lines and ends with "…". On Income/Expense it is in full. |
+| 20 | With more than 100 entries, press "Show more" on Income/Expense, go home, and come back | The older entries are still listed, and the list starts at the top |
+| 21 | Make the window as small as possible | It stops at 360 by 480 pixels, and everything can still be read and reached |
 
 See the [UI contract](./contracts/ui.md) for the exact behavior and the design rules to compare against, and
 the [command contract](./contracts/tauri-commands.md) for the data.
