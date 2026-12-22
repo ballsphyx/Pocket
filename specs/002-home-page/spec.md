@@ -33,6 +33,8 @@
 - Q: What is the smallest supported window height? → A: 480 pixels.
 - Q: How do long notes appear on the home page? → A: Shortened to 2 lines, ending with "…".
 - Q: Are the details in the UI contract requirements? → A: Yes, all of them.
+- Q: Where do notifications appear? → A: Just below the header, at every window size, so that the Pocket name and the bar's button stay visible.
+- Q: On which computer and build is the 2-second start measured? → A: An optimized build on the project owner's computer. Automatic tests only report their time.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -205,7 +207,8 @@ the page widens. Press it again and confirm that the full bar returns.
 - **FR-013**: Everything users could do on the Income/Expense page before this feature MUST still be
   possible there, with the same layout, rules, and results.
 - **FR-014**: While the form or the delete question is open, users MUST NOT be able to change page.
-- **FR-015**: A notification MUST stay for its full time when the user changes page.
+- **FR-015**: A notification MUST stay for its full time when the user changes page. It MUST appear just
+  below the header, without covering the Pocket name or the bar's button.
 
 **Collapsing and expanding the navigation bar**
 
@@ -261,7 +264,8 @@ No new information is stored. The home page uses what already exists:
 - **SC-001**: Users see their Total Balance and most recently added entries on opening the app, with no
   clicks or key presses.
 - **SC-002**: With 10,000 saved entries, the home page shows its balance and list within 1 second of
-  being opened from another page, and within 2 seconds of starting the app.
+  being opened from another page, and within 2 seconds of starting the app. The start is measured with an
+  optimized build on the project owner's computer.
 - **SC-003**: The Total Balance and entries on the home page match the saved entries exactly in 100% of
   checks, including after logging, editing, deleting, and restarting.
 - **SC-004**: Users can reach the Income/Expense page from the home page in one action in a

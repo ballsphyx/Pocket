@@ -25,7 +25,7 @@ Wide window, full bar                 Wide window, icon strip          Narrow wi
 | Window | At least 360 pixels wide and 480 pixels high. |
 | Home page | The Total Balance, then "Recently added". The page scrolls as a whole when the window is too short. |
 | Income/Expense page | As now: the list fills the page, and only the entries scroll. |
-| Notification | As now, at the top of the window over everything except dialogs. |
+| Notification | In the middle, just below the header, over everything except dialogs. It never covers the header. |
 
 ## Components
 
@@ -60,7 +60,8 @@ Wide window, full bar                 Wide window, icon strip          Narrow wi
 - Notifications stay for their full time when the page changes.
 - While loading or after a failure, no balance is shown.
 - In a narrow window, the bar closes when the user presses its button or Escape, presses outside it, or
-  chooses any page. The page behind it cannot be used while it is open.
+  chooses any page. Its button and the Pocket name do not count as outside, so one press never closes and
+  reopens it. One Escape closes the bar and any open tooltip. The page behind it cannot be used while it is open.
 - If focus is in the bar when it disappears without a page change, focus moves to its button.
 - The bar moves for about 0.2 seconds, or changes instantly when the system asks for less motion.
 
@@ -89,7 +90,7 @@ eye against that file before the work is done.
 | Same element, same look | Entries, loading, and errors come from the same components on both pages. **Exception**: notes are shortened on the home page ([reason](../plan.md#complexity-tracking)). | Integration tests |
 | Most important content is most prominent | The Total Balance comes first on the home page and has the largest text. "Recently added" follows. | End-to-end check that the balance is first and has the largest text |
 | Content stands out more than components | The bar, the collapse button, and the Pocket name are quiet. Only the open page's button is solid white. | End-to-end check that nothing else in the header or bar is solid white |
-| Clear text levels | No visible page headings, by the user's choice. Section headings, main text, and secondary text keep their current looks. "Total Balance" is a label, not a heading. | End-to-end checks of heading levels, of section headings being larger than main text, and of secondary text being smaller or dimmer |
+| Clear text levels | **Exception**: no visible page headings, by the user's choice ([reason](../plan.md#complexity-tracking)). Section headings, main text, and secondary text keep their current looks. "Total Balance" is a label, not a heading. | End-to-end checks of heading levels, of section headings being larger than main text, and of secondary text being smaller or dimmer |
 | At most one main action in each group | "Log" on the Income/Expense page, as now. The home page has none. | Review |
 | Related items are grouped | The balance and the list each have their own panel. The page button is inside the bar. | Review |
 | One neutral theme | No new colors | `theme.test.ts` |
@@ -100,4 +101,4 @@ eye against that file before the work is done.
 | Glass over content blurs it | Narrow bar: `glass-floating` above `bg-backdrop`, the same layers as a dialog. Tooltips: `glass-notification`. | `theme.test.ts` |
 | Contrast on the lightest background | The same layers as existing panels, dialogs, and notifications | `theme.test.ts`; `accessibility.e2e.ts` on both pages, with every form of the bar |
 | Solid when transparency is reduced or blur is missing | Built into both floating styles | Review with the system setting on |
-| Notifications | Unchanged. They stay when the page changes. | Integration test |
+| Notifications | Moved to just below the header. They stay when the page changes. | End-to-end check that the header stays uncovered; integration test for the time |

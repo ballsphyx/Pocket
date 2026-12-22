@@ -15,6 +15,19 @@ npm run test:e2e
 
 All must pass on Windows, macOS, and Linux. The end-to-end tests open app windows one at a time.
 
+## Start time
+
+The 2-second limit in SC-002 is checked on the project owner's Linux computer, with no other Pocket window
+open. This builds an optimized app that uses only the test data folder. It contains the test driver, so
+never give it to users.
+
+```bash
+CARGO_TARGET_DIR="$PWD/src-tauri/target/speed" npx tauri build --no-bundle --features e2e \
+  --config src-tauri/tauri.e2e.conf.json
+POCKET_E2E_APP="$PWD/src-tauri/target/speed/release/pocket" npx wdio run tests/e2e/wdio.conf.ts \
+  --spec tests/e2e/large-history.e2e.ts
+```
+
 ## Manual scenarios
 
 Start with an empty data folder, in a window at least 1000 pixels wide:
@@ -46,6 +59,7 @@ POCKET_DATA_DIR=/path/to/an/empty/folder npm run tauri dev
 | 19 | Log an expense with a note of about 500 characters, then return home | The note takes up 2 lines and ends with "…". On Income/Expense it is in full. |
 | 20 | With more than 100 entries, press "Show more" on Income/Expense, go home, and come back | The older entries are still listed, and the list starts at the top |
 | 21 | Make the window as small as possible | It stops at 360 by 480 pixels, and everything can still be read and reached |
+| 22 | In a window 360 pixels wide, log an entry and look at the header | The notification appears just below the header. The Pocket name and the bar's button stay visible and can be pressed. |
 
 See the [UI contract](./contracts/ui.md) for the exact behavior and the design rules to compare against, and
 the [command contract](./contracts/tauri-commands.md) for the data.

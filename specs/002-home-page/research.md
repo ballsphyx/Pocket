@@ -45,7 +45,7 @@ No technical unknowns remain. These are the design choices, checked against the 
 - **Decision**: One `<nav>` element in three forms.
   - **Full bar, wide windows** (from 48rem, 768 pixels): a glass panel beside the page, 14rem wide.
   - **Icon strip, wide windows**: the same panel at 4rem, showing only icons with tooltips.
-  - **Narrow windows**: nothing until opened (`hidden`). Then the full bar as floating glass over the page.
+  - **Narrow windows**: nothing until opened. Then the full bar slides in as floating glass over the page.
     The page behind it is darkened with the backdrop color that dialogs use, and is `inert`.
   - `matchMedia` with the same 48rem reports the window size. Two values are kept: whether the bar is
     expanded in wide windows (starts as yes) and whether it is open in narrow ones (starts as no, and
@@ -57,10 +57,13 @@ No technical unknowns remain. These are the design choices, checked against the 
 
 ## 5. Animation
 
-- **Decision**: CSS transitions of 200 milliseconds: the width in wide windows, and the position in narrow
-  ones. They are off when the system asks for less motion.
+- **Decision**: One shared CSS transition of 200 milliseconds in `src/theme.css`: the width in wide windows,
+  and the position in narrow ones. It is off when the system asks for less motion.
+- **Closing in narrow windows**: The bar becomes `inert` at once, so that it is out of reach of the keyboard
+  and screen readers. It then slides out, and becomes `invisible` when the slide ends.
 - **Rationale**: No library is needed, and a wrong or missing animation never affects the final state.
-- **Alternatives considered**: An animation library (a dependency for one effect).
+- **Alternatives considered**: An animation library (a dependency for one effect); `hidden` for the closed
+  bar (it disappears at once, so the slide would not be seen).
 
 ## 6. Tooltips
 

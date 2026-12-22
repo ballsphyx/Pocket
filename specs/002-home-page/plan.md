@@ -31,7 +31,7 @@ Nothing is added.
 **Project Type**: Desktop app
 
 **Performance Goals**: The home page shows its balance and list within 1 second of being opened from
-another page, and within 2 seconds of starting the app
+another page, and within 2 seconds of starting an optimized build on the project owner's computer
 
 **Constraints**: Works offline; usable from 360 pixels wide and 480 high; every rule in `Designs/design.md`
 
@@ -41,7 +41,7 @@ another page, and within 2 seconds of starting the app
 
 *GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
 
-Checked against constitution v1.5.0, including the hierarchy and notification rules in
+Checked against constitution v1.6.0, including the hierarchy and notification rules in
 `Designs/design.md`.
 
 | Principle | How the plan complies | Before research | After design |
@@ -52,10 +52,10 @@ Checked against constitution v1.5.0, including the hierarchy and notification ru
 | IV. Descriptive Naming | Names state their purpose, such as `read_recently_added_entries`, `HomePage`, and `useNavigationBar` | Pass | Pass |
 | V. Test-First | Each step below starts with failing tests | Pass | Pass |
 | VI. Complete Test Coverage Levels | Unit tests for the Rust overview and for each new component and hook; integration tests that call `get_overview` and that run the whole React app with mocked commands; end-to-end tests for each story | Pass | Pass |
-| VII. User Interface Design | Every rule in `Designs/design.md` is mapped to a decision and a check in the [UI contract](./contracts/ui.md#design-rules). One exception is justified under Complexity Tracking. | Pass | Pass, with the exception |
+| VII. User Interface Design | Every rule in `Designs/design.md` is mapped to a decision and a check in the [UI contract](./contracts/ui.md#design-rules). Two exceptions are justified under Complexity Tracking. | Pass | Pass, with the exceptions |
 | Technology Stack | Rust chooses and orders the entries and calculates the balance. React only shows them. | Pass | Pass |
 
-One exception, justified under Complexity Tracking.
+Two exceptions, justified under Complexity Tracking.
 
 ## Project Structure
 
@@ -72,7 +72,8 @@ specs/002-home-page/
 │   ├── tauri-commands.md
 │   └── ui.md
 ├── checklists/
-│   └── requirements.md
+│   ├── requirements.md
+│   └── ux.md
 └── tasks.md                     # Created by /speckit-tasks
 ```
 
@@ -86,10 +87,14 @@ src/
 │                                # notifications
 ├── App.test.tsx                 # Changed: existing tests open Income/Expense first; new ones added
 ├── test-setup.ts                # Changed: a stand-in for matchMedia, which jsdom lacks
+├── test-helpers.ts              # Changed: sets the window width in tests
+├── theme.css                    # Changed: the shared transition
+├── theme.test.ts                # Changed: checks for the transition and new color pairs
 ├── api/
 │   ├── types.ts                 # Changed: `recentlyAdded` in `Overview`
 │   └── mock-commands.ts         # Changed: the same field in the default answer
 ├── components/
+│   ├── Notification.tsx         # Changed: appears just below the header
 │   ├── Button.tsx               # Changed: variants for an icon, a page button, and the app name
 │   └── Tooltip.tsx              # New: shown on pointing and on keyboard focus
 ├── navigation/
@@ -117,9 +122,16 @@ tests/e2e/
 ├── home-page.e2e.ts             # New: Story 1, including the Total Balance after each kind of change
 ├── navigation.e2e.ts            # New: Stories 2 and 3
 ├── support/screen.ts            # Changed: helpers for opening pages and the bar
+├── support/paths.ts             # Changed: can point to an optimized build, to measure the start
 └── *.e2e.ts                     # Changed: open Income/Expense first; layout, accessibility, and
                                  # 10,000-entry checks also cover the home page and the bar
+
+README.md                        # Changed: describes the home page and the bar
+specs/001-log-income-expenses/   # Changed: contracts/ui.md and quickstart.md, where they no longer hold
 ```
+
+`Designs/design.md` and the constitution (1.6.0) already say that notifications appear below the header.
+Story 1 brings the code into line.
 
 **Structure Decision**: Keep the existing layout. Navigation and the home page get their own folders
 beside `entries/`.
@@ -145,7 +157,8 @@ Every step writes failing tests first, then the code. The app works after each s
    keyboard use, WCAG 2.1 AA, both time limits with 10,000 entries, every rule in `Designs/design.md`,
    and all three systems in CI.
 
-Stories 1 and 2 share the bar and header, so release them together.
+Release all three stories together. Until Story 3, narrow windows show the bar above the page, which
+FR-009 and FR-019 do not allow. That form is only for trying the app between stories.
 
 ## Risks
 
@@ -156,7 +169,8 @@ Stories 1 and 2 share the bar and header, so release them together.
 | Tooltips and notifications could cover each other or be cut off by the bar | Check their positions in end-to-end tests at 360 and 768 pixels |
 | Animations make end-to-end tests unreliable | Wait for the final state, never for a fixed time |
 | jsdom does not lay out pages or keep focus out of hidden or blocked content | Check these in end-to-end tests |
-| The 2-second start includes delays from the test driver | Measure from starting the app until the balance is shown, and report the time. If only the driver makes it fail, measure inside the app instead of raising the limit. |
+| The normal test build and CI computers are slower than what users get | Automatic tests only report the start time. The 2 seconds are checked with an optimized build on the project owner's computer, as described in [quickstart.md](./quickstart.md#start-time). |
+| Measuring the start could touch the user's own entries, because a release build ignores the test data folder | Build with the `e2e` feature, in a separate folder, so that only test data is used. Never give that build to users. |
 | End-to-end tests open windows on the user's desktop | Run them one at a time, as the current setup does |
 
 ## Complexity Tracking
@@ -164,3 +178,4 @@ Stories 1 and 2 share the bar and header, so release them together.
 | Exception | Why needed | Simpler compliant alternative rejected because |
 |---|---|---|
 | Notes are shortened to 2 lines on the home page but shown in full on Income/Expense. `Designs/design.md` says that the same kind of element must look the same on every screen. | The user decided this, so that a long note cannot push the other recent entries out of view | Showing notes in full on both pages lets one note of 500 characters fill most of a small window. Shortening them on both would leave no list where a note can be read in full. |
+| Pages have no visible heading. `Designs/design.md` says that page headings must look clearly different from other text and be the most prominent. Screen readers still get a level 1 heading. | The user decided this. The solid white button shows which page is open, and each page's own content shows it when no bar is visible. | A visible heading on each page repeats what the bar shows, and takes space from the balance and entries, most of all in small windows. |
