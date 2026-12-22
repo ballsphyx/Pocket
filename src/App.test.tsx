@@ -24,8 +24,14 @@ function overviewOf(entries: Entry[], hasMore = false, balanceCentavos = -1250) 
   return { entries, hasMore, balanceCentavos };
 }
 
+async function openNewEntry() {
+  await userEvent.click(await screen.findByRole("button", { name: "Log entry" }));
+  return within(screen.getByRole("dialog", { name: "New entry" }));
+}
+
 async function logExpense(amount: string) {
-  await userEvent.type(await screen.findByRole("textbox", { name: "Amount" }), amount);
+  await openNewEntry();
+  await userEvent.type(screen.getByRole("textbox", { name: "Amount" }), amount);
   await userEvent.selectOptions(screen.getByRole("combobox", { name: "Category" }), "Food");
   await userEvent.click(screen.getByRole("button", { name: "Save expense" }));
 }
@@ -97,7 +103,7 @@ describe("App", () => {
       expect(screen.getByRole("region", { name: "Entries" })).toHaveFocus();
     });
 
-    it("can load the form again if its categories fail to load", async () => {
+    it("offers to log an entry only once the categories are loaded", async () => {
       const listCategories = vi
         .fn()
         .mockRejectedValueOnce("unexpected")
@@ -105,9 +111,11 @@ describe("App", () => {
       mockCommands({ list_categories: listCategories });
 
       render(<App />);
-      await userEvent.click(await screen.findByRole("button", { name: "Try again" }));
+      const tryAgain = await screen.findByRole("button", { name: "Try again" });
+      expect(screen.queryByRole("button", { name: "Log entry" })).not.toBeInTheDocument();
+      await userEvent.click(tryAgain);
 
-      expect(await screen.findByRole("textbox", { name: "Amount" })).toBeVisible();
+      expect(await screen.findByRole("button", { name: "Log entry" })).toBeVisible();
     });
   });
 
@@ -143,8 +151,47 @@ describe("App", () => {
     });
   });
 
+  describe("the page", () => {
+    it("shows only the entries until the user logs one", async () => {
+      mockCommands({ get_overview: () => overviewOf([lunch], false, 98_750) });
+
+      render(<App />);
+
+      expect(await screen.findByText("Lunch")).toBeVisible();
+      expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+      expect(screen.queryByText("Total Balance")).not.toBeInTheDocument();
+      expect(screen.queryByText("₱987.50")).not.toBeInTheDocument();
+    });
+  });
+
   describe("logging an entry", () => {
-    it("saves it, confirms it, empties the form, and lists it", async () => {
+    it("closes without saving, and returns to the button, when it is cancelled", async () => {
+      const createEntry = vi.fn();
+      mockCommands({ create_entry: createEntry });
+      render(<App />);
+      const dialog = await openNewEntry();
+
+      await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Log entry" })).toHaveFocus();
+      expect(createEntry).not.toHaveBeenCalled();
+    });
+
+    it("starts empty again after an entry was discarded", async () => {
+      mockCommands();
+      render(<App />);
+      const dialog = await openNewEntry();
+      await userEvent.type(dialog.getByRole("textbox", { name: "Amount" }), "5");
+      pressEscape();
+      await userEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+
+      const reopened = await openNewEntry();
+
+      expect(reopened.getByRole("textbox", { name: "Amount" })).toHaveValue("");
+    });
+
+    it("saves it, closes the form, confirms it, and lists it", async () => {
       const savedEntries: Entry[] = [];
       const createEntry = vi.fn(() => {
         savedEntries.push(lunch);
@@ -169,8 +216,11 @@ describe("App", () => {
           time: "",
         },
       });
-      expect(screen.getByRole("status")).toHaveTextContent("Expense of ₱12.50 saved.");
-      expect(screen.getByRole("textbox", { name: "Amount" })).toHaveValue("");
+      await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Successfully logged Expense ₱12.50",
+      );
+      expect(screen.getByRole("button", { name: "Log entry" })).toHaveFocus();
     });
 
     it("keeps the values and moves to the first invalid field when it is refused", async () => {
@@ -220,7 +270,10 @@ describe("App", () => {
       expect(await screen.findByRole("alert")).toHaveTextContent(
         "Your change was saved, but the list could not be updated.",
       );
-      expect(screen.getByRole("status")).toHaveTextContent("Expense of ₱12.50 saved.");
+      await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Successfully logged Expense ₱12.50",
+      );
       expect(screen.queryByText(/log your first entry/i)).not.toBeInTheDocument();
       await userEvent.click(screen.getByRole("button", { name: "Try again" }));
       expect(await screen.findByText("Lunch")).toBeVisible();
@@ -242,50 +295,6 @@ describe("App", () => {
       await act(async () => slow.resolve(overviewOf([])));
 
       expect(screen.getByText("Lunch")).toBeVisible();
-    });
-  });
-
-  describe("the Total Balance", () => {
-    it("is shown once entries are ready", async () => {
-      const { promise, resolve } = Promise.withResolvers();
-      mockCommands({ get_overview: () => promise });
-      render(<App />);
-      await screen.findByText("Loading your entries…");
-      expect(screen.queryByText("₱0.00")).not.toBeInTheDocument();
-
-      resolve(overviewOf([], false, 0));
-
-      expect(await screen.findByText("₱0.00")).toBeVisible();
-    });
-
-    it("changes after an entry is saved", async () => {
-      const getOverview = vi
-        .fn()
-        .mockReturnValueOnce(overviewOf([], false, 10_000))
-        .mockReturnValueOnce(overviewOf([lunch], false, 8_750));
-      mockCommands({ get_overview: getOverview, create_entry: () => lunch });
-      render(<App />);
-      expect(await screen.findByText("₱100.00")).toBeVisible();
-
-      await logExpense("12.50");
-
-      expect(await screen.findByText("₱87.50")).toBeVisible();
-      expect(screen.queryByText("₱100.00")).not.toBeInTheDocument();
-    });
-
-    it("is not shown as zero or left out of date when loading fails", async () => {
-      const getOverview = vi
-        .fn()
-        .mockReturnValueOnce(overviewOf([], false, 10_000))
-        .mockRejectedValueOnce(STORAGE_ERROR);
-      mockCommands({ get_overview: getOverview, create_entry: () => lunch });
-      render(<App />);
-
-      await logExpense("12.50");
-
-      expect(await screen.findByRole("alert")).toBeVisible();
-      expect(screen.queryByText("₱0.00")).not.toBeInTheDocument();
-      expect(screen.queryByText("₱100.00")).not.toBeInTheDocument();
     });
   });
 
@@ -329,22 +338,11 @@ describe("App", () => {
           time: "18:30",
         },
       });
-      expect(screen.getByRole("status")).toHaveTextContent("Expense of ₱15.00 updated.");
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Successfully updated Expense ₱15.00",
+      );
       expect(entriesSection().getByText("₱15.00")).toBeVisible();
-      expect(screen.getByText("-₱15.00")).toBeVisible();
       expect(screen.getByRole("button", { name: /^Edit / })).toHaveFocus();
-    });
-
-    it("leaves the new-entry form as it was", async () => {
-      mockCommands({ get_overview: () => overviewOf([lunch]), update_entry: () => corrected });
-      render(<App />);
-      const newAmount = await screen.findByRole("textbox", { name: "Amount" });
-      await userEvent.type(newAmount, "99");
-
-      await saveAmount("15");
-
-      await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-      expect(newAmount).toHaveValue("99");
     });
 
     it("keeps the entry when an edit is cancelled", async () => {
@@ -375,8 +373,9 @@ describe("App", () => {
       expect(await screen.findByText(/log your first entry/i)).toBeVisible();
       await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
       expect(deleteEntry).toHaveBeenCalledExactlyOnceWith({ id: lunch.id });
-      expect(screen.getByRole("status")).toHaveTextContent("Expense of ₱12.50 deleted.");
-      expect(screen.getByText("₱0.00")).toBeVisible();
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Successfully deleted Expense ₱12.50",
+      );
       expect(screen.getByRole("region", { name: "Entries" })).toHaveFocus();
     });
 
@@ -407,11 +406,13 @@ describe("App", () => {
 
       expect(await screen.findByRole("alert")).toHaveTextContent(/your change was saved/i);
       await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-      expect(screen.getByRole("status")).toHaveTextContent("Expense of ₱15.00 updated.");
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Successfully updated Expense ₱15.00",
+      );
       expect(screen.getByRole("region", { name: "Entries" })).toHaveFocus();
 
       await userEvent.click(screen.getByRole("button", { name: "Try again" }));
-      expect(await screen.findByText("₱15.00")).toBeVisible();
+      expect(await entriesSection().findByText("₱15.00")).toBeVisible();
     });
 
     it("explains that an entry is already gone, and updates the list", async () => {

@@ -22,7 +22,7 @@ export function EntryList({
   if (entries.length === 0) {
     return (
       <p className="py-4 text-faded">
-        Nothing here yet. Log your first entry with the form, and it will show up here.
+        Nothing here yet. Use the Log button to log your first entry.
       </p>
     );
   }
@@ -41,7 +41,7 @@ export function EntryList({
         ))}
       </ul>
       {hasMore && (
-        <div className="border-t border-seam pt-4">
+        <div className="border-t border-seam py-4">
           <Button onClick={onShowMore}>Show more</Button>
         </div>
       )}

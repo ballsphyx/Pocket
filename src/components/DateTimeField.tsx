@@ -19,7 +19,6 @@ const NO_VALUE: DateTimeValue = { date: "", time: "" };
 
 export interface DateTimeFieldHandle {
   read: () => DateTimeValue;
-  clear: () => void;
 }
 
 interface DateTimeFieldProps {
@@ -54,7 +53,6 @@ export function DateTimeField({
 
   useImperativeHandle(ref, () => ({
     read: () => ({ date: readControl(date.current), time: readControl(time.current) }),
-    clear,
   }));
 
   const sharedProps = { onChange, isInvalid: error !== undefined, describedBy };

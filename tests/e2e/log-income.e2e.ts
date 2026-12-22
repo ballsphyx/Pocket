@@ -1,19 +1,23 @@
 import { expect } from "@wdio/globals";
 import { startWithoutEntries } from "./support/app";
 import {
+  button,
   chooseOption,
   chooseType,
   confirmation,
+  dialog,
   entryRow,
   entryRows,
   field,
   logEntry,
+  openNewEntry,
 } from "./support/screen";
 
 describe("Logging income", () => {
   before(startWithoutEntries);
 
   it("clears only the category when the type changes", async () => {
+    await openNewEntry();
     await field("Amount").setValue("2000");
     await chooseOption("Category", "Food");
     await field("Note").setValue("December pay");
@@ -26,13 +30,15 @@ describe("Logging income", () => {
   });
 
   it("lists the entry as income", async () => {
-    await logEntry({ type: "Income", amount: "2000", category: "Salary" });
+    await chooseOption("Category", "Salary");
+    await button("Save income").click();
 
-    await expect(confirmation()).toHaveText("Income of ₱2,000.00 saved.");
+    await expect(confirmation()).toHaveText(/Successfully logged\s+Income ₱2,000\.00/);
     await expect(entryRow(1)).toHaveText(/Salary.*Income.*₱2,000\.00/s);
   });
 
   it("can be told apart from an expense by its words", async () => {
+    await expect(dialog("New entry")).not.toBeExisting();
     await logEntry({ type: "Expense", amount: "2000", category: "Food" });
 
     await expect(entryRows()).toBeElementsArrayOfSize(2);

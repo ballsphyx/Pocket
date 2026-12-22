@@ -68,20 +68,6 @@ describe("EntryForm", () => {
     expect(onSave).toHaveBeenCalledOnce();
   });
 
-  it("is emptied after saving, ready for the next amount", async () => {
-    const { amount, category, note, save } = renderForm();
-    await userEvent.type(amount, "5");
-    await userEvent.selectOptions(category, "Food");
-    await userEvent.type(note, "Rice");
-
-    await userEvent.click(save);
-
-    expect(amount).toHaveValue("");
-    expect(category).toHaveDisplayValue("Choose a category");
-    expect(note).toHaveValue("");
-    expect(amount).toHaveFocus();
-  });
-
   it("shows each error beside its field, keeps the values, and moves to the first", async () => {
     const { amount, category, note, save } = renderForm(
       failWith({
@@ -222,7 +208,7 @@ describe("EntryForm", () => {
       expect(screen.getByRole("radio", { name: "Income" })).toBeChecked();
     });
 
-    it("saves income, then returns to expense", async () => {
+    it("saves income", async () => {
       const onSave = vi.fn(saved);
       const { amount, category } = renderForm(onSave);
       await userEvent.click(screen.getByRole("radio", { name: "Income" }));
@@ -234,7 +220,6 @@ describe("EntryForm", () => {
       expect(onSave).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({ entryType: "income", amount: "2,000", category: "salary" }),
       );
-      expect(screen.getByRole("radio", { name: "Expense" })).toBeChecked();
     });
   });
 
@@ -249,7 +234,7 @@ describe("EntryForm", () => {
       }
     });
 
-    it("is sent with the other values, then emptied", async () => {
+    it("is sent with the other values", async () => {
       const onSave = vi.fn(saved);
       const { save } = renderForm(onSave);
       await userEvent.type(screen.getByLabelText("Date"), "2026-12-22");
@@ -260,8 +245,6 @@ describe("EntryForm", () => {
       expect(onSave).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({ date: "2026-12-22", time: "18:30" }),
       );
-      expect(screen.getByLabelText("Date")).toHaveValue("");
-      expect(screen.getByLabelText("Time")).toHaveValue("");
     });
 
     it("is kept when the entry type changes or saving fails", async () => {

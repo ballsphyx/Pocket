@@ -57,9 +57,12 @@ const page = () => stack("canvas", "glow");
 const panel = () => stack(page(), "glass-bright");
 /** A dialog can open above the solid white main button. */
 const dialog = () => stack(WHITE, "backdrop", "floating", "glass-bright");
+/** A notification can appear above the solid white main button, with nothing darkened in between. */
+const notification = () => stack(WHITE, "notification", "glass-bright");
 const SURFACES: [string, () => Color][] = [
   ["a panel", panel],
   ["a dialog", dialog],
+  ["a notification", notification],
 ];
 
 describe("the theme", () => {

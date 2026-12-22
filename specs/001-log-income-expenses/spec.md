@@ -10,6 +10,8 @@
 
 **Refinement (2026-12-23)**: "user shouldn't be able to log a date&time that's in the future. Income and Expense must reflect in the Total Balance"
 
+**Refinement (2026-12-23, v2)**: "Instead of having the form side by side the list. Remove the total balance card first. Add a Log button that will show a modal on the center of the screen where the form will live. The list can then fill up the rest of the income/expense page". Until a later feature shows the Total Balance again, the rules for showing it below do not apply to this page. How it is calculated does not change.
+
 ## Clarifications
 
 ### Session 2026-12-23
@@ -20,7 +22,7 @@
 - Q: How should currency appear next to amounts? → A: One fixed currency for everyone: Philippine peso (PHP, ₱).
 - Q: How should amounts be typed? → A: Commas are added automatically while typing, and users never type the peso symbol.
 - Q: What happens when the date and time is cleared while editing? → A: The entry keeps its original date and time.
-- Q: When are users warned about unsaved changes? → A: Only when closing an edit that has changes.
+- Q: When are users warned about unsaved changes? → A: Only when closing a new entry or an edit that has changes.
 - Q: How do users enter money they already have? → A: Log it as income; there is no opening balance setting.
 - Q: What happens when saved data is damaged or cannot be opened? → A: Show an error with a way to try again; never replace or erase the data.
 - Q: Are backing up and moving data included? → A: No, both are out of scope.
@@ -154,7 +156,7 @@ restart.
 7. **Given** an entry dated yesterday at 18:30 is being edited, **When** the user clears the date and
    time and saves, **Then** the entry keeps yesterday's date and 18:30.
 8. **Given** an edit has been saved, **When** the edit form closes, **Then** a confirmation appears
-   and anything typed in the new-entry form is still there.
+   and focus returns to the entry in the list.
 
 ### Edge Cases
 
@@ -191,6 +193,7 @@ restart.
   list and Total Balance. The data is never replaced or erased.
 - **App closes or power is lost during a save, edit, or deletion**: afterwards the action is either
   fully applied or not applied at all.
+- **New entry closed after something was entered**: the user is first asked whether to discard it.
 - **App closed with a half-filled new entry**: its values are lost without a warning.
 - **No entries yet, or the last one is deleted**: the list shows a message inviting the user to log their first entry.
 
@@ -224,11 +227,12 @@ restart.
   date and time.
 - **FR-009**: The system MUST NOT save an invalid entry. It MUST identify each invalid field, explain
   how to fix it, and keep the entered values.
-- **FR-010**: After a new entry is saved, the system MUST show a confirmation message and reset the form:
-  "Expense" selected and every other field empty. After an edit is saved, the system MUST close the
-  edit form, show a confirmation message, and leave the new-entry form as it was. After a deletion,
-  the system MUST also show a confirmation message. Each message MUST stay for at least 5 seconds or
-  until the next message replaces it.
+- **FR-010**: After a new entry or an edit is saved, the system MUST close the form and show a
+  confirmation message. The form for a new entry MUST always open with "Expense" selected and every
+  other field empty. After a deletion, the system MUST also show a confirmation message. Each message
+  MUST be a pop-up at the top of the window that says what happened and shows the entry's type and
+  amount, in green for income and red for an expense. It MUST disappear on its own after 5 seconds, or
+  when the next message replaces it, and clicking MUST NOT close it.
 - **FR-011**: If saving fails, the system MUST tell the user and keep the entered values.
 - **FR-012**: Saved entries MUST remain available after the app is closed and reopened. If the app stops
   during a save, edit, or deletion, that action MUST be either fully applied or not applied. If saved
@@ -240,7 +244,8 @@ restart.
 - **FR-014**: Income and expenses MUST be distinguishable by more than color alone.
 - **FR-015**: The form, list, Total Balance, edit form, and all confirmations MUST be fully usable at every
   window width from 360 pixels up: all content readable and every control reachable, with no
-  horizontal scrolling, clipping, or overlap.
+  horizontal scrolling, clipping, or overlap, except that a confirmation floats over the page without
+  blocking it.
 - **FR-016**: The system MUST show a Total Balance equal to the sum of all saved income minus the sum
   of all saved expenses, exact to two decimal places.
 - **FR-017**: The Total Balance MUST update after each successful save, edit, or deletion without any
@@ -273,6 +278,10 @@ restart.
   a visible label.
 - **FR-029**: The feature MUST meet WCAG 2.1 level AA, including text contrast of at least 4.5:1, or
   3:1 for large text.
+- **FR-030**: The page MUST show the list of entries across all of its space, with a "Log" button above it
+  that stays in reach while the list scrolls. The button MUST open the form for a new entry in the
+  middle of the window, over the page. Closing the form MUST return focus to the button, and MUST ask
+  for confirmation first if anything was entered.
 
 ### Key Entities
 
