@@ -1,0 +1,156 @@
+# Implementation Plan: Home Page
+
+**Branch**: `002-home-page` | **Date**: 2026-12-23 | **Spec**: [spec.md](./spec.md)
+
+## Summary
+
+Add a home page that opens first and shows the Total Balance and the 10 most recently added entries.
+Move the current screen to an Income/Expense page, reached from a navigation bar on the left that a
+button hides and shows. The existing `get_overview` command also returns the recently added entries, so
+there are no new commands, stored data, or libraries. The rest is frontend work. See
+[research.md](./research.md) for the reasoning.
+
+`Designs/design.md` is binding for every part. [contracts/ui.md](./contracts/ui.md#design-rules) says
+how each of its rules is met and checked.
+
+## Technical Context
+
+**Language/Version**: TypeScript 7.1; Rust stable
+
+**Primary Dependencies**: React 19, Tailwind CSS 4, Vite 8, Tauri 2.13, rusqlite 0.43.
+Nothing is added.
+
+**Storage**: SQLite, accessed only from Rust. No schema change.
+
+**Testing**: Vitest 5 with React Testing Library, cargo test, WebdriverIO 10 with
+`@wdio/tauri-service` 2.0
+
+**Target Platform**: Windows, macOS, and Linux desktops
+
+**Project Type**: Desktop app
+
+**Performance Goals**: The home page shows its balance and list within 1 second of being opened from
+another page
+
+**Constraints**: Works offline; usable from 360 pixels wide; every rule in `Designs/design.md`
+
+**Scale/Scope**: One user, 10,000 entries, two pages
+
+## Constitution Check
+
+*GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
+
+Checked against constitution v1.3.0.
+
+| Principle | How the plan complies | Before research | After design |
+|---|---|---|---|
+| I. Safe Rust | The one new query needs no `unsafe` | Pass | Pass |
+| II. Explicit Error Handling | The new query returns its errors with `?`, like the others; loading and saving failures are shown on whichever page is open | Pass | Pass |
+| III. Borrow Before Owning | The query borrows the connection. Entries in both lists are read separately, not cloned. | Pass | Pass |
+| IV. Descriptive Naming | Names state their purpose, such as `read_recently_added_entries`, `HomePage`, and `useNavigationBar` | Pass | Pass |
+| V. Test-First | Each step below starts with failing tests | Pass | Pass |
+| VI. Complete Test Coverage Levels | Unit tests for the Rust overview and for each new component and hook; integration tests that call `get_overview` and that run the whole React app with mocked commands; end-to-end tests for each story | Pass | Pass |
+| VII. User Interface Design | Every rule in `Designs/design.md` is mapped to a decision and a check in the [UI contract](./contracts/ui.md#design-rules) | Pass | Pass |
+| Technology Stack | Rust chooses and orders the entries and calculates the balance. React only shows them. | Pass | Pass |
+
+No violations.
+
+## Project Structure
+
+### Documentation (this feature)
+
+```text
+specs/002-home-page/
+├── spec.md
+├── plan.md
+├── research.md
+├── data-model.md
+├── quickstart.md
+├── contracts/
+│   ├── tauri-commands.md
+│   └── ui.md
+├── checklists/
+│   └── requirements.md
+└── tasks.md                     # Created by /speckit-tasks
+```
+
+### Source Code (repository root)
+
+New and changed files only. Unit tests sit beside the files they cover.
+
+```text
+src/
+├── App.tsx                      # Changed: header, navigation bar, current page, messages, dialogs
+├── App.test.tsx                 # Changed: existing tests open Income/Expense first; new ones added
+├── theme.css                    # Changed: the page width at which columns appear
+├── api/
+│   ├── types.ts                 # Changed: `recentlyAdded` in `Overview`
+│   └── mock-commands.ts         # Changed: the same field in the default answer
+├── test-setup.ts                # Changed: a stand-in for matchMedia, which jsdom lacks
+├── components/
+│   └── Button.tsx               # Changed: variants for an icon, a page button, and the app name
+├── navigation/
+│   ├── AppHeader.tsx            # New: hide/show button and the Pocket name
+│   ├── NavigationBar.tsx        # New: the bar and its one page button
+│   └── use-navigation-bar.ts    # New: whether the bar is shown
+├── home/
+│   └── HomePage.tsx             # New: balance and recently added entries
+└── entries/
+    ├── IncomeExpensePage.tsx    # New: the current screen, moved out of App.tsx
+    ├── EntriesSection.tsx       # New: heading, loading, failure, and list, shared by both pages
+    ├── EntryList.tsx            # Changed: optional actions, own empty message
+    ├── EntryRow.tsx             # Changed: optional actions
+    └── BalanceCard.tsx          # Changed: its place in the columns moves to IncomeExpensePage
+
+src-tauri/
+├── src/entries/repository.rs    # Changed: `read_overview` also reads the recently added entries
+└── tests/
+    ├── recently_added.rs        # New: which entries are returned, and in what order
+    └── large_history.rs         # Changed: also checks them with 10,000 entries
+
+tests/fixtures/overview.json     # Changed: the same field, shared by Rust and TypeScript tests
+
+tests/e2e/
+├── home-page.e2e.ts             # New: Story 1
+├── navigation.e2e.ts            # New: Stories 2 and 3
+├── support/screen.ts            # Changed: helpers for opening pages and the bar
+└── *.e2e.ts                     # Changed: open Income/Expense first; layout, accessibility, and
+                                 # 10,000-entry checks also cover the home page and the bar
+```
+
+**Structure Decision**: Keep the existing layout. Navigation and the home page get their own folders
+beside `entries/`.
+
+## Implementation Approach
+
+Every step writes failing tests first, then the code. The app works after each step.
+
+1. **Foundation**: Split the current screen into `IncomeExpensePage` and `EntriesSection` without
+   changing what users see. All existing tests must still pass unchanged.
+2. **Story 1, home page**: Return the recently added entries from Rust, with the shared example and
+   types. Make entry actions optional and add `HomePage`. The app opens on it. Add the
+   header, and the navigation bar in a form that is always shown: beside the page in wide windows and
+   above it in narrow ones, so that Income/Expense stays reachable. Make the columns follow the page's
+   width. Update the existing tests to open Income/Expense first.
+3. **Story 2, moving between pages**: Current-page marking, focus, kept form values, and messages for
+   saves that finish after the user has left.
+4. **Story 3, hiding the bar**: The button, opening over the page in narrow windows, Escape, and pressing
+   outside.
+5. **Final checks**: Layout at 360, 768, and 1000 pixels with the bar shown and hidden, keyboard use,
+   WCAG 2.1 AA, 10,000 entries, every rule in `Designs/design.md`, and all three systems in CI.
+
+Stories 1 and 2 share the bar and header, so release them together.
+
+## Risks
+
+| Risk | Response |
+|---|---|
+| The two lists are ordered differently, which could look like a mistake | The home page's list is headed "Recently added" and shows each entry's own date and time |
+| At 768 pixels, the bar leaves too little room for the form beside the list | Columns follow the page's width, not the window's ([research](./research.md#5-columns-that-follow-the-pages-width)) |
+| Existing tests assume that the app opens on the form | Change only how they reach the page, never what they expect. The exceptions are the app heading and the 768-pixel layout, which this feature changes on purpose. |
+| jsdom does not lay out pages or keep focus out of hidden or blocked content | Check these in end-to-end tests |
+| End-to-end tests open windows on the user's desktop | Run them one at a time, as the current setup does |
+
+## Complexity Tracking
+
+No constitution violations to justify.

@@ -8,23 +8,32 @@
 
 **Input**: User description: "I want a home page. The home page must show total balance, 10 of the most recent transactions. A navigation bar on the left that can be collapsed and hidden with a button. For now, only add the button for Income/Expense in the navigation bar."
 
+## Clarifications
+
+### Session 2026-12-23
+
+- Q: How should users get back to the home page from the Income/Expense page? → A: By choosing the Pocket name at the top of the app; the navigation bar has only "Income/Expense".
+- Q: Should the app remember that the navigation bar was hidden after it is closed and reopened? → A: No, the bar is shown again each time the app starts in a wide window.
+- Q: What should users be able to do with a transaction listed on the home page? → A: Only view it; editing and deleting stay on the Income/Expense page.
+- Q: Should the 10 most recent transactions be chosen by the date on each transaction, or by when it was added to the app? → A: By when it was added; anything just logged comes first, whatever its date.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - See My Money at a Glance (Priority: P1)
 
 A user opens Pocket and lands on the home page. Without doing anything else, they see their Total
-Balance and their 10 most recent transactions.
+Balance and the 10 transactions they added most recently.
 
 **Why this priority**: This is the purpose of the home page. It answers "how much do I have, and what
 happened lately?" as soon as the app opens.
 
 **Independent Test**: With 12 saved entries, open the app and confirm that the home page shows the
-correct Total Balance and only the 10 newest entries, newest first.
+correct Total Balance and only the 10 most recently added entries, last added first.
 
 **Acceptance Scenarios**:
 
 1. **Given** 12 saved entries, **When** the user opens the app, **Then** the home page appears with the
-   Total Balance of all 12 entries and a list of the 10 newest, newest first.
+   Total Balance of all 12 entries and a list of the 10 most recently added, last added first.
 2. **Given** 3 saved entries, **When** the user opens the home page, **Then** all 3 are listed.
 3. **Given** no saved entries, **When** the user opens the home page, **Then** the Total Balance is
    ₱0.00 and a message invites them to log their first entry on the Income/Expense page.
@@ -33,6 +42,9 @@ correct Total Balance and only the 10 newest entries, newest first.
    and date and time, the expense also shows its note, and the Total Balance is ₱1,987.50.
 5. **Given** expenses exceed income by ₱30.00, **When** the user views the home page, **Then** the
    Total Balance is -₱30.00, clearly shown as negative.
+6. **Given** 10 saved entries dated this week, **When** the user logs an expense dated last year and
+   opens the home page, **Then** that expense is first in the list, showing last year's date, and the
+   entry that was added first is no longer listed.
 
 ---
 
@@ -55,10 +67,9 @@ page, and confirm that the expense is listed and the Total Balance is lower by i
    marked as the current page.
 2. **Given** the Income/Expense page is open, **When** the user chooses the Pocket name, **Then** the
    home page opens and "Income/Expense" is no longer marked as current.
-3. **Given** a Total Balance of ₱100.00, **When** the user logs an expense of ₱12.50 dated now and
-   returns to the home page, **Then** that expense is first in the list and the Total Balance is
-   ₱87.50.
-4. **Given** 11 saved entries, **When** the user deletes the newest and returns to the home page,
+3. **Given** a Total Balance of ₱100.00, **When** the user logs an expense of ₱12.50 and returns to the
+   home page, **Then** that expense is first in the list and the Total Balance is ₱87.50.
+4. **Given** 11 saved entries, **When** the user deletes the last one added and returns to the home page,
    **Then** it is gone and the entry that was 11th is now listed 10th.
 5. **Given** a half-filled new entry, **When** the user goes to the home page and comes back, **Then**
    everything they typed is still there.
@@ -94,12 +105,11 @@ widens. Press it again and confirm that the bar returns.
 
 ### Edge Cases
 
-- **More than 10 entries**: only the newest 10 are listed. The Total Balance still counts every entry,
+- **More than 10 entries**: only the 10 most recently added are listed. The Total Balance still counts every entry,
   and the full list stays on the Income/Expense page.
-- **Several entries with the same date and time**: the most recently added comes first, including when
-  deciding which entries are in the 10.
-- **New entry dated in the past**: it appears on the home page only if its date and time is among the
-  10 newest. The Total Balance changes either way.
+- **Entry dated in the past**: it is listed by when it was added, so the dates in the home page's list may
+  not be in order. The full list on the Income/Expense page stays ordered by date and time.
+- **Entry edited**: it keeps its place in the home page's list, even if its date and time changes.
 - **Saved data cannot be loaded**: the home page shows an error and "Try again" instead of the Total
   Balance and list, never ₱0.00 or an empty list. The navigation bar still works.
 - **Entries are still loading**: the home page says so, and shows no balance or empty-list message.
@@ -109,6 +119,8 @@ widens. Press it again and confirm that the bar returns.
 - **Edit or delete dialog open**: the navigation bar, its button, and the Pocket name cannot be used
   until the dialog is closed, so changes are not lost by accident.
 - **User chooses the page they are already on**: the page and anything typed stay as they are.
+- **App closed with the navigation bar hidden**: the next time it starts in a window at least 768 pixels
+  wide, the bar is shown.
 - **Window resized across 768 pixels**: below it, the bar becomes hidden. At or above it, the bar
   returns to how the user last left it in a wide window. The page and anything typed are kept.
 - **Very long note or very large balance**: wraps within the page, with nothing cut off.
@@ -124,14 +136,15 @@ widens. Press it again and confirm that the bar returns.
 - **FR-001**: The app MUST open on the home page every time it starts.
 - **FR-002**: The home page MUST show the Total Balance of all saved entries, calculated and displayed
   as on the Income/Expense page.
-- **FR-003**: The home page MUST list the 10 most recent entries, or all of them when there are fewer
-  than 10. "Most recent" means the latest recorded date and time, and entries with the same date and
-  time MUST be ordered with the most recently added first.
+- **FR-003**: The home page MUST list the 10 most recently added entries, last added first, or all of them
+  when there are fewer than 10. An entry's own date and time MUST NOT affect this, and editing an entry
+  MUST NOT change its place. The list's heading MUST make clear that it is ordered by when entries were
+  added. The order of the list on the Income/Expense page does not change.
 - **FR-004**: Each listed entry MUST show its type, amount, category, date and time, and note if
   present, in the same form as on the Income/Expense page. Income and expenses MUST be distinguishable
   by more than color alone.
-- **FR-005**: The home page MUST only display entries. Logging, editing, and deleting MUST remain on the
-  Income/Expense page.
+- **FR-005**: The home page MUST only display entries, with no action on them. Logging, editing, and
+  deleting MUST remain on the Income/Expense page.
 - **FR-006**: When there are no entries, the home page MUST show a Total Balance of ₱0.00 and a message
   that invites the user to log their first entry on the Income/Expense page.
 - **FR-007**: The home page MUST reflect every entry saved, edited, or deleted before it is shown,
@@ -192,7 +205,7 @@ No new information is stored. The home page uses what already exists:
 
 ### Measurable Outcomes
 
-- **SC-001**: Users see their Total Balance and most recent entries on opening the app, with no clicks or
+- **SC-001**: Users see their Total Balance and most recently added entries on opening the app, with no clicks or
   key presses.
 - **SC-002**: With 10,000 saved entries, the home page shows its balance and list within 1 second of
   being opened from another page.
@@ -210,11 +223,9 @@ No new information is stored. The home page uses what already exists:
 - This feature builds on [Log Income and Expenses](../001-log-income-expenses/spec.md), and its rules for
   entries, amounts, dates, and the Total Balance still apply.
 - "Income/Expense" opens the app's existing screen, which keeps its form, full list, and Total Balance.
-- The request allows only the Income/Expense button in the navigation bar, so the Pocket name at the top
-  of the app is the way back to the home page. A Home button can be added later.
+- A Home button in the navigation bar is out of scope. The Pocket name is the way back to the home page.
 - "Collapsed and hidden" means that the bar disappears completely, rather than shrinking to a strip of
   icons.
-- The home page is for viewing only, because the request asks it to show information. Editing or
-  deleting from it is out of scope.
-- Whether the bar is hidden is not remembered after the app is closed.
+- Editing, deleting, or opening an entry from the home page is out of scope.
+- Saving the state of the navigation bar between sessions is out of scope.
 - Other pages, charts, budgets, searching, and filtering are out of scope.
