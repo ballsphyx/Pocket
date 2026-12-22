@@ -1,0 +1,20 @@
+{
+  "income": [
+    { "key": "salary", "label": "Salary" },
+    { "key": "business", "label": "Business" },
+    { "key": "investments", "label": "Investments" },
+    { "key": "gifts", "label": "Gifts" },
+    { "key": "other", "label": "Other" }
+  ],
+  "expense": [
+    { "key": "food", "label": "Food" },
+    { "key": "transport", "label": "Transport" },
+    { "key": "housing", "label": "Housing" },
+    { "key": "utilities", "label": "Utilities" },
+    { "key": "health", "label": "Health" },
+    { "key": "shopping", "label": "Shopping" },
+    { "key": "entertainment", "label": "Entertainment" },
+    { "key": "education", "label": "Education" },
+    { "key": "other", "label": "Other" }
+  ]
+}

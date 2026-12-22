@@ -1,50 +1,102 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+# Pocket Constitution
 
 ## Core Principles
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+### I. Safe Rust
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+- Code MUST NOT use `unsafe` unless there is a clear reason that safe Rust cannot satisfy.
+- Every use of `unsafe` MUST have a short comment stating why it is needed and why it is sound.
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+Rationale: `unsafe` moves memory-safety checks from the compiler to the reader, so each use has to
+justify itself.
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+### II. Explicit Error Handling
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+- Application code MUST NOT call `unwrap()`. Test code is exempt.
+- Errors MUST be passed up with `?` when the current function cannot handle them.
+- `expect("reason")` is allowed only when failure really is impossible, and the message MUST say
+  why.
+- Recoverable errors MUST be returned as `Result`. `panic!` is reserved for bugs.
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
+Rationale: a user-facing app has to report failures it can recover from, not crash on them.
 
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
+### III. Borrow Before Owning
 
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
+- Functions that only read data MUST borrow it (`&str`, `&[T]`) instead of taking ownership.
+- `.clone()` MUST NOT be added just to silence the borrow checker. Fix the ownership or lifetimes
+  instead; clone only when a second owned value is needed.
 
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
+Rationale: borrowing keeps APIs flexible, and needless clones hide design problems and cost memory.
+
+### IV. Descriptive Naming
+
+- Function names MUST say what the function does. A function whose behavior changes MUST be renamed
+  to match.
+- Names MUST follow the language's conventions: in Rust, `snake_case` functions and `PascalCase`
+  types; in TypeScript, `camelCase` functions and `PascalCase` components and types.
+
+Rationale: accurate names let a reader follow the code without opening every function.
+
+### V. Test-First (NON-NEGOTIABLE)
+
+- Tests MUST be written before the function they cover, and MUST fail before it is implemented.
+- After implementation, those tests MUST be run and MUST pass before the work is considered done.
+- When a bug is found during a run, a test that reproduces it MUST be written before the fix. The
+  test MUST fail before the fix and pass after it.
+
+Rationale: a test seen failing first proves that it checks the intended behavior, and bug tests stop
+regressions.
+
+### VI. Complete Test Coverage Levels
+
+Every feature MUST be tested at all three levels:
+
+- **Unit**: individual Rust functions, and frontend logic and components.
+- **Integration**: modules working together, including Tauri commands and their frontend callers.
+- **End-to-end**: the feature's primary user journeys through the running app.
+
+Rationale: each level catches failures that the others miss, especially across the Rust and
+TypeScript boundary.
+
+### VII. User Interface Design
+
+- Every screen, dialog, and component MUST follow every rule in `Designs/design.md`. Read it before
+  any UI work.
+- UI design rules MUST be written only in `Designs/design.md`. Its rules have the same authority as
+  the principles in this constitution.
+
+Rationale: one place for design rules keeps them complete and easy to find, and cannot contradict a
+second copy.
+
+## Technology Stack
+
+- **Application logic**: Rust with Tauri. Business logic MUST live in Rust.
+- **Frontend**: React, TypeScript, and Tailwind CSS. The frontend is limited to presentation,
+  interaction, and UI state, and reaches application logic through Tauri's IPC.
+- **Storage**: SQLite, stored locally on the user's device. All database access MUST go
+  through Rust; the frontend MUST NOT query it directly.
+- Replacing any of these technologies requires a constitution amendment.
+
+## Development Workflow
+
+1. Define the expected behavior, including the supported window sizes for UI work.
+2. Write the tests and confirm that they fail.
+3. Implement until those tests pass.
+4. Run the unit, integration, and end-to-end suites. All MUST pass before the work is merged.
+5. Review the change against every principle in this constitution and, for UI work, every rule in
+   `Designs/design.md`.
 
 ## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
 
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
+- **Authority**: This constitution takes precedence over other project practices and guidance.
+- **Amendments**: A change MUST be made in this file or, for a UI design rule, in `Designs/design.md`.
+  Its reason MUST be recorded in the commit message or pull request, and it MUST be approved by the
+  project owner. If existing code no longer complies, the amendment MUST say how it will be brought
+  into line. Changing a design rule also gives this constitution a new version.
+- **Versioning**: Versions follow semantic versioning. MAJOR removes or redefines a principle or
+  governance rule incompatibly, MINOR adds or materially expands a principle or section, and PATCH
+  clarifies wording without changing meaning.
+- **Compliance**: Every implementation plan and code review MUST check compliance. An exception MUST
+  be documented with its reason and the simpler compliant alternative that was rejected.
 
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+**Version**: 1.3.0 | **Ratified**: 2026-12-23 | **Last Amended**: 2026-12-23
