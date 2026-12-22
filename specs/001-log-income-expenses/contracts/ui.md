@@ -1,0 +1,38 @@
+# Contract: User Interface
+
+One screen holds the Total Balance, the entry form, and the list.
+
+## Layout
+
+| Window width | Layout |
+|---|---|
+| 360 to 767 pixels | One column: balance, form, list |
+| 768 pixels and up | Balance across the top, with form and list side by side |
+
+The window cannot be made narrower than 360 pixels. Long notes wrap, and nothing scrolls sideways.
+
+## Components
+
+| Component | Behavior |
+|---|---|
+| `BalanceCard` | Shows the Total Balance. Negative values have a minus sign as well as a color. |
+| `EntryForm` | Used for both new entries and editing. Starts on "Expense" for new entries. |
+| `EntryList` | Shows entries newest first, "Show more" when more exist, and an invitation when empty. |
+| `EntryRow` | Shows type as text, amount, category, date and time, note, and Edit and Delete buttons. |
+| `Dialog` | Shared by editing and delete confirmation. Escape cancels, and focus returns to the opener. |
+
+## Behavior
+
+- Required fields are marked, and every field has a visible label.
+- Each error appears beside its field and is announced to screen readers. Focus moves to the first
+  invalid field.
+- While saving or deleting, the button is disabled and repeat submissions are ignored.
+- After a new entry is saved, a confirmation appears and the form resets. After a failure, a message
+  appears and the values stay.
+- Switching entry type clears only the category.
+- If loading fails, a message and a "Try again" button replace the list and balance. A failure is
+  never shown as ₱0.00 or an empty list.
+- If saving succeeds but refreshing fails, the app says that the entry was saved, so that the user
+  does not log it twice.
+- Amounts appear as ₱1,987.50 and -₱30.00.
+- Every action works with the keyboard alone.
