@@ -5,8 +5,8 @@
 ## Summary
 
 Add a home page that opens first and shows the Total Balance and the 10 most recently added entries.
-Move the current screen to an Income/Expense page, reached from a navigation bar on the left that a
-button hides and shows. The existing `get_overview` command also returns the recently added entries, so
+Move the current screen to an Income/Expense page, reached from a navigation bar on the left. A button
+collapses the bar to a strip of icons in wide windows, and opens it over the page in narrow ones. The existing `get_overview` command also returns the recently added entries, so
 there are no new commands, stored data, or libraries. The rest is frontend work. See
 [research.md](./research.md) for the reasoning.
 
@@ -40,7 +40,8 @@ another page
 
 *GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
 
-Checked against constitution v1.3.0.
+Checked against constitution v1.5.0, including the hierarchy and notification rules in
+`Designs/design.md`.
 
 | Principle | How the plan complies | Before research | After design |
 |---|---|---|---|
@@ -80,19 +81,20 @@ New and changed files only. Unit tests sit beside the files they cover.
 
 ```text
 src/
-├── App.tsx                      # Changed: header, navigation bar, current page, messages, dialogs
+├── App.tsx                      # Changed: header, navigation bar, current page; keeps dialogs and
+│                                # notifications
 ├── App.test.tsx                 # Changed: existing tests open Income/Expense first; new ones added
-├── theme.css                    # Changed: the page width at which columns appear
+├── test-setup.ts                # Changed: a stand-in for matchMedia, which jsdom lacks
 ├── api/
 │   ├── types.ts                 # Changed: `recentlyAdded` in `Overview`
 │   └── mock-commands.ts         # Changed: the same field in the default answer
-├── test-setup.ts                # Changed: a stand-in for matchMedia, which jsdom lacks
 ├── components/
-│   └── Button.tsx               # Changed: variants for an icon, a page button, and the app name
+│   ├── Button.tsx               # Changed: variants for an icon, a page button, and the app name
+│   └── Tooltip.tsx              # New: shown on pointing and on keyboard focus
 ├── navigation/
-│   ├── AppHeader.tsx            # New: hide/show button and the Pocket name
-│   ├── NavigationBar.tsx        # New: the bar and its one page button
-│   └── use-navigation-bar.ts    # New: whether the bar is shown
+│   ├── AppHeader.tsx            # New: collapse button and the Pocket name
+│   ├── NavigationBar.tsx        # New: full bar and icon strip, with one page button
+│   └── use-navigation-bar.ts    # New: which form of the bar is shown
 ├── home/
 │   └── HomePage.tsx             # New: balance and recently added entries
 └── entries/
@@ -100,7 +102,7 @@ src/
     ├── EntriesSection.tsx       # New: heading, loading, failure, and list, shared by both pages
     ├── EntryList.tsx            # Changed: optional actions, own empty message
     ├── EntryRow.tsx             # Changed: optional actions
-    └── BalanceCard.tsx          # Changed: its place in the columns moves to IncomeExpensePage
+    └── BalanceCard.tsx          # Changed: used again; its label is no longer a heading
 
 src-tauri/
 ├── src/entries/repository.rs    # Changed: `read_overview` also reads the recently added entries
@@ -111,7 +113,7 @@ src-tauri/
 tests/fixtures/overview.json     # Changed: the same field, shared by Rust and TypeScript tests
 
 tests/e2e/
-├── home-page.e2e.ts             # New: Story 1
+├── home-page.e2e.ts             # New: Story 1, including the Total Balance after each kind of change
 ├── navigation.e2e.ts            # New: Stories 2 and 3
 ├── support/screen.ts            # Changed: helpers for opening pages and the bar
 └── *.e2e.ts                     # Changed: open Income/Expense first; layout, accessibility, and
@@ -128,16 +130,18 @@ Every step writes failing tests first, then the code. The app works after each s
 1. **Foundation**: Split the current screen into `IncomeExpensePage` and `EntriesSection` without
    changing what users see. All existing tests must still pass unchanged.
 2. **Story 1, home page**: Return the recently added entries from Rust, with the shared example and
-   types. Make entry actions optional and add `HomePage`. The app opens on it. Add the
-   header, and the navigation bar in a form that is always shown: beside the page in wide windows and
-   above it in narrow ones, so that Income/Expense stays reachable. Make the columns follow the page's
-   width. Update the existing tests to open Income/Expense first.
-3. **Story 2, moving between pages**: Current-page marking, focus, kept form values, and messages for
-   saves that finish after the user has left.
-4. **Story 3, hiding the bar**: The button, opening over the page in narrow windows, Escape, and pressing
-   outside.
-5. **Final checks**: Layout at 360, 768, and 1000 pixels with the bar shown and hidden, keyboard use,
-   WCAG 2.1 AA, 10,000 entries, every rule in `Designs/design.md`, and all three systems in CI.
+   types. Make entry actions optional and add `HomePage`. The app opens on it. Add the header, and the
+   navigation bar in a form that is always shown: beside the page in wide windows and above it in
+   narrow ones, so that Income/Expense stays reachable. Update the existing tests to open
+   Income/Expense first. Bring headings in line with the hierarchy rules: each page gets a level 1
+   heading for screen readers only, the Pocket name is no longer a heading, and "Total Balance"
+   becomes a plain label for its amount.
+3. **Story 2, moving between pages**: The solid white button for the open page, focus, the Pocket name's
+   highlight, and the shared tooltip.
+4. **Story 3, collapsing the bar**: The button, the icon strip in wide windows, opening over the page in
+   narrow ones, Escape, pressing outside, and the animation.
+5. **Final checks**: Layout at 360, 768, and 1000 pixels with every form of the bar, keyboard use, WCAG 2.1
+   AA, 10,000 entries, every rule in `Designs/design.md`, and all three systems in CI.
 
 Stories 1 and 2 share the bar and header, so release them together.
 
@@ -146,8 +150,9 @@ Stories 1 and 2 share the bar and header, so release them together.
 | Risk | Response |
 |---|---|
 | The two lists are ordered differently, which could look like a mistake | The home page's list is headed "Recently added" and shows each entry's own date and time |
-| At 768 pixels, the bar leaves too little room for the form beside the list | Columns follow the page's width, not the window's ([research](./research.md#5-columns-that-follow-the-pages-width)) |
-| Existing tests assume that the app opens on the form | Change only how they reach the page, never what they expect. The exceptions are the app heading and the 768-pixel layout, which this feature changes on purpose. |
+| Existing tests assume that the app opens on the list | Change only how they reach the page, never what they expect. The exception is the app heading, which this feature changes on purpose. |
+| Tooltips and notifications could cover each other or be cut off by the bar | Check their positions in end-to-end tests at 360 and 768 pixels |
+| Animations make end-to-end tests unreliable | Wait for the final state, never for a fixed time |
 | jsdom does not lay out pages or keep focus out of hidden or blocked content | Check these in end-to-end tests |
 | End-to-end tests open windows on the user's desktop | Run them one at a time, as the current setup does |
 

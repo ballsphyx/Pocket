@@ -30,82 +30,75 @@ No technical unknowns remain. These are the design choices, checked against the 
 - **Rationale**: There are two pages, no addresses, and no browser back button.
 - **Alternatives considered**: A router library (a dependency with nothing to do here).
 
-## 3. Keeping a half-filled entry
+## 3. Changing page while something is open
 
-- **Decision**: The Income/Expense page stays in place, hidden, while the home page is open. Only its
-  form is kept. Its balance and list are removed until the page is shown again. The home page is
-  removed when it is not open.
-- **Rationale**: Date and time fields can be half filled, and only the browser's own fields know this
-  ([001 research](../001-log-income-expenses/research.md#5-date-and-time-input)). Moving the values into
-  React would lose it. Keeping the form also lets a running save finish. Removing the rest avoids
-  updating hidden rows and having two balances on the page.
-- **Effect**: A form that finishes saving while hidden cannot take focus, because browsers do not focus
-  hidden fields.
-- **Alternatives considered**: Moving the form's values into `App` (loses half-filled dates); keeping
-  both pages complete (duplicate content).
+- **Decision**: Only the open page is kept in the app. The form and the delete question stay in the shared
+  `Dialog`, which already puts everything behind it out of reach, the header and bar included.
+- **Rationale**: Since the form became a dialog, users cannot leave the page with a half-filled form or
+  during a save (FR-014). Nothing has to be kept or reported on another page. How many older entries are
+  shown is already kept in `useOverview`, which belongs to the whole app.
+- **Alternatives considered**: Keeping the Income/Expense page hidden in the background (needed only
+  while the form was part of the page).
 
-## 4. A save that finishes after the user has left
+## 4. The navigation bar in wide and narrow windows
 
-- **Decision**: Confirmations already belong to the whole app, so they stay. If a save fails while
-  another page is open, the app shows the shared error message at the bottom, saying that the entry was
-  not saved and to open Income/Expense. It stays until the user opens that page or another save starts.
-  The form keeps its own error and values.
-- **Rationale**: The form's error is hidden with the form, and FR-015 requires that the user is told.
-- **Alternatives considered**: Blocking navigation during a save (the user has to wait); showing the
-  failure as a confirmation (an error would look different from every other error).
-
-## 5. Columns that follow the page's width
-
-- **Decision**: The form and list go side by side when the page itself is at least 45rem (720 pixels)
-  wide. This uses a container query with a named width in the shared theme.
-- **Rationale**: Today this depends on the window. At 768 pixels, a 224-pixel bar would leave about
-  144 pixels for the list. With the bar hidden, 768 pixels still gives two columns, as now, even with a
-  scrollbar. With it shown, two columns appear from about 960 pixels, which includes the 1000-pixel
-  starting size.
-- **Verified** (2026-12-23): Tailwind 4 builds the `@columns:` variant from `--container-columns`, and
-  applies the shared glass styles by window width.
-- **Alternatives considered**: A larger window breakpoint (loses the columns when the bar is hidden);
-  separate classes for each state of the bar (more to keep in step).
-
-## 6. The navigation bar in wide and narrow windows
-
-- **Decision**: One `<nav>` element, always in the page, with `hidden` when it is not shown.
-  - From 48rem (768 pixels), it is a glass panel beside the page.
-  - Below that, it is floating glass over the page. The page behind it is darkened with the backdrop
-    color that dialogs use, and is `inert`, so it cannot be used or reached.
+- **Decision**: One `<nav>` element in three forms.
+  - **Full bar, wide windows** (from 48rem, 768 pixels): a glass panel beside the page, 14rem wide.
+  - **Icon strip, wide windows**: the same panel at 4rem, showing only icons with tooltips.
+  - **Narrow windows**: nothing until opened (`hidden`). Then the full bar as floating glass over the page.
+    The page behind it is darkened with the backdrop color that dialogs use, and is `inert`.
   - `matchMedia` with the same 48rem reports the window size. Two values are kept: whether the bar is
-    shown in wide windows (starts as yes) and whether it is open in narrow ones (starts as no, and
-    returns to no when the size class changes).
-- **Rationale**: `hidden` removes it from view, the keyboard, and screen readers together (FR-017). Two
-  values give the resizing behavior in the spec.
+    expanded in wide windows (starts as yes) and whether it is open in narrow ones (starts as no, and
+    returns to no when the window crosses that width).
+- **Rationale**: At 768 pixels with the full bar, the list still gets about 480 pixels, so the page needs no
+  layout of its own for each form of the bar.
 - **Alternatives considered**: The shared `Dialog` for narrow windows. It puts everything else out of
-  reach, including the button that must also close the bar (FR-019). Styles alone, without
-  `matchMedia`, cannot close the bar or make the page inert.
+  reach, including the button that must also close the bar (FR-019).
+
+## 5. Animation
+
+- **Decision**: CSS transitions of 200 milliseconds: the width in wide windows, and the position in narrow
+  ones. They are off when the system asks for less motion.
+- **Rationale**: No library is needed, and a wrong or missing animation never affects the final state.
+- **Alternatives considered**: An animation library (a dependency for one effect).
+
+## 6. Tooltips
+
+- **Decision**: One new shared `Tooltip` component. It appears when its control is pointed at or has
+  keyboard focus, stays while the pointer is on it, and Escape closes it. It uses the dark floating
+  glass that notifications use. Controls get their name for screen readers from `aria-label` or their
+  text, not from the tooltip.
+- **Rationale**: The browser's own `title` tooltips do not appear on keyboard focus, are slow, and are drawn
+  by each system in its own style, which breaks the "one look" rule. WCAG 2.1 (1.4.13) sets the other
+  behavior. The dark glass is already tested over the lightest content.
+- **Alternatives considered**: `title` attributes; a tooltip library (a dependency for one small part).
 
 ## 7. The header and its button
 
 - **Decision**: A header above both the bar and the page, outside the scrolling area, holds the button
-  and then the Pocket name. The button keeps one name, "Navigation bar", and reports its state with
-  `aria-expanded`.
-- **Rationale**: The button stays in the same place in every state (FR-016) and in reach while the page
-  scrolls. A name that also changed would make screen readers announce the state twice.
+  and then the Pocket name. The button is called "Navigation bar" for screen readers and reports its
+  state with `aria-expanded`. Its tooltip says what it will do.
+- **Rationale**: The button stays in the same place in every state (FR-016). A screen reader name that
+  also changed would announce the state twice.
 - **Alternatives considered**: The button inside the bar (it would move or disappear with the bar).
 
 ## 8. Showing the current page
 
-- **Decision**: The current page's button is solid white with black text. Other page buttons have no
-  fill. It also has `aria-current="page"`, and each page has its own main heading.
-- **Rationale**: `Designs/design.md` requires the selected option to be solid white with black text. The
-  dark gray highlight in `Theme_Sample.jpeg` differs, and the rules win over the references. The filled
-  shape, its strong contrast in lightness, and the heading mean that color is not the only sign.
+- **Decision**: The open page's button is solid white with a black icon and text, in the full bar and in
+  the strip, with `aria-current="page"`. Each page has a level 1 heading that only screen readers get.
+  It names the page area, which receives focus after a page change.
+- **Rationale**: `Designs/design.md` requires the selected option to be solid white. The dark gray highlight
+  in `Theme_Sample.jpeg` differs, and the rules win over the references. The hidden heading follows the
+  user's choice of no visible page headings, and keeps the heading order correct.
+- **The icon**: Two arrows, one in and one out, drawn like the arrows that already mark income and expenses.
 - **The Pocket name**: It is the app's name, not an option in the bar, so it is never filled in. On the
-  home page it has `aria-current="page"` for screen readers.
+  home page it has `aria-current="page"`.
 - **Alternatives considered**: The gray highlight from the reference (breaks the rule).
 
 ## 9. Buttons
 
 - **Decision**: Add three variants to the shared `Button`: `icon` (the shared glass control, square),
-  `page` (for the bar), and `brand` (for the Pocket name). Add the few attributes they need.
+  `page` (for the bar and strip), and `brand` (for the Pocket name). Add the few attributes they need.
 - **Rationale**: `Designs/design.md` requires reusing shared components. `Button` also handles a focus
   problem on macOS that new elements would have again.
 - **Alternatives considered**: Separate button components (duplicates that behavior).

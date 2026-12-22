@@ -25,27 +25,28 @@ Kept in memory only, and lost when the app closes.
 
 | State | Values | Starts as | Changes when |
 |---|---|---|---|
-| Current page | `home`, `incomeExpense` | `home` | The user chooses a page |
-| Bar shown in wide windows | yes, no | yes | The user presses the button in a wide window |
+| Current page | `home`, `incomeExpense` | `home` | The user chooses a page. Not possible while a dialog is open. |
+| Bar expanded in wide windows | yes, no | yes | The user presses the button in a wide window |
 | Bar open in narrow windows | yes, no | no | See below |
-| Failed save to report | a message, none | none | Set when a save fails while another page is open. Cleared when Income/Expense opens or another save starts. |
+
+How many older entries are shown, the open dialog, and the notification belong to the whole app, as now.
 
 ### The navigation bar
 
 "Wide" means a window of at least 768 pixels.
 
 ```text
-Wide:    shown  <--button-->  hidden
+Wide:    full bar <--button--> icon strip
 
-Narrow:  hidden --button--> open over the page
-         open   --button, Escape, press outside, or choose a page--> hidden
+Narrow:  no bar --button--> full bar over the page
+         full bar --button, Escape, press outside, or choose any page--> no bar
 
 Resizing across 768 pixels:
-  to narrow --> hidden
+  to narrow --> no bar
   to wide   --> as the user last left it in a wide window
 ```
 
 ### Overview
 
-`loading`, `failed`, or `ready`, as now. Both pages show the same state, so a failure on one is also
-shown on the other.
+`loading`, `failed`, or `ready`, as now. Both pages show the same state, so trying again on one updates
+both.

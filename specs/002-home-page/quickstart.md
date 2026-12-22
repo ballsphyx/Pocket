@@ -25,22 +25,24 @@ POCKET_DATA_DIR=/path/to/an/empty/folder npm run tauri dev
 
 | # | Action | Expected |
 |---|---|---|
-| 1 | Open the app | Home page with ₱0.00 and an invitation to open Income/Expense. The bar is on the left with one button. |
-| 2 | Choose "Income/Expense" | The form and list open, and the button turns solid white with black text |
-| 3 | Log income of 2000, then an expense of 12.50 with a note, and choose the Pocket name | Home shows ₱1,987.50 and both entries under "Recently added", the expense first, without Edit or Delete |
+| 1 | Open the app | Home page with ₱0.00 and an invitation to open Income/Expense. The full bar is on the left with one button. |
+| 2 | Choose "Income/Expense" | The list and Log button open, and the page button turns solid white with a black icon and text |
+| 3 | Log income of 2000, then an expense of 12.50 with a note, and choose the Pocket name | Home shows ₱1,987.50 above both entries under "Recently added", the expense first, without Edit or Delete |
 | 4 | Log 10 more entries, then return home | Only the last 10 added are listed; the balance covers all 12 |
-| 5 | Log an entry dated last year, then return home | It is first in the list with last year's date, and the balance changes. On Income/Expense it is last. |
-| 6 | Type an amount and fill in only the date's month, go home, and come back | Both are still there |
+| 5 | Log an entry dated last year, then return home at once | It is first in the list with last year's date, and the balance changes. The notification stays for its 5 seconds. On Income/Expense the entry is last. |
+| 6 | Press Log, then try to choose the Pocket name | Not possible until the form is closed |
 | 7 | Edit one listed entry, delete another, and return home | Both changes are shown, and the edited entry has kept its place |
-| 8 | Press the button beside the Pocket name twice | The bar disappears and the page widens, then the bar returns. The button does not move. |
-| 9 | Hide the bar and change page | It stays hidden |
-| 10 | Narrow the window to 360 pixels | The bar is hidden, everything fits, and nothing scrolls sideways |
-| 11 | Open the bar, then close it with Escape, by pressing outside it, and with its button | It opens over a dimmed page and closes each time |
-| 12 | Open the bar and choose "Income/Expense" | The page opens and the bar closes |
-| 13 | Widen the window again | The bar returns to how it was left in step 9 |
-| 14 | Do steps 2, 8, and 11 with only the keyboard | Every step works, except pressing outside, with visible focus |
-| 15 | Turn on reduced transparency in the system, where available, and repeat step 11 | The bar is solid |
-| 16 | Close and reopen the app | Home page, with the bar shown |
+| 8 | Point at the button beside the Pocket name, then press it twice | A tooltip says what it will do. The bar shrinks smoothly to an icon and the page widens, then the bar returns. The button does not move. |
+| 9 | Collapse the bar, point at its icon, and choose it | A tooltip says "Income/Expense". The page opens, the icon turns solid white, and the bar stays collapsed. |
+| 10 | Point at the Pocket name | It gets a soft highlight and a tooltip that says "Go to home page" |
+| 11 | Narrow the window to 360 pixels | No bar or strip is shown, everything fits, and nothing scrolls sideways |
+| 12 | Open the bar, then close it with Escape, by pressing outside it, and with its button | The full bar slides over a dimmed page and closes each time |
+| 13 | Open the bar and choose the page that is already open | The bar closes and the page stays as it was |
+| 14 | Widen the window again | The icon strip is shown, as it was left in step 9 |
+| 15 | Do steps 2, 8, 9, and 12 with only the keyboard | Every step works, except pressing outside, with visible focus and tooltips |
+| 16 | Turn on reduced motion in the system and repeat steps 8 and 12 | The bar changes instantly |
+| 17 | Turn on reduced transparency in the system, where available, and repeat step 12 | The bar is solid |
+| 18 | Close and reopen the app in a wide window | Home page, with the full bar |
 
 See the [UI contract](./contracts/ui.md) for the exact behavior and the design rules to compare against, and
 the [command contract](./contracts/tauri-commands.md) for the data.

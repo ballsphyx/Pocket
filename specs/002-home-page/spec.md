@@ -16,6 +16,15 @@
 - Q: Should the app remember that the navigation bar was hidden after it is closed and reopened? → A: No, the bar is shown again each time the app starts in a wide window.
 - Q: What should users be able to do with a transaction listed on the home page? → A: Only view it; editing and deleting stay on the Income/Expense page.
 - Q: Should the 10 most recent transactions be chosen by the date on each transaction, or by when it was added to the app? → A: By when it was added; anything just logged comes first, whatever its date.
+- Q: What should happen to the navigation bar when it is collapsed? → A: In a wide window, it shrinks to a strip of icons, each with a tooltip. In a narrow window, no bar is shown until the user opens it.
+- Q: How do the collapse button and the Pocket name show what they do? → A: The button is an icon with a tooltip. The Pocket name has a soft highlight and a tooltip.
+- Q: In what order are things shown on the home page? → A: The Total Balance first, with the largest text, then the list, at every window size.
+- Q: Do pages show their name as a visible heading? → A: No, only the navigation bar shows the current page. The names are given to screen readers.
+- Q: How does the navigation bar move? → A: With a short animation of about 0.2 seconds, or instantly for users who prefer less motion.
+- Q: What is the home page's list called? → A: "Recently added".
+- Q: Which choices close the bar in a narrow window? → A: Any choice of page, including the Pocket name and the page already open.
+- Q: Where does keyboard focus go after changing page? → A: To the start of the page area, and screen readers say the page's name.
+- Q: Do loading and failures look the same on both pages? → A: Yes, and trying again on one page fixes both.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -71,58 +80,60 @@ page, and confirm that the expense is listed and the Total Balance is lower by i
    home page, **Then** that expense is first in the list and the Total Balance is ₱87.50.
 4. **Given** 11 saved entries, **When** the user deletes the last one added and returns to the home page,
    **Then** it is gone and the entry that was 11th is now listed 10th.
-5. **Given** a half-filled new entry, **When** the user goes to the home page and comes back, **Then**
-   everything they typed is still there.
+5. **Given** the form for a new entry is open, **When** the user tries to change page, **Then** they
+   cannot until they save or close the form.
 6. **Given** the navigation bar is shown, **When** the user looks at its page buttons, **Then**
    "Income/Expense" is the only one.
 
 ---
 
-### User Story 3 - Hide and Show the Navigation Bar (Priority: P3)
+### User Story 3 - Collapse and Expand the Navigation Bar (Priority: P3)
 
-A user who wants more room presses a button to hide the navigation bar. The page uses the freed space.
-Pressing the same button brings the bar back.
+A user who wants more room presses a button to collapse the navigation bar to a strip of icons. The
+page uses the freed space. Pressing the same button expands the bar again. In a narrow window, the bar
+is out of the way until the user opens it with the same button.
 
 **Why this priority**: It makes the app more comfortable, especially in small windows, but users can
 reach everything without it on a wide window.
 
-**Independent Test**: Press the button and confirm that the bar disappears completely and the page
-widens. Press it again and confirm that the bar returns.
+**Independent Test**: In a wide window, press the button and confirm that the bar shrinks to icons and
+the page widens. Press it again and confirm that the full bar returns.
 
 **Acceptance Scenarios**:
 
-1. **Given** the navigation bar is shown beside the page, **When** the user presses the hide button,
-   **Then** the bar disappears completely, the page uses its space, and the button stays visible.
-2. **Given** the navigation bar is hidden, **When** the user presses the button, **Then** the bar
-   returns on the left.
-3. **Given** the user has hidden the navigation bar in a wide window, **When** they move to another
-   page, **Then** the bar stays hidden.
-4. **Given** a window less than 768 pixels wide, **When** the user opens the app, **Then** the bar is
-   hidden and the page uses the full width.
-5. **Given** a window less than 768 pixels wide with the bar opened over the page, **When** the user
-   chooses "Income/Expense", presses Escape, or presses outside the bar, **Then** the bar closes. Only
-   choosing "Income/Expense" changes the page.
+1. **Given** the full bar is shown in a wide window, **When** the user presses the button, **Then** the
+   bar shrinks to a strip with only the "Income/Expense" icon, and the page uses the freed space.
+2. **Given** the strip is shown, **When** the user points at its icon or moves keyboard focus to it,
+   **Then** a tooltip shows "Income/Expense".
+3. **Given** the strip is shown, **When** the user chooses its icon, **Then** the Income/Expense page
+   opens and the bar stays collapsed.
+4. **Given** the strip is shown, **When** the user presses the button, **Then** the full bar returns.
+5. **Given** a window less than 768 pixels wide, **When** the user opens the app, **Then** no bar or
+   strip is shown and the page uses the full width.
+6. **Given** a window less than 768 pixels wide with the bar opened over the page, **When** the user
+   chooses "Income/Expense" or the Pocket name, presses Escape, or presses outside the bar, **Then** the
+   bar closes. Only choosing a different page changes the page.
 
 ### Edge Cases
 
-- **More than 10 entries**: only the 10 most recently added are listed. The Total Balance still counts every entry,
-  and the full list stays on the Income/Expense page.
+- **More than 10 entries**: only the 10 most recently added are listed. The Total Balance still counts
+  every entry, and the full list stays on the Income/Expense page.
 - **Entry dated in the past**: it is listed by when it was added, so the dates in the home page's list may
   not be in order. The full list on the Income/Expense page stays ordered by date and time.
 - **Entry edited**: it keeps its place in the home page's list, even if its date and time changes.
 - **Saved data cannot be loaded**: the home page shows an error and "Try again" instead of the Total
   Balance and list, never ₱0.00 or an empty list. The navigation bar still works.
 - **Entries are still loading**: the home page says so, and shows no balance or empty-list message.
-- **User leaves the Income/Expense page while an entry is being saved**: the save continues, and its
-  confirmation or error is shown on whichever page is open. If it fails, the typed values are kept.
-- **Confirmation showing when the user changes page**: it stays for its full time.
-- **Edit or delete dialog open**: the navigation bar, its button, and the Pocket name cannot be used
-  until the dialog is closed, so changes are not lost by accident.
-- **User chooses the page they are already on**: the page and anything typed stay as they are.
-- **App closed with the navigation bar hidden**: the next time it starts in a window at least 768 pixels
-  wide, the bar is shown.
-- **Window resized across 768 pixels**: below it, the bar becomes hidden. At or above it, the bar
-  returns to how the user last left it in a wide window. The page and anything typed are kept.
+- **Notification showing when the user changes page**: it stays for its full time.
+- **Form or delete question open**: the navigation bar, its button, and the Pocket name cannot be used
+  until it is closed, so nothing typed is lost by accident and every save finishes on the same page.
+- **User chooses the page they are already on**: the page stays as it is. In a narrow window, the bar
+  closes.
+- **App closed with the navigation bar collapsed**: the next time it starts in a window at least 768
+  pixels wide, the full bar is shown.
+- **Window resized across 768 pixels**: below it, the bar disappears. At or above it, the bar returns to
+  how the user last left it in a wide window. The page stays as it is.
+- **Window resized while keyboard focus is in the bar**: if the bar disappears, focus moves to its button.
 - **Very long note or very large balance**: wraps within the page, with nothing cut off.
 - **Window too short to show the whole page**: the page scrolls, while the navigation bar and its
   button stay in reach.
@@ -134,12 +145,13 @@ widens. Press it again and confirm that the bar returns.
 **Home page**
 
 - **FR-001**: The app MUST open on the home page every time it starts.
-- **FR-002**: The home page MUST show the Total Balance of all saved entries, calculated and displayed
-  as on the Income/Expense page.
+- **FR-002**: The home page MUST show the Total Balance of all saved entries first, with the largest text
+  on the page, and the list of entries below it, at every window size. The Total Balance MUST follow
+  the [Log Income and Expenses](../001-log-income-expenses/spec.md) rules for calculating and showing it.
 - **FR-003**: The home page MUST list the 10 most recently added entries, last added first, or all of them
   when there are fewer than 10. An entry's own date and time MUST NOT affect this, and editing an entry
-  MUST NOT change its place. The list's heading MUST make clear that it is ordered by when entries were
-  added. The order of the list on the Income/Expense page does not change.
+  MUST NOT change its place. The list MUST be headed "Recently added". The order of the list on the
+  Income/Expense page does not change.
 - **FR-004**: Each listed entry MUST show its type, amount, category, date and time, and note if
   present, in the same form as on the Income/Expense page. Income and expenses MUST be distinguishable
   by more than color alone.
@@ -150,35 +162,43 @@ widens. Press it again and confirm that the bar returns.
 - **FR-007**: The home page MUST reflect every entry saved, edited, or deleted before it is shown,
   without the user refreshing it.
 - **FR-008**: While entries are loading, the home page MUST say so. If loading fails, it MUST show an
-  error and a way to try again, and MUST NOT show a zero balance or an empty list.
+  error and a way to try again, and MUST NOT show a zero balance or an empty list. The Income/Expense
+  page MUST behave the same, and trying again on one page MUST update both.
 
 **Navigation**
 
-- **FR-009**: The app MUST have a navigation bar on the left side of every page.
-- **FR-010**: The navigation bar MUST contain exactly one page button, labeled "Income/Expense", which
-  opens the page for logging, viewing, editing, and deleting entries.
-- **FR-011**: The Pocket name MUST be visible at the top of every page, whether the navigation bar is
-  shown or hidden, and choosing it MUST open the home page.
-- **FR-012**: When the Income/Expense page is open, its button MUST be marked as current by more than
-  color alone.
-- **FR-013**: Everything users could do before this feature MUST still be possible on the Income/Expense
-  page, with the same rules and results.
-- **FR-014**: Moving between pages MUST keep the values of an unsaved new entry for as long as the app is
-  open.
-- **FR-015**: Results of saving, editing, or deleting MUST be shown even if the user has changed page.
+- **FR-009**: The app MUST have a navigation bar on the left side, available from every page. It is shown
+  as a full bar or an icon strip in wide windows (FR-018), and only when opened in narrow ones (FR-019).
+- **FR-010**: The navigation bar MUST contain exactly one page button, with an icon and the label
+  "Income/Expense", which opens the page for logging, viewing, editing, and deleting entries.
+- **FR-011**: The Pocket name MUST be visible at the top of every page, and choosing it MUST open the home
+  page. It MUST get a soft highlight when it is pointed at or has keyboard focus, and a tooltip that
+  says "Go to home page".
+- **FR-012**: When the Income/Expense page is open, its button MUST be solid white with a black icon and
+  text, in the full bar and in the strip. The button that collapses the bar and the Pocket name MUST
+  look quieter. Pages MUST NOT show their name as a visible heading.
+- **FR-013**: Everything users could do on the Income/Expense page before this feature MUST still be
+  possible there, with the same layout, rules, and results.
+- **FR-014**: While the form or the delete question is open, users MUST NOT be able to change page.
+- **FR-015**: A notification MUST stay for its full time when the user changes page.
 
-**Hiding and showing the navigation bar**
+**Collapsing and expanding the navigation bar**
 
-- **FR-016**: A button that is visible on every page MUST hide the navigation bar when it is shown, and
-  show it when it is hidden. The button MUST stay in the same place in both cases.
-- **FR-017**: When hidden, the navigation bar MUST be completely removed from view and from keyboard and
-  screen reader navigation.
-- **FR-018**: In windows at least 768 pixels wide, the bar MUST be shown when the app starts, and MUST sit
-  beside the page without covering it. Hiding it MUST give its space to the page. The user's choice
-  MUST last until the app is closed.
-- **FR-019**: In windows less than 768 pixels wide, the bar MUST start hidden and MUST open over the page.
-  It MUST close when the user chooses a page, presses Escape, presses outside it, or presses its
-  button.
+- **FR-016**: A button that is visible on every page MUST collapse and expand the navigation bar. It MUST
+  stay in the same place in every state. It MUST be an icon with a tooltip that says "Collapse
+  navigation bar" or "Expand navigation bar", whichever it will do.
+- **FR-017**: Tooltips MUST appear when a control is pointed at or has keyboard focus, and MUST NOT be the
+  only way for screen readers to get the control's name.
+- **FR-018**: In windows at least 768 pixels wide, the full bar MUST be shown when the app starts, and MUST
+  sit beside the page without covering it. Collapsing it MUST shrink it to a strip that shows only
+  icons, each with a tooltip, and give the freed space to the page. The user's choice MUST last until
+  the app is closed.
+- **FR-019**: In windows less than 768 pixels wide, no bar or strip MUST be shown until the user opens it
+  with the button. The full bar MUST then open over the page. It MUST close when the user chooses any
+  page, including the one already open, presses Escape, presses outside it, or presses its button.
+  While closed, it MUST also be out of reach of the keyboard and screen readers.
+- **FR-025**: The bar MUST expand, collapse, open, and close with an animation of about 0.2 seconds, or
+  instantly for users whose system asks for less motion.
 
 **Usability**
 
@@ -186,10 +206,10 @@ widens. Press it again and confirm that the bar returns.
   pixels up: all content readable and every control reachable, with no horizontal scrolling, clipping,
   or unintended overlap.
 - **FR-021**: Every action MUST be possible with the keyboard alone, with visible focus. After a page
-  change, focus MUST move to the new page. When the bar closes without a page change, focus MUST be on
-  its button if it was inside the bar.
-- **FR-022**: Screen readers MUST be able to identify the navigation bar, the current page, and whether
-  the bar is shown or hidden.
+  change, focus MUST move to the start of the page area. When the bar closes without a page change,
+  focus MUST be on its button if it was inside the bar.
+- **FR-022**: Screen readers MUST be able to identify the navigation bar, the name of the current page,
+  and whether the bar is expanded or collapsed, and MUST say the page's name after a page change.
 - **FR-023**: The feature MUST meet WCAG 2.1 level AA and follow the project's design rules.
 - **FR-024**: The feature MUST work on Windows, macOS, and Linux desktops.
 
@@ -205,16 +225,16 @@ No new information is stored. The home page uses what already exists:
 
 ### Measurable Outcomes
 
-- **SC-001**: Users see their Total Balance and most recently added entries on opening the app, with no clicks or
-  key presses.
+- **SC-001**: Users see their Total Balance and most recently added entries on opening the app, with no
+  clicks or key presses.
 - **SC-002**: With 10,000 saved entries, the home page shows its balance and list within 1 second of
   being opened from another page.
 - **SC-003**: The Total Balance and entries on the home page match the saved entries exactly in 100% of
   checks, including after logging, editing, deleting, and restarting.
-- **SC-004**: Users can reach the Income/Expense page from the home page in one action when the
-  navigation bar is shown, and in two when it is hidden.
+- **SC-004**: Users can reach the Income/Expense page from the home page in one action in a
+  wide window, and in two in a narrow one.
 - **SC-005**: At least 90% of first-time users can open the Income/Expense page, return to the home page,
-  and hide and show the navigation bar without help, measured with at least 10 people who have not
+  and collapse and expand the navigation bar without help, measured with at least 10 people who have not
   used the app.
 - **SC-006**: Every action available before this feature can still be completed.
 
@@ -222,10 +242,12 @@ No new information is stored. The home page uses what already exists:
 
 - This feature builds on [Log Income and Expenses](../001-log-income-expenses/spec.md), and its rules for
   entries, amounts, dates, and the Total Balance still apply.
-- "Income/Expense" opens the app's existing screen, which keeps its form, full list, and Total Balance.
+- "Income/Expense" opens the app's existing screen, which keeps its full list and Log
+  button. The Total Balance is shown only on the home page.
 - A Home button in the navigation bar is out of scope. The Pocket name is the way back to the home page.
-- "Collapsed and hidden" means that the bar disappears completely, rather than shrinking to a strip of
-  icons.
+- "Collapsed and hidden" means an icon strip in a wide window, and no bar in a narrow one.
+- Without visible page headings, the marked button shows which page is open. In a narrow window, the
+  content of the page shows it: the Total Balance on one, and the Log button on the other.
 - Editing, deleting, or opening an entry from the home page is out of scope.
 - Saving the state of the navigation bar between sessions is out of scope.
 - Other pages, charts, budgets, searching, and filtering are out of scope.

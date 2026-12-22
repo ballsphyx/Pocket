@@ -1,39 +1,40 @@
 # Contract: User Interface
 
-This replaces the "Layout" section of the [001 UI contract](../../001-log-income-expenses/contracts/ui.md)
-and its statement that the app has one screen. Its other rules still apply to the Income/Expense page.
-The change to the data behind it is in the [command contract](./tauri-commands.md).
+This adds the header, the navigation bar, and the home page to the
+[001 UI contract](../../001-log-income-expenses/contracts/ui.md). Its rules for the list, the form, and
+the dialogs still apply to the Income/Expense page. The change to the data behind the home page is in the
+[command contract](./tauri-commands.md).
 
 ## Layout
 
 ```text
-Wide window (from 768 pixels)            Narrow window, bar open
-+--------------------------------+       +------------------+
-| [=] Pocket                     |       | [=] Pocket       |
-+----------+---------------------+       +-----------+------+
-| Income/  | Home                |       | Income/   |      |
-| Expense  | Total Balance       |       | Expense   | page |
-|          | Recently added      |       |           | (dim)|
-+----------+---------------------+       +-----------+------+
-| confirmation, when there is one|       | confirmation     |
-+--------------------------------+       +------------------+
+Wide window, full bar                 Wide window, icon strip          Narrow window, bar open
++---------------------------------+   +---------------------------+    +------------------+
+| [=] Pocket                      |   | [=] Pocket                |    | [=] Pocket       |
++-------------+-------------------+   +-----+---------------------+    +-------------+----+
+| (i) Income/ | Total Balance     |   | (i) | Total Balance       |    | (i) Income/ | pa |
+|     Expense | Recently added    |   |     | Recently added      |    |     Expense | ge |
+|             |                   |   |     |                     |    |             | dim|
++-------------+-------------------+   +-----+---------------------+    +-------------+----+
 ```
 
 | Part | Behavior |
 |---|---|
 | Header | At the top of every page and never scrolls. The button comes first, then the Pocket name. |
-| Navigation bar | 14rem (224 pixels) wide in all. Beside the page in wide windows, over it in narrow ones. |
-| Page | The only part that scrolls. It opens at the top. |
-| Income/Expense columns | Form beside balance and list when the page is at least 45rem (720 pixels) wide. Otherwise one column: balance, form, list. |
+| Navigation bar | 14rem (224 pixels) wide as the full bar, and 4rem (64 pixels) as the strip. Beside the page in wide windows (from 768 pixels), over it in narrow ones. |
+| Home page | The Total Balance, then "Recently added". The page scrolls as a whole when the window is too short. |
+| Income/Expense page | As now: the list fills the page, and only the entries scroll. |
+| Notification | As now, at the top of the window over everything except dialogs. |
 
 ## Components
 
 | Component | Behavior |
 |---|---|
-| `AppHeader` | Holds the button that hides and shows the bar, and the Pocket name, which opens the home page. |
-| `NavigationBar` | Holds one page button, "Income/Expense". |
-| `HomePage` | Heading "Home", the Total Balance, and "Recently added" with the last 10 entries added, last added first. No Edit, Delete, or Show more. |
-| `IncomeExpensePage` | Heading "Income/Expense", then the existing balance, form, and list. |
+| `AppHeader` | Holds the button that collapses and expands the bar, and the Pocket name, which opens the home page. |
+| `NavigationBar` | Holds one page button, "Income/Expense", with its icon. |
+| `Tooltip` | Shows a short text beside a control that is pointed at or has keyboard focus. Escape closes it. |
+| `HomePage` | The Total Balance, and "Recently added" with the last 10 entries added, last added first. No Log, Edit, Delete, or Show more. |
+| `IncomeExpensePage` | The existing list, Log button, and dialogs. |
 | `EntriesSection` | A panel with a heading that shows loading, a failure with "Try again", or the list. Used by both pages. |
 | `EntryList`, `EntryRow` | As now. "Edit" and "Delete" appear only on the Income/Expense page. |
 
@@ -42,33 +43,35 @@ Wide window (from 768 pixels)            Narrow window, bar open
 | Where | Text |
 |---|---|
 | Home page without entries | Nothing here yet. Open Income/Expense to log your first entry. |
-| Save failed while another page is open | Not saved. Open Income/Expense to see what went wrong. |
-| Loading | Loading your entries… |
+| Button tooltip | "Collapse navigation bar" or "Expand navigation bar" |
+| Pocket name tooltip | Go to home page |
+| Strip icon tooltip | Income/Expense |
+| Loading, on both pages | Loading your entries… |
 
 ## Behavior
 
-- The app opens on the home page.
-- Choosing a page shows it from the top and moves focus to its main heading. Choosing the page that is
-  already open changes nothing, except that it closes the bar in a narrow window.
-- A half-filled new entry, including a half-filled date or time, is kept while another page is open.
-- Confirmations stay for their full time when the page changes.
-- While loading or after a failure, no balance is shown on either page.
-- In a narrow window, the bar closes when the user presses its button or Escape, presses outside it, or
-  chooses a page. The page behind it cannot be used while it is open.
-- If focus is in the bar when it closes without a page change, focus moves to its button.
+- The app opens on the home page, with the full bar in a wide window and no bar in a narrow one.
+- Choosing a page shows it from the top and moves focus to the start of the page area. Choosing the page
+  that is already open changes nothing, except that it closes the bar in a narrow window.
 - While a dialog is open, the header and the bar cannot be used.
+- Notifications stay for their full time when the page changes.
+- While loading or after a failure, no balance is shown.
+- In a narrow window, the bar closes when the user presses its button or Escape, presses outside it, or
+  chooses any page. The page behind it cannot be used while it is open.
+- If focus is in the bar when it disappears without a page change, focus moves to its button.
+- The bar moves for about 0.2 seconds, or changes instantly when the system asks for less motion.
 
 ## Accessibility
 
 | Element | What screen readers get |
 |---|---|
 | Bar | A navigation landmark named "Main" |
-| Hide/show button | "Navigation bar", expanded or collapsed |
-| Pocket name | "Pocket, home", and the current page when the home page is open |
-| Income/Expense button | "Income/Expense", and the current page when it is open |
-| Page | A main landmark whose level 1 heading is the page's name |
+| Collapse button | "Navigation bar", expanded or collapsed |
+| Pocket name | "Pocket, go to home page", and the current page when the home page is open |
+| Income/Expense button | "Income/Expense", in the full bar and in the strip, and the current page when it is open |
+| Page | A main landmark named "Home" or "Income/Expense" by a level 1 heading that is not visible |
 
-A hidden bar cannot be reached by keyboard or screen reader. Tab order is header, bar, page.
+A bar that is not shown cannot be reached by keyboard or screen reader. Tab order is header, bar, page.
 
 ## Design rules
 
@@ -77,15 +80,21 @@ eye against that file before the work is done.
 
 | Rule | In this feature | Check |
 |---|---|---|
-| Usable at all window sizes | The bar covers the page only in narrow windows, and columns follow the page's width | `responsive.e2e.ts` at 360, 768, and 1000 pixels: both pages, bar shown and hidden |
-| Values come from the shared theme | One new named width, `--container-columns`. No one-off values. | Review; the theme already removes Tailwind's own colors, type sizes, and corners |
-| Reuse shared components | `Button`, `BalanceCard`, `EntryRow`, `EntryList`, `ErrorMessage`, and `StatusMessage` are used on both pages or extended | Review |
-| Same element, same look | Entries, balance, loading, and errors come from the same components on both pages | Integration tests |
+| Usable at all window sizes | The bar covers the page only in narrow windows | `responsive.e2e.ts` at 360, 768, and 1000 pixels: both pages, with every form of the bar |
+| Values come from the shared theme | Widths come from the theme's spacing. No one-off values. | Review; the theme already removes Tailwind's own colors, type sizes, and corners |
+| Reuse shared components | `Button`, `BalanceCard`, `EntryRow`, `EntryList`, and `ErrorMessage` are reused or extended. `Tooltip` is new because nothing like it exists. | Review |
+| Same element, same look | Entries, loading, and errors come from the same components on both pages | Integration tests |
+| Most important content is most prominent | The Total Balance comes first on the home page and has the largest text. "Recently added" follows. | End-to-end check of order and text size |
+| Content stands out more than components | The bar, the collapse button, and the Pocket name are quiet. Only the open page's button is solid white. | Unit test for the solid white button; review |
+| Clear text levels | No visible page headings, by the user's choice. Section headings, main text, and secondary text keep their current looks. "Total Balance" is a label, not a heading. | A new check of the heading levels in `accessibility.e2e.ts`; review |
+| At most one main action in each group | "Log" on the Income/Expense page, as now. The home page has none. | Review |
+| Related items are grouped | The balance and the list each have their own panel. The page button is inside the bar. | Review |
 | One neutral theme | No new colors | `theme.test.ts` |
 | Color only for meaning | Green income and red negative balances or errors, each with text or a sign as well | `theme.test.ts`; component tests for the text and signs |
-| Main action and selected option are solid white with black text | "Income/Expense" is solid white when open. The hide/show button and the Pocket name are quieter. | Unit test for the current mark; review |
+| Main action and selected option are solid white with black text | "Income/Expense" is solid white when open, with a black icon | Unit test; review |
 | One typeface | Inherited from the theme | Review |
-| Shared glass styles | Wide bar: `glass`. Hide/show button: `glass-control`. Panels: `glass`. | Review |
-| Glass over content blurs it | Narrow bar: `glass-floating` above `bg-backdrop`, the same layers as a dialog | `theme.test.ts`, whose dialog case is extended to name the bar |
-| Contrast on the lightest background | The same layers as existing panels and dialogs | `theme.test.ts`; `accessibility.e2e.ts` on both pages, with the bar shown, hidden, and open over the page |
-| Solid when transparency is reduced or blur is missing | Built into `glass-floating` | Review with the system setting on |
+| Shared glass styles | Bar beside the page and panels: `glass`. Collapse button: `glass-control`. | Review |
+| Glass over content blurs it | Narrow bar: `glass-floating` above `bg-backdrop`, the same layers as a dialog. Tooltips: `glass-notification`. | `theme.test.ts` |
+| Contrast on the lightest background | The same layers as existing panels, dialogs, and notifications | `theme.test.ts`; `accessibility.e2e.ts` on both pages, with every form of the bar |
+| Solid when transparency is reduced or blur is missing | Built into both floating styles | Review with the system setting on |
+| Notifications | Unchanged. They stay when the page changes. | Integration test |
