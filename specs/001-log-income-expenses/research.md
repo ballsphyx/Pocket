@@ -38,8 +38,7 @@ Versions were checked against npm and crates.io on 2026-12-23.
 - **Rationale**: The recorded value must not change when the time zone does. This format sorts
   correctly as text. Passing "now" in makes the future-date rule testable.
 - **Consequence**: After travelling to an earlier time zone, a recent entry can briefly count as
-  being in the future. Editing it is then rejected until its date and time is changed or that time
-  passes.
+  being in the future. An edit therefore accepts the entry's own unchanged date and time.
 - **Alternatives considered**: UTC timestamps (displayed values shift with the time zone).
 
 ## 5. Date and time input
@@ -53,6 +52,16 @@ Versions were checked against npm and crates.io on 2026-12-23.
   format hints are shown, and Rust's validation still applies.
 - **Alternatives considered**: One `datetime-local` field; a date picker library (more weight and
   styling work, kept as a fallback).
+
+## 5a. Amount input
+
+- **Decision**: A text field with a fixed ₱ beside it. The frontend adds commas on each change and
+  keeps the cursor beside the same digit. It sends the text as shown, and Rust parses it.
+- **Rationale**: Grouping digits is presentation, so it belongs in the frontend. Rust still decides
+  whether the amount is valid.
+- **To test**: Typing, deleting across a comma, editing the middle, and pasting.
+- **Alternatives considered**: An input mask library (a dependency for one field); a number field
+  (cannot show commas).
 
 ## 6. Fixed categories
 

@@ -65,6 +65,7 @@ specs/001-log-income-expenses/
 │   ├── tauri-commands.md
 │   └── ui.md
 ├── checklists/
+│   ├── data-ux.md
 │   └── requirements.md
 └── tasks.md                 # Created by /speckit-tasks
 ```
@@ -78,8 +79,8 @@ src/                         # React frontend
 ├── App.test.tsx             # Integration tests with mocked IPC
 ├── theme.css                # Tailwind theme
 ├── api/                     # Typed command calls
-├── components/              # Shared: Button, TextField, SelectField, Dialog
-├── entries/                 # EntryForm, EntryList, EntryRow, BalanceCard
+├── components/              # Shared: Button, fields, Dialog, StatusMessage
+├── entries/                 # Form, list, balance, edit and delete dialogs
 └── format/                  # Peso and date display
                              # Unit tests sit beside the files they cover
 
@@ -124,7 +125,7 @@ Every step writes failing tests first, then the code.
 5. **Story 3, Total Balance**: Balance in `get_overview` and on screen.
 6. **Story 4, past dates**: Date and time fields, including the future-date rule.
 7. **Story 5, edit and delete**: Dialogs and the two remaining commands.
-8. **Final checks**: 10,000-entry timing, 360-pixel layout, keyboard use, all three systems, and a
+8. **Final checks**: 10,000-entry timing, 360-pixel layout, keyboard use, WCAG 2.1 AA, all three systems, and a
    check that release builds exclude the test driver.
 
 ## Risks

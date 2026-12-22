@@ -9,10 +9,10 @@ type EntryType = "income" | "expense";
 
 interface EntryInput {
   entryType: EntryType;
-  amount: string;          // as typed, e.g. "12.50"
+  amount: string;          // as shown, without ₱, e.g. "2,000.50"
   category: string | null; // category key
   note: string;            // "" for none
-  date: string;            // "YYYY-MM-DD", or ""
+  date: string;            // "YYYY-MM-DD", or "" for none
   time: string;            // "HH:MM", or ""
 }
 
@@ -58,5 +58,8 @@ type CommandError =
 - A command that returns an error has changed nothing.
 - `get_overview` reads the entries and balance from the same point in time.
 - `storage` messages are safe to show to users and contain no file paths or SQL.
+- With no date and time, `create_entry` uses the current minute and `update_entry` keeps the stored
+  value. `update_entry` accepts the stored value unchanged, even if it is now in the future.
+- A database that cannot be opened is never replaced or erased.
 - The database opens on first use. If that fails, the command returns `storage` and the next call
   tries again.
