@@ -34,6 +34,21 @@ Rationale: one strict look makes the app recognizable and lets the user's number
 
 Rationale: shared building blocks keep the interface predictable for users and cheap to change.
 
+## Hierarchy
+
+- Every screen MUST show at a glance what matters most. More important content MUST be more prominent,
+  through size, weight, brightness, position, and space.
+- The user's content, such as balances and entries, MUST stand out more than the components around it,
+  such as panels, navigation, and controls. The only exceptions are the main action and the selected
+  option.
+- Page headings, section headings, main text, and secondary text MUST each look clearly different, in
+  that order of prominence. Heading levels in the code MUST follow the same order.
+- Each form, dialog, or other group of actions MUST have at most one main action. The less important or
+  less used an action is, the quieter it MUST look.
+- Related items MUST be visibly grouped, by spacing or by a shared surface.
+
+Rationale: clear levels of importance let users find their numbers and the next step without searching.
+
 ## Black and white
 
 - There MUST be one theme: near-black backgrounds with white and gray text and controls. A screen or
