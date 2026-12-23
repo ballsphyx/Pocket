@@ -1,4 +1,8 @@
 import "@testing-library/jest-dom/vitest";
+import { beforeEach } from "vitest";
+import { mockWindowWidth } from "./test-helpers";
+
+beforeEach(mockWindowWidth);
 
 // jsdom has dialog elements but cannot open or close them. This does only what the tests need: it
 // does not keep the rest of the page out of reach, which the end-to-end tests check instead.

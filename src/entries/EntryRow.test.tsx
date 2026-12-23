@@ -24,6 +24,34 @@ function renderRow(entry: Entry, { onEdit = vi.fn(), onDelete = vi.fn() } = {}) 
 }
 
 describe("EntryRow", () => {
+  it("has no buttons when it is given no actions", () => {
+    render(
+      <ul>
+        <EntryRow entry={expense} categories={categories} />
+      </ul>,
+    );
+
+    expect(screen.getByRole("listitem")).toHaveTextContent("₱1,250.50");
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("shows notes in full unless it is told to shorten them", () => {
+    renderRow(expense);
+
+    expect(screen.getByText("Lunch with Sam")).not.toHaveClass("line-clamp-2");
+  });
+
+  it("shortens a note only for the eye, so that screen readers get all of it", () => {
+    const note = "A long note about lunch. ".repeat(20).trim();
+    render(
+      <ul>
+        <EntryRow entry={{ ...expense, note }} categories={categories} isNoteShortened />
+      </ul>,
+    );
+
+    expect(screen.getByText(note)).toHaveClass("line-clamp-2");
+  });
+
   it("shows the type, amount, category, date and time, and note", () => {
     const row = renderRow(expense);
 

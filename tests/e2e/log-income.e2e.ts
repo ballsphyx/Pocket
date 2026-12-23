@@ -10,11 +10,15 @@ import {
   entryRows,
   field,
   logEntry,
+  openIncomeExpense,
   openNewEntry,
 } from "./support/screen";
 
 describe("Logging income", () => {
-  before(startWithoutEntries);
+  before(async () => {
+    await startWithoutEntries();
+    await openIncomeExpense();
+  });
 
   it("clears only the category when the type changes", async () => {
     await openNewEntry();

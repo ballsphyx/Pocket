@@ -107,6 +107,16 @@
   background-color: var(--color-field);
 }
 
+/* The only movement in the app: something slides, or changes its width */
+@utility sliding {
+  transition: 200ms ease-out;
+  transition-property: width, translate, visibility;
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
 @layer base {
   :root {
     color-scheme: dark;

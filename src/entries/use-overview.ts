@@ -6,7 +6,7 @@ import { getErrorMessage } from "./describe-entry";
 
 const PAGE_SIZE = 100;
 
-type OverviewState =
+export type OverviewState =
   | { status: "loading" }
   | { status: "failed"; message: string }
   | { status: "ready"; overview: Overview };

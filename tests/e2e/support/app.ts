@@ -23,10 +23,15 @@ export async function selectMainWindow() {
   await browser.switchToWindow("main");
 }
 
-/** Closes the app and opens it again with the same saved entries, as a user would. */
+/**
+ * Closes the app and opens it again with the same saved entries, as a user would. Returns when it was
+ * started, as `performance.now()` gives it.
+ */
 export async function restartApp() {
   await closeApp();
+  const startedAt = performance.now();
   await openApp();
+  return startedAt;
 }
 
 /** Opens the app with no saved entries. */
@@ -36,8 +41,8 @@ export async function startWithoutEntries() {
   await openApp();
 }
 
-/** Opens the app with many expenses of ₱1.00, one for each minute since midnight on November 1. */
-export async function startWithExpenses(count: number) {
+/** Opens the app with many equal expenses, one for each minute since midnight on November 1. */
+export async function startWithExpenses(count: number, amountCentavos = 100) {
   // The app creates its database the first time it loads entries
   await startWithoutEntries();
   await $("p*=Nothing here yet").waitForDisplayed();
@@ -50,11 +55,11 @@ export async function startWithExpenses(count: number) {
          SELECT 0 UNION ALL SELECT number + 1 FROM numbers WHERE number + 1 < ?
        )
        INSERT INTO entries (entry_type, amount_centavos, category, occurred_at)
-       SELECT 'expense', 100, 'food',
+       SELECT 'expense', ?, 'food',
               strftime('%Y-%m-%dT%H:%M', '2026-11-01', '+' || number || ' minutes')
        FROM numbers`,
     )
-    .run(count);
+    .run(count, amountCentavos);
   database.close();
 
   await openApp();
@@ -80,11 +85,14 @@ async function openApp() {
     stdio: "ignore",
   });
   await browser.waitUntil(isAppRunning, {
+    interval: 20,
     timeout: 20_000,
     timeoutMsg: "The app did not start again",
   });
   await browser.reloadSession();
   await selectMainWindow();
+  // The window opens before the page is drawn
+  await $("header").waitForExist();
 }
 
 export async function stopRestartedApp() {

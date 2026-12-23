@@ -29,6 +29,8 @@ export interface Overview {
   /** Newest first. */
   entries: Entry[];
   hasMore: boolean;
+  /** The last 10 that were added, last added first, whatever their date and time. */
+  recentlyAdded: Entry[];
   /** Covers every entry, not only those listed. */
   balanceCentavos: number;
 }

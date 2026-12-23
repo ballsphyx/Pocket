@@ -31,11 +31,12 @@ All must pass on Windows, macOS, and Linux.
 
 ## Manual scenarios
 
-Start with an empty data folder.
+Start with an empty data folder. Every step after the first is on the Income/Expense page. The home page
+has [its own scenarios](../002-home-page/quickstart.md).
 
 | # | Action | Expected |
 |---|---|---|
-| 1 | Open the app | A Log button and an invitation to log the first entry |
+| 1 | Open the app and choose "Income/Expense" in the navigation bar | A Log button and an invitation to log the first entry |
 | 2 | Press Log, type 2000 as income, Salary, and save | The form opens in the middle. The field shows ₱ and 2,000 while typing. The form closes, and the entry is listed as income |
 | 3 | Log an expense of 12.50, Food, with a note | Listed with its note |
 | 4 | Save with no amount or category | A message on each; nothing saved |
@@ -45,7 +46,7 @@ Start with an empty data folder.
 | 8 | Edit the 12.50 expense to 20 | Listed as ₱20.00 |
 | 9 | Delete an entry, cancel, then delete and confirm | Kept after cancelling, removed after confirming |
 | 10 | Log an expense larger than all income | Saved |
-| 11 | Restart the app | Entries unchanged |
+| 11 | Restart the app and open Income/Expense again | Entries unchanged |
 | 12 | Narrow the window to 360 pixels | Everything usable, with no sideways scrolling |
 | 13 | Edit an entry, clear its date and time, and save | Original date and time kept |
 | 14 | Enter something in a new entry or an edit, then press Escape | Asked whether to discard the changes |

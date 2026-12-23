@@ -3,6 +3,7 @@ import axe from "axe-core";
 import { Key } from "webdriverio";
 import { startWithoutEntries } from "./support/app";
 import {
+  barButton,
   button,
   chooseOption,
   confirmation,
@@ -11,8 +12,15 @@ import {
   entryRows,
   field,
   logEntry,
+  openHome,
+  openIncomeExpense,
   openNewEntry,
+  pointAt,
   pressEscape,
+  readFocus,
+  setWindowSize,
+  tabTo,
+  waitUntilBarStops,
 } from "./support/screen";
 
 /** Checks what is on screen against every WCAG 2.1 A and AA rule that can be automated. */
@@ -36,35 +44,178 @@ async function findAccessibilityProblems() {
 
 const NO_PROBLEMS = { hasRunChecks: true, problems: [] };
 
-/** The control that has focus, by the name a screen reader would use, and whether that shows. */
-function readFocus() {
-  return browser.execute(() => {
-    const control = document.activeElement as HTMLInputElement;
-    const label = control.labels?.[0];
-    const outlined = control.type === "radio" && label ? label : control;
-    return {
-      name: (control.getAttribute("aria-label") ?? label?.textContent ?? control.textContent).trim(),
-      isVisible: getComputedStyle(outlined).outlineStyle !== "none",
-    };
-  });
+/** Lists what Tab reaches from the start of the window, in order. */
+async function listTabStops() {
+  await browser.execute(() => (document.activeElement as HTMLElement | null)?.blur());
+  const names: string[] = [];
+  for (let presses = 0; presses < 10; presses += 1) {
+    await browser.keys(Key.Tab);
+    const { name } = await readFocus();
+    if (name === names[0] || name === "nothing") {
+      break;
+    }
+    names.push(name);
+  }
+  return names;
 }
 
-/** Presses Tab until a control has focus, checking that focus can always be seen on the way. */
-async function tabTo(name: string) {
-  for (let presses = 0; presses < 40; presses += 1) {
-    await browser.keys(Key.Tab);
-    const focus = await readFocus();
-    expect(focus).toEqual({ name: focus.name, isVisible: true });
-    if (focus.name.startsWith(name)) {
-      return;
-    }
-  }
-  throw new Error(`Tab never reached ${name}`);
+function listHeadings() {
+  return browser.execute(() =>
+    [...document.querySelectorAll("h1, h2, h3, h4, h5, h6")].map(
+      ({ localName, textContent }) => `${localName} ${textContent}`,
+    ),
+  );
+}
+
+interface TextLook {
+  size: number;
+  brightness: number;
+}
+
+/** The size and brightness of the first text that each selector finds. */
+async function readTextLooks<Name extends string>(selectors: Record<Name, string>) {
+  const looks = await browser.execute(
+    (queries: Record<string, string>) =>
+      Object.fromEntries(
+        Object.entries(queries).map(([name, query]) => {
+          const element = document.querySelector(query);
+          if (!element) {
+            throw new Error(`There is no ${query}`);
+          }
+          const { fontSize, color } = getComputedStyle(element);
+          return [
+            name,
+            {
+              size: Number.parseFloat(fontSize),
+              brightness: Number(color.match(/\d+/)?.[0]),
+            },
+          ];
+        }),
+      ) as Record<string, TextLook>,
+    selectors as Record<string, string>,
+  );
+  return looks as Record<Name, TextLook>;
+}
+
+/** Lists everything in the header and the navigation bar that is filled in with solid white. */
+function listSolidWhite() {
+  return browser.execute(() =>
+    [...document.querySelectorAll("header, header *, nav, nav *")]
+      .filter((element) => getComputedStyle(element).backgroundColor === "rgb(250, 250, 250)")
+      .map((element) => element.textContent),
+  );
 }
 
 describe("Accessibility", () => {
+  describe("both pages with every form of the navigation bar", () => {
+    before(async () => {
+      await startWithoutEntries();
+      await openIncomeExpense();
+      await logEntry({ type: "Income", amount: "10", category: "Gifts" });
+      await logEntry({ amount: "12.50", category: "Food", note: "Lunch" });
+    });
+
+    for (const width of [1000, 360]) {
+      it(`meet the WCAG 2.1 AA rules in a window ${width} pixels wide`, async () => {
+        // This window is also too short for the home page, so that it has to scroll
+        await setWindowSize(width, 480);
+        for (const open of [openHome, openIncomeExpense]) {
+          await open();
+          for (let count = 0; count < 2; count += 1) {
+            await waitUntilBarStops();
+            await pointAt('header button[aria-label="Navigation bar"]');
+            expect(await findAccessibilityProblems()).toEqual(NO_PROBLEMS);
+            await barButton().click();
+          }
+        }
+      });
+    }
+
+    it("are reached with Tab in the order of the header, the bar, and the page", async () => {
+      const header = ["Navigation bar", "Pocket, go to home page"];
+      await setWindowSize(1000, 760);
+      await openHome();
+      expect(await listTabStops()).toEqual([...header, "Income/Expense", "Home"]);
+
+      await openIncomeExpense();
+      expect((await listTabStops()).slice(0, 4)).toEqual([
+        ...header,
+        "Income/Expense",
+        "Log entry",
+      ]);
+
+      await setWindowSize(360, 640);
+      await openHome();
+      expect(await listTabStops()).toEqual([...header, "Home"]);
+
+      await barButton().click();
+      expect(await listTabStops()).toEqual([...header, "Income/Expense"]);
+      await barButton().click();
+    });
+
+    it("have headings in the right order", async () => {
+      await setWindowSize(1000, 760);
+      await openHome();
+      expect(await listHeadings()).toEqual(["h1 Home", "h2 Recently added"]);
+
+      await openIncomeExpense();
+      expect(await listHeadings()).toEqual(["h1 Income/Expense", "h2 Entries"]);
+    });
+
+    it("make the most important text the most prominent", async () => {
+      for (const width of [360, 1000]) {
+        await setWindowSize(width, 640);
+        await openHome();
+        const { balance, balanceLabel, heading, category, note, dateTime } = await readTextLooks({
+          balance: 'section[aria-label="Total Balance"] p:last-child',
+          balanceLabel: 'section[aria-label="Total Balance"] p:first-child',
+          heading: "h2",
+          category: "li p",
+          note: "li p.whitespace-pre-line",
+          dateTime: "li time",
+        });
+        const largestOther = await browser.execute(() =>
+          Math.max(
+            ...[...document.querySelectorAll("main *")]
+              .filter((element) => !element.closest('[aria-label="Total Balance"]'))
+              .map((element) => Number.parseFloat(getComputedStyle(element).fontSize)),
+          ),
+        );
+
+        expect(balance.size).toBeGreaterThan(largestOther);
+        for (const mainText of [category, note]) {
+          expect(heading.size).toBeGreaterThan(mainText.size);
+          expect(dateTime.size).toBeLessThan(mainText.size);
+          expect(balanceLabel.brightness).toBeLessThan(mainText.brightness);
+        }
+      }
+    });
+
+    it("fill in only the button of the open page with solid white", async () => {
+      await setWindowSize(1000, 760);
+      for (const width of [1000, 360]) {
+        await setWindowSize(width, 760);
+        await openHome();
+        for (const [open, expected] of [
+          [openHome, []],
+          [openIncomeExpense, ["Income/Expense"]],
+        ] as const) {
+          await open();
+          for (let count = 0; count < 2; count += 1) {
+            expect(await listSolidWhite()).toEqual([...expected]);
+            await barButton().click();
+            await waitUntilBarStops();
+          }
+        }
+      }
+    });
+  });
+
   describe("WCAG 2.1 AA rules", () => {
-    before(startWithoutEntries);
+    before(async () => {
+      await startWithoutEntries();
+      await openIncomeExpense();
+    });
 
     it("are met by the empty screen", async () => {
       await $("p*=Nothing here yet").waitForDisplayed();
@@ -111,7 +262,10 @@ describe("Accessibility", () => {
   });
 
   describe("With the keyboard alone", () => {
-    before(startWithoutEntries);
+    before(async () => {
+      await startWithoutEntries();
+      await openIncomeExpense();
+    });
 
     it("logs an entry", async () => {
       await button("Log").waitForDisplayed();

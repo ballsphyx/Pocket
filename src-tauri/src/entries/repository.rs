@@ -8,12 +8,18 @@ use serde::Serialize;
 use super::model::{Entry, EntryDetails, EntryType, OCCURRED_AT_FORMAT};
 use crate::error::CommandError;
 
-/// What the screen shows: the newest entries, whether there are more, and the balance of them all.
+/// How many of the entries added last the home page shows.
+const RECENTLY_ADDED_COUNT: i64 = 10;
+
+/// What the pages show: the newest entries, whether there are more, the entries added last, and the
+/// balance of them all.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Overview {
     pub entries: Vec<Entry>,
     pub has_more: bool,
+    /// Last added first, whatever their date and time.
+    pub recently_added: Vec<Entry>,
     pub balance_centavos: i64,
 }
 
@@ -88,7 +94,8 @@ fn entry_not_found() -> CommandError {
     }
 }
 
-/// Reads the newest entries, up to `limit` of them, and the balance from the same point in time.
+/// Reads the newest entries, up to `limit` of them, the entries added last, and the balance, all from
+/// the same point in time.
 pub fn read_overview(connection: &mut Connection, limit: u32) -> Result<Overview, CommandError> {
     let transaction = connection.transaction()?;
 
@@ -100,6 +107,7 @@ pub fn read_overview(connection: &mut Connection, limit: u32) -> Result<Overview
     Ok(Overview {
         entries,
         has_more,
+        recently_added: read_recently_added_entries(&transaction)?,
         balance_centavos: calculate_balance(&transaction)?,
     })
 }
@@ -113,6 +121,19 @@ fn read_newest_entries(connection: &Connection, limit: i64) -> Result<Vec<Entry>
              LIMIT ?1",
         )?
         .query_map([limit], read_entry)?
+        .collect()
+}
+
+/// IDs are never used again and never change, so they give the order in which entries were added.
+fn read_recently_added_entries(connection: &Connection) -> Result<Vec<Entry>, rusqlite::Error> {
+    connection
+        .prepare(
+            "SELECT id, entry_type, amount_centavos, category, note, occurred_at
+             FROM entries
+             ORDER BY id DESC
+             LIMIT ?1",
+        )?
+        .query_map([RECENTLY_ADDED_COUNT], read_entry)?
         .collect()
 }
 
@@ -164,22 +185,31 @@ mod tests {
 
     #[test]
     fn an_overview_matches_the_shared_example() {
+        let occurred_at = |text| NaiveDateTime::parse_from_str(text, OCCURRED_AT_FORMAT).unwrap();
+        let expense = Entry {
+            id: 7,
+            details: EntryDetails {
+                entry_type: EntryType::Expense,
+                amount_centavos: 1250,
+                category: Category::Food,
+                note: None,
+                occurred_at: occurred_at("2026-12-23T18:30"),
+            },
+        };
+        let income = Entry {
+            id: 8,
+            details: EntryDetails {
+                entry_type: EntryType::Income,
+                amount_centavos: 200_000,
+                category: Category::Salary,
+                note: None,
+                occurred_at: occurred_at("2026-12-01T09:05"),
+            },
+        };
         let overview = Overview {
-            entries: vec![Entry {
-                id: 7,
-                details: EntryDetails {
-                    entry_type: EntryType::Expense,
-                    amount_centavos: 1250,
-                    category: Category::Food,
-                    note: None,
-                    occurred_at: NaiveDateTime::parse_from_str(
-                        "2026-12-23T18:30",
-                        OCCURRED_AT_FORMAT,
-                    )
-                    .unwrap(),
-                },
-            }],
+            entries: vec![expense.clone(), income.clone()],
             has_more: true,
+            recently_added: vec![income, expense],
             balance_centavos: 198_750,
         };
 

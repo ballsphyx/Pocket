@@ -1,6 +1,7 @@
 import { browser, expect } from "@wdio/globals";
-import { startWithoutEntries } from "./support/app";
+import { startWithExpenses, startWithoutEntries } from "./support/app";
 import {
+  barButton,
   button,
   chooseOption,
   confirmation,
@@ -8,8 +9,14 @@ import {
   entryRow,
   field,
   logEntry,
+  openHome,
+  openIncomeExpense,
   openNewEntry,
+  pointAt,
+  pointAwayFrom,
   pressEscape,
+  setWindowSize,
+  waitUntilBarStops,
 } from "./support/screen";
 
 const LONG_WORD = "Pinakanakakapagpabagabag".repeat(5);
@@ -29,8 +36,9 @@ function findLayoutProblems() {
       ...container.querySelectorAll("h1, h2, p, legend, label, input, select, textarea, button"),
     ].filter((element) => {
       const { width, height } = element.getBoundingClientRect();
-      // Text and controls for screen readers only are 1 pixel in size
-      return width > 1 && height > 1;
+      // Text and controls for screen readers only are 1 pixel in size. What is inert is out of reach
+      // on purpose: a hidden navigation bar, or the page behind an open one
+      return width > 1 && height > 1 && !element.closest("[inert]");
     });
 
     const canScroll = (element: Element) =>
@@ -88,7 +96,7 @@ function findLayoutProblems() {
   });
 }
 
-/** Whether the list takes up all of the page below the header, which has the same margins. */
+/** Whether the list takes up all of the page, which is below the header. */
 function readPageLayout() {
   return browser.execute(() => {
     const [main, header, entries] = ["main", "header", '[aria-label="Entries"]'].map((selector) =>
@@ -123,15 +131,108 @@ function measureDistanceFromCenter() {
   });
 }
 
+/** Shows the bar in every form it has at this window width, one after another. */
+async function forEachBarForm(check: (form: string) => Promise<void>) {
+  for (let count = 0; count < 2; count += 1) {
+    await check((await barButton().getAttribute("aria-expanded")) === "true" ? "open" : "collapsed");
+    await barButton().click();
+    await waitUntilBarStops();
+  }
+}
+
+/** Lists tooltips that are cut off by the window, or that touch the notification. */
+function findTooltipProblems() {
+  return browser.execute(() => {
+    const tooltip = document.querySelector('[role="tooltip"]');
+    const notification = document.querySelector('[role="status"] > *');
+    if (!tooltip || !notification) {
+      return ["The tooltip or the notification is missing"];
+    }
+    const box = tooltip.getBoundingClientRect();
+    const other = notification.getBoundingClientRect();
+    const problems: string[] = [];
+    if (box.left < 0 || box.right > window.innerWidth || box.bottom > window.innerHeight) {
+      problems.push(`"${tooltip.textContent}" is cut off`);
+    }
+    if (
+      box.left < other.right &&
+      other.left < box.right &&
+      box.top < other.bottom &&
+      other.top < box.bottom
+    ) {
+      problems.push(`"${tooltip.textContent}" touches the notification`);
+    }
+    return problems;
+  });
+}
+
+describe("Both pages, with every form of the navigation bar", () => {
+  before(async () => {
+    // The balance is far larger than anyone will need
+    await startWithExpenses(10_000, 99_999_999_999);
+    await openIncomeExpense();
+    await logEntry({
+      amount: "999999999.99",
+      category: "Entertainment",
+      note: `${LONG_WORD}\n${"A long note about dinner. ".repeat(12)}`,
+    });
+  });
+
+  for (const [width, height] of [
+    [360, 480],
+    [360, 640],
+    [768, 640],
+    [1000, 760],
+  ] as const) {
+    it(`fit a window of ${width} by ${height} pixels`, async () => {
+      await setWindowSize(width, height);
+      await waitUntilBarStops();
+
+      for (const [name, open] of [
+        ["Home", openHome],
+        ["Income/Expense", openIncomeExpense],
+      ] as const) {
+        await open();
+        await waitUntilBarStops();
+        await forEachBarForm(async (form) => {
+          expect({ name, form, problems: await findLayoutProblems() }).toEqual({
+            name,
+            form,
+            problems: [],
+          });
+        });
+      }
+    });
+
+    it(`have room for tooltips and a notification at ${width} by ${height} pixels`, async () => {
+      await logEntry({ type: "Income", amount: "999999999.99", category: "Investments" });
+      await expect(confirmation()).toHaveText(/Successfully logged/);
+
+      await forEachBarForm(async () => {
+        const isStrip = await browser.execute(() => document.querySelector("nav")?.offsetWidth === 64);
+        const controls = [
+          'header button[aria-label="Navigation bar"]',
+          'header button[aria-label^="Pocket"]',
+          ...(isStrip ? ["nav button"] : []),
+        ];
+        for (const control of controls) {
+          await browser.execute(() => (document.activeElement as HTMLElement | null)?.blur());
+          await pointAt(control);
+          expect(await findTooltipProblems()).toEqual([]);
+          await pointAwayFrom(control);
+        }
+      });
+    });
+  }
+});
+
 for (const width of [360, 768]) {
   describe(`In a window ${width} pixels wide`, () => {
     before(async () => {
       await startWithoutEntries();
-      await browser.setWindowSize(width, 640);
-      await browser.waitUntil(
-        async () => (await browser.execute(() => window.innerWidth)) === width,
-        { timeoutMsg: `The window did not become ${width} pixels wide` },
-      );
+      await openIncomeExpense();
+      await setWindowSize(width, 640);
+      await waitUntilBarStops();
     });
 
     it("fits the empty screen", async () => {

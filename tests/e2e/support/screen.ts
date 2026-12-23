@@ -1,4 +1,4 @@
-import { $, $$, browser } from "@wdio/globals";
+import { $, $$, browser, expect } from "@wdio/globals";
 import { Key } from "webdriverio";
 
 /** Finds a field of the open form by its visible label. */
@@ -22,6 +22,164 @@ export function button(name: string) {
 
 export function confirmation() {
   return $('[role="status"]');
+}
+
+/** The page's button in the navigation bar. */
+export function pageButton() {
+  return $('//nav//button[contains(normalize-space(.), "Income/Expense")]');
+}
+
+/** The Pocket name in the header. */
+export function pocketName() {
+  return $('//header//button[contains(normalize-space(.), "Pocket")]');
+}
+
+/** The button that collapses and expands the navigation bar. */
+export function barButton() {
+  return $('header button[aria-label="Navigation bar"]');
+}
+
+/** Waits until the navigation bar has finished moving. */
+export async function waitUntilBarStops() {
+  await browser.waitUntil(
+    () => browser.execute(() => document.querySelector("nav")?.getAnimations().length === 0),
+    { interval: 20, timeoutMsg: "The navigation bar never stopped moving" },
+  );
+}
+
+/** Opens the page as a user would, which in a narrow window means opening the bar first. */
+export async function openIncomeExpense() {
+  if (await browser.execute(() => document.querySelector("nav")?.inert)) {
+    await barButton().click();
+  }
+  await pageButton().click();
+  await $('section[aria-label="Entries"]').waitForDisplayed();
+}
+
+export async function openHome() {
+  await pocketName().click();
+  await $('section[aria-label="Recently added"]').waitForDisplayed();
+}
+
+export function totalBalance() {
+  return $('section[aria-label="Total Balance"]');
+}
+
+export function recentRows() {
+  return $$('section[aria-label="Recently added"] li');
+}
+
+/** Finds an entry on the home page, counting from 1 for the one added last. */
+export function recentRow(position: number) {
+  return $(`section[aria-label="Recently added"] li:nth-child(${position})`);
+}
+
+export function tooltip() {
+  return $('[role="tooltip"]');
+}
+
+/** Moves the pointer onto an element. The driver does not send the events that tell the page so. */
+export async function pointAt(selector: string) {
+  await sendPointerEvent("pointerover", selector);
+}
+
+export async function pointAwayFrom(selector: string) {
+  await sendPointerEvent("pointerout", selector);
+}
+
+function sendPointerEvent(type: "pointerover" | "pointerout", selector: string) {
+  return browser.execute(
+    (eventType: string, query: string) => {
+      const element = document.querySelector(query);
+      if (!element) {
+        throw new Error(`There is no ${query}`);
+      }
+      element.dispatchEvent(
+        new PointerEvent(eventType, { bubbles: true, pointerId: 1, pointerType: "mouse" }),
+      );
+    },
+    type,
+    selector,
+  );
+}
+
+/** Whether a user could press an element, and move focus to it. */
+export function isInReach(selector: string) {
+  return browser.execute((query: string) => {
+    const element = document.querySelector<HTMLElement>(query);
+    if (!element) {
+      throw new Error(`There is no ${query}`);
+    }
+    const { left, top, width, height } = element.getBoundingClientRect();
+    const onTop = document.elementFromPoint(left + width / 2, top + height / 2);
+    const focusedBefore = document.activeElement;
+    element.focus({ preventScroll: true });
+    const canHaveFocus = document.activeElement === element;
+    if (focusedBefore instanceof HTMLElement) {
+      focusedBefore.focus({ preventScroll: true });
+    }
+    return { canBePressed: element.contains(onTop), canHaveFocus };
+  }, selector);
+}
+
+/** The name `readFocus` gives when no element has focus, such as after the last one. */
+const NOTHING = "nothing";
+
+/** What has focus, by the name a screen reader would use, and whether that shows. */
+export function readFocus() {
+  return browser.execute((nothing: string) => {
+    const control = document.activeElement as HTMLInputElement;
+    if (!control || control === (document.body as HTMLElement)) {
+      return { name: nothing, isVisible: false };
+    }
+    const label = control.labels?.[0];
+    const outlined = control.type === "radio" && label ? label : control;
+    const heading = document.getElementById(control.getAttribute("aria-labelledby") ?? "");
+    return {
+      name: (
+        heading?.textContent ??
+        control.getAttribute("aria-label") ??
+        label?.textContent ??
+        control.textContent
+      ).trim(),
+      isVisible: getComputedStyle(outlined).outlineStyle !== "none",
+    };
+  }, NOTHING);
+}
+
+/** Presses Tab until something has focus, checking that focus can always be seen on the way. */
+export async function tabTo(name: string) {
+  for (let presses = 0; presses < 40; presses += 1) {
+    await browser.keys(Key.Tab);
+    const focus = await readFocus();
+    expect(focus).toEqual({ name: focus.name, isVisible: focus.name !== NOTHING });
+    if (focus.name.startsWith(name)) {
+      return;
+    }
+  }
+  throw new Error(`Tab never reached ${name}`);
+}
+
+/** Resizes the window, and waits until the page has adapted to it. */
+export async function setWindowSize(width: number, height: number) {
+  await browser.setWindowSize(width, height);
+  await browser.waitUntil(
+    () =>
+      browser.execute(
+        (expectedWidth, expectedHeight) => {
+          const bar = document.querySelector("nav");
+          const isBarOverPage = bar !== null && getComputedStyle(bar).position === "absolute";
+          return (
+            window.innerWidth === expectedWidth &&
+            window.innerHeight === expectedHeight &&
+            isBarOverPage === window.innerWidth < 768
+          );
+        },
+        width,
+        height,
+      ),
+    { timeoutMsg: `The window did not become ${width} by ${height} pixels` },
+  );
 }
 
 export function entryRows() {
