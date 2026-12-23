@@ -1,0 +1,112 @@
+# Contract: User Interface
+
+This changes the [001](../../001-log-income-expenses/contracts/ui.md) and
+[002](../../002-home-page/contracts/ui.md) UI contracts. What is not mentioned here stays the same.
+
+## Layout
+
+```text
+Home, page area from 672 pixels wide         Home, narrower
++--------------------+---------+---------+   +-------------------+
+| Total Balance      | Wallet  | GCash   |   | Total Balance     |
+| ₱12,345.00         | ₱200.00 | ₱900.00 |   | ₱12,345.00        |
+|                    +---------+---------+   +---------+---------+
+|                    | BPI     | Savings |   | Wallet  | GCash   |
+|                    | ₱5,000… | ₱6,245… |   | ₱200.00 | ₱900.00 |
++--------------------+---------+---------+   +---------+---------+
+|                         See more       |   | BPI     | Savings |
++----------------------------------------+   +---------+---------+
+| Recently added                         |   | See more          |
+| ...                                    |   | Recently added... |
++----------------------------------------+   +-------------------+
+```
+
+| Part | Behavior |
+|---|---|
+| Navigation bar | Two page buttons: "Income/Expense", then "Accounts", each with an icon. In the strip, both show only their icon and have a tooltip. |
+| Home page | The Total Balance, up to 4 account cards, "See more" if there are more accounts, then "Recently added" |
+| Account cards | Beside the Total Balance when the page area is at least 672 pixels wide, otherwise directly below it. In two columns, in the order in which the accounts were added. |
+| Accounts page | One panel, "Accounts", that fills the page. Only the list scrolls, so "Add account" stays in reach. |
+| Income/Expense page | As before, with transfers in the list |
+
+The page area is the window without the navigation bar and the page's margins. It reaches 672 pixels in a window of
+about 928 pixels with the full bar, and of 768 pixels with the strip.
+
+## Components
+
+| Component | Behavior |
+|---|---|
+| `AccountCards` | The cards on the home page. Each shows the name, the type with its icon, and the balance. Only to look at. |
+| `AccountsPage` | The list of accounts with "Add account" above it, or an invitation when there are none |
+| `AccountRow` | The type's icon, the name, the type as text, the balance, and Edit and Delete buttons |
+| `AccountFormDialog`, `AccountForm` | Titled "New account" or "Edit account". A name and a type. Asks before closing would lose changes. |
+| `DeleteAccountDialog` | The question before deleting, or the explanation why the account cannot be deleted |
+| `ChoiceSwitch` | One of a few choices beside each other, the chosen one solid white. Used for the type of an entry and of an account. Can start with nothing chosen, show an error, and have a choice that cannot be used. |
+| `EntryForm` | Also has an account, or "From" and "To" for a transfer |
+| `EntryRow` | Also shows the account. A transfer has its own icon and shows both accounts. |
+| `EntriesSection` | Renamed to `OverviewSection`, because the Accounts page also uses it |
+
+## Text
+
+| Where | Text |
+|---|---|
+| Home page without accounts | You have no accounts yet. Add one on the Accounts page to start logging. |
+| "Recently added" without entries, with accounts | Nothing here yet. Open Income/Expense to log your first entry. |
+| "Recently added" without accounts | Nothing here yet. |
+| Accounts page without accounts | You have no accounts yet. Add one for your cash, each e-wallet, and each bank account. |
+| Income/Expense without accounts | You need an account before you can log an entry. Button: "Go to Accounts" |
+| Log form, account field | Label "Account", with "Choose an account". Each option shows the balance, such as "GCash (₱900.00)". |
+| Log form, transfer fields | Labels "From" and "To", both with "Choose an account" |
+| Log form, fewer than two accounts | To log a transfer, you need at least two accounts. |
+| Save button for a transfer | Save transfer |
+| Account form, below the name of a new account | A new account starts at ₱0.00. To add money you already have, log it as income. |
+| Transfer in a list | BPI → Wallet. For screen readers: "From BPI to Wallet" |
+| Delete question for an account | Delete this account? Then its name and type, and "This cannot be undone." |
+| Account in use | This account cannot be deleted. Then the message from the [command contract](./tauri-commands.md#messages), and a "Close" button |
+| Notifications for accounts | "Successfully added", "Successfully updated", or "Successfully deleted", then the account's name |
+| Notifications for transfers | "Successfully logged", "Successfully updated", or "Successfully deleted", then "Transfer ₱1,000.00" and "BPI → Wallet" |
+
+The dialogs for transfers are titled "New entry", "Edit transfer", and "Delete this transfer?".
+
+## Behavior
+
+- "Log" opens the form on "Expense". The account is empty, or already chosen when there is only one.
+- Without accounts, "Go to Accounts" replaces the "Log" button and is the page's main action.
+- Switching the type keeps and clears values as described in the
+  [data model](../data-model.md#screen-state).
+- When editing income or an expense, the switch offers only these two. When editing a transfer, there is no switch.
+- The amount of a transfer has no plus or minus sign and no color, because it is neither income nor an expense.
+- "See more" and "Go to Accounts" work like the button in the navigation bar: they open the page and move focus to
+  its start.
+- Deleting asks first, as for entries. An account in use never gets as far as the question.
+- After an account is deleted, focus moves to the list of accounts, as after deleting an entry.
+- Long names are shortened to one line ending with "…" on cards and wrap everywhere else. Screen readers get the whole
+  name.
+
+## Accessibility
+
+| Element | What screen readers get |
+|---|---|
+| "Accounts" page button | "Accounts", and the current page when it is open |
+| Account cards | A list named "Accounts". Each item reads its name, type, and balance. |
+| Edit and Delete buttons | The account they are for, such as "Edit GCash, E-wallet" |
+| `ChoiceSwitch` | A group of radio buttons with a name, its error, and the reason why a choice cannot be used |
+| Transfers | "Transfer", the amount, and "From BPI to Wallet" instead of the arrow |
+
+## Design rules
+
+How this feature meets the rules in [Designs/design.md](../../../Designs/design.md) where it adds something. The
+[002 table](../../002-home-page/contracts/ui.md#design-rules) covers the rest.
+
+| Rule | In this feature | Check |
+|---|---|---|
+| Usable at all window sizes | One layout change on the home page. All lists and forms wrap. | `responsive.e2e.ts` at the existing sizes, with 7 accounts, the longest name, and the largest balances |
+| Reuse shared components | `Button`, `Dialog`, `SelectField`, `TextField`, `OverviewSection`, and the row layout are reused. `ChoiceSwitch` replaces a component instead of adding one. | Review |
+| Most important content is most prominent | The Total Balance keeps the largest text. Account balances have the size of a section heading, in smaller cards. | End-to-end check of text and card sizes |
+| Page headings | **Exception**: no visible page heading, as on the other pages ([reason](../plan.md#complexity-tracking)) | End-to-end check of heading levels |
+| Same element, same look | Transfers look the same in both lists. **Exception**: notes are shortened on the home page, as for entries ([reason](../plan.md#complexity-tracking)). | Integration tests |
+| At most one main action in each group | "Add account" on Accounts. "Log" or "Go to Accounts", never both, on Income/Expense. "See more" is quiet. | Integration tests |
+| Color only for meaning | Transfers and account types have no color. Negative balances are red with a minus sign. | Component tests |
+| Selected option is solid white | The chosen type in both forms, and the open page's button | Unit tests |
+| Shared glass styles | Cards: `glass`, like the Total Balance's card | Review |
+| Notifications | Same component, place, and time. Entries keep their type and amount in color. | Integration tests |
