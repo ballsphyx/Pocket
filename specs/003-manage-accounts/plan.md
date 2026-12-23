@@ -41,7 +41,7 @@ starting an optimized build on the project owner's computer. Toggling the naviga
 
 *GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
 
-Checked against constitution v1.6.0.
+Checked against constitution v1.7.0.
 
 | Principle | How the plan complies | Before research | After design |
 |---|---|---|---|
@@ -69,6 +69,7 @@ specs/003-manage-accounts/
 │   ├── tauri-commands.md
 │   └── ui.md
 ├── checklists/
+│   ├── data-ux.md
 │   └── requirements.md
 └── tasks.md                     # Created by /speckit-tasks
 ```
@@ -117,7 +118,7 @@ src/
 │   └── describe-account.ts      # Labels and icons of the types, and finding an account by ID
 └── entries/
     ├── OverviewSection.tsx      # Renamed from EntriesSection.tsx
-    ├── IncomeExpensePage.tsx    # Changed: asks for an account first when there is none
+    ├── IncomeExpensePage.tsx    # Changed: asks for an account first when there is none, and shows no button until that is known
     ├── EntryForm.tsx            # Changed: account, transfers, and switching between them
     ├── EntryRow.tsx             # Changed: the account, and transfers
     └── *.tsx, describe-entry.ts # Changed: dialogs and notifications know transfers
@@ -147,7 +148,7 @@ Every step writes failing tests first, then the code. The app works after each s
    button in the navigation bar.
 3. **Story 2, entries with an account**: The account field, the account in every row and in the delete question, and the
    Income/Expense page without accounts.
-4. **Story 3, home page**: The cards, the two layouts, and "See more".
+4. **Story 3, home page**: The cards, the two layouts, "See more", and "Go to Accounts" without accounts.
 5. **Story 4, transfers**: The third type in the form, "From" and "To", rows, dialogs, and notifications.
 6. **Story 5, editing and deleting accounts**: Editing, the delete question, and the explanation for an account in use.
 7. **Final checks**: Layout, keyboard use, and WCAG 2.1 AA on all pages and forms; both time limits; a smooth navigation
@@ -160,10 +161,10 @@ with everything it is for.
 
 | Risk | Response |
 |---|---|
-| The migration changes the user's real records | One transaction, tried on 10,000 entries. Tests compare every value before and after, with none, one, and many entries, and after a stop halfway. The [quickstart](./quickstart.md#before-opening-your-own-entries-with-this-version) says how to make a copy first. |
-| An older version cannot open the changed database | It already refuses to, and leaves the file as it is. Say so in the release. |
+| The migration changes the user's real records | One transaction, tried on 10,000 entries. Tests compare every value before and after, with none, one, and many entries, and after a stop halfway. By the user's decision, no copy is made first. |
+| An older version cannot open the changed database | It already refuses to, and leaves the file as it is. The release notes say so, and explain "Cash" (FR-017). |
 | Many existing tests log entries without an account | Test helpers start with one account, which the form then chooses by itself. What the tests expect does not change. |
-| Balances could stop adding up to the Total Balance | The total is the sum of the accounts. A test makes many random changes and compares it with a separate calculation. |
+| Balances could stop adding up to the Total Balance | The total is the sum of the accounts. A test makes at least 1,000 random changes and compares every balance with a separate calculation after each (SC-004). |
 | Large balances and long names do not fit the small cards | Balances wrap and names are shortened. Checked at 360 pixels with the largest values. |
 | Changing the layout of the home page could make the navigation bar stutter again | The existing check that the page is laid out only once is also run on the home page with accounts |
 | Animations are off on some CI computers | New tests wait for the final state, and never need movement to be seen |

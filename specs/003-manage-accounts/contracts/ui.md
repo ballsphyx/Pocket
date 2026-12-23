@@ -9,23 +9,24 @@ This changes the [001](../../001-log-income-expenses/contracts/ui.md) and
 Home, page area from 672 pixels wide         Home, narrower
 +--------------------+---------+---------+   +-------------------+
 | Total Balance      | Wallet  | GCash   |   | Total Balance     |
-| ₱12,345.00         | ₱200.00 | ₱900.00 |   | ₱12,345.00        |
+| ₱2,300.00          | ₱200.00 | ₱900.00 |   | ₱2,300.00         |
 |                    +---------+---------+   +---------+---------+
 |                    | BPI     | Savings |   | Wallet  | GCash   |
-|                    | ₱5,000… | ₱6,245… |   | ₱200.00 | ₱900.00 |
+|                    | ₱500.00 | ₱700.00 |   | ₱200.00 | ₱900.00 |
 +--------------------+---------+---------+   +---------+---------+
 |                         See more       |   | BPI     | Savings |
-+----------------------------------------+   +---------+---------+
-| Recently added                         |   | See more          |
-| ...                                    |   | Recently added... |
++----------------------------------------+   | ₱500.00 | ₱700.00 |
+| Recently added                         |   +---------+---------+
+| ...                                    |   | See more          |
+|                                        |   | Recently added... |
 +----------------------------------------+   +-------------------+
 ```
 
 | Part | Behavior |
 |---|---|
 | Navigation bar | Two page buttons: "Income/Expense", then "Accounts", each with an icon. In the strip, both show only their icon and have a tooltip. |
-| Home page | The Total Balance, up to 4 account cards, "See more" if there are more accounts, then "Recently added" |
-| Account cards | Beside the Total Balance when the page area is at least 672 pixels wide, otherwise directly below it. In two columns, in the order in which the accounts were added. |
+| Home page | The Total Balance, up to 4 account cards, "See more" if there are more accounts, then "Recently added". Without accounts, a message and "Go to Accounts" take the place of the cards. |
+| Account cards | Beside the Total Balance when the page area is at least 672 pixels wide, otherwise directly below it. In two columns, in the order in which the accounts were added. Each is at most half as wide as the Total Balance's card. |
 | Accounts page | One panel, "Accounts", that fills the page. Only the list scrolls, so "Add account" stays in reach. |
 | Income/Expense page | As before, with transfers in the list |
 
@@ -50,7 +51,8 @@ about 928 pixels with the full bar, and of 768 pixels with the strip.
 
 | Where | Text |
 |---|---|
-| Home page without accounts | You have no accounts yet. Add one on the Accounts page to start logging. |
+| Home page without accounts | You have no accounts yet. Add one on the Accounts page to start logging. Button: "Go to Accounts" |
+| Loading | "Loading your accounts…" on the Accounts page, and "Loading your entries…" on the other two |
 | "Recently added" without entries, with accounts | Nothing here yet. Open Income/Expense to log your first entry. |
 | "Recently added" without accounts | Nothing here yet. |
 | Accounts page without accounts | You have no accounts yet. Add one for your cash, each e-wallet, and each bank account. |
@@ -58,6 +60,8 @@ about 928 pixels with the full bar, and of 768 pixels with the strip.
 | Log form, account field | Label "Account", with "Choose an account". Each option shows the balance, such as "GCash (₱900.00)". |
 | Log form, transfer fields | Labels "From" and "To", both with "Choose an account" |
 | Log form, fewer than two accounts | To log a transfer, you need at least two accounts. |
+| Log form, only for screen readers, after switching to "Transfer" | Now asks for the accounts the money moves from and to, and no category. |
+| Log form, only for screen readers, after switching back | Now asks for a category and one account. |
 | Save button for a transfer | Save transfer |
 | Account form, below the name of a new account | A new account starts at ₱0.00. To add money you already have, log it as income. |
 | Transfer in a list | BPI → Wallet. For screen readers: "From BPI to Wallet" |
@@ -71,17 +75,28 @@ The dialogs for transfers are titled "New entry", "Edit transfer", and "Delete t
 ## Behavior
 
 - "Log" opens the form on "Expense". The account is empty, or already chosen when there is only one.
-- Without accounts, "Go to Accounts" replaces the "Log" button and is the page's main action.
+- Without accounts, "Go to Accounts" replaces the "Log" button and is the page's main action. It is also the main
+  action of the home page then.
+- While accounts are loading or could not be loaded, neither "Log" nor "Go to Accounts" is shown on any page. After
+  a failure, "Try again" is.
+- The form for a new account starts with an empty name and no type chosen.
+- The balance beside an account in the Log form is the saved one, also while an entry or transfer is edited.
 - Switching the type keeps and clears values as described in the
-  [data model](../data-model.md#screen-state).
+  [data model](../data-model.md#screen-state). Focus stays on the chosen type, and the fields that change come after
+  it. Error messages of the category and account fields disappear, and the others stay.
 - When editing income or an expense, the switch offers only these two. When editing a transfer, there is no switch.
 - The amount of a transfer has no plus or minus sign and no color, because it is neither income nor an expense.
 - "See more" and "Go to Accounts" work like the button in the navigation bar: they open the page and move focus to
   its start.
 - Deleting asks first, as for entries. An account in use never gets as far as the question.
-- After an account is deleted, focus moves to the list of accounts, as after deleting an entry.
-- Long names are shortened to one line ending with "…" on cards and wrap everywhere else. Screen readers get the whole
-  name.
+- After an account is deleted, focus moves to the "Accounts" panel, as after deleting an entry. The panel stays when
+  the last account is deleted.
+- Long names are shortened to one line ending with "…" on cards, and wrap on the Accounts page and in lists. Screen
+  readers get the whole name.
+- Balances wrap on cards and on the Accounts page, and are never shortened there.
+- In the closed account field of the Log form, a name and balance that are too long together end with "…". Screen
+  readers get all of it.
+- Every negative balance has a minus sign: on cards, on the Accounts page, and in the Log form.
 
 ## Accessibility
 
@@ -91,6 +106,7 @@ The dialogs for transfers are titled "New entry", "Edit transfer", and "Delete t
 | Account cards | A list named "Accounts". Each item reads its name, type, and balance. |
 | Edit and Delete buttons | The account they are for, such as "Edit GCash, E-wallet" |
 | `ChoiceSwitch` | A group of radio buttons with a name, its error, and the reason why a choice cannot be used |
+| Log form, after switching to or from "Transfer" | Which fields it now asks for, without moving focus |
 | Transfers | "Transfer", the amount, and "From BPI to Wallet" instead of the arrow |
 
 ## Design rules
@@ -105,8 +121,8 @@ How this feature meets the rules in [Designs/design.md](../../../Designs/design.
 | Most important content is most prominent | The Total Balance keeps the largest text. Account balances have the size of a section heading, in smaller cards. | End-to-end check of text and card sizes |
 | Page headings | **Exception**: no visible page heading, as on the other pages ([reason](../plan.md#complexity-tracking)) | End-to-end check of heading levels |
 | Same element, same look | Transfers look the same in both lists. **Exception**: notes are shortened on the home page, as for entries ([reason](../plan.md#complexity-tracking)). | Integration tests |
-| At most one main action in each group | "Add account" on Accounts. "Log" or "Go to Accounts", never both, on Income/Expense. "See more" is quiet. | Integration tests |
+| At most one main action in each group | "Add account" on Accounts. "Log" or "Go to Accounts", never both, on Income/Expense. "Go to Accounts" on the home page without accounts, and otherwise none there. "See more" is quiet. | Integration tests |
 | Color only for meaning | Transfers and account types have no color. Negative balances are red with a minus sign. | Component tests |
 | Selected option is solid white | The chosen type in both forms, and the open page's button | Unit tests |
 | Shared glass styles | Cards: `glass`, like the Total Balance's card | Review |
-| Notifications | Same component, place, and time. Entries keep their type and amount in color. | Integration tests |
+| Notifications | Same component, place, and time. Entries keep their type and amount in color. A transfer shows its amount without color and both accounts, and an account its name. | Integration tests |

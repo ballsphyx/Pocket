@@ -10,7 +10,7 @@ SQLite table `accounts`:
 | Column | Type | Rules |
 |---|---|---|
 | `id` | INTEGER | Primary key, autoincrement; gives the order in which accounts were added |
-| `name` | TEXT | Required; 1 to 50 characters, without surrounding spaces |
+| `name` | TEXT | Required; one line of 1 to 50 characters, without surrounding spaces and with single spaces inside |
 | `name_key` | TEXT | Required; unique; the name in lower case, made by Rust |
 | `account_type` | TEXT | Required; `cash`, `eWallet`, or `bank` |
 
@@ -56,7 +56,10 @@ Migration step 2, in one transaction, the first time that the new version opens 
 4. Replace the old table, keep its ID counter, and create the index again.
 
 Step 1 of the migrations, which has been released, is not changed. An older version of the app cannot open the
-database afterwards. It says so and leaves the file as it is.
+database afterwards. It says so and leaves the file as it is. No copy is made first.
+
+If this step fails, the database does not open: every command returns the same `storage` error as for a damaged
+file, nothing has changed, and the next call tries again.
 
 ## Validation
 
@@ -64,7 +67,7 @@ Every rule is checked in Rust, and every invalid field is reported at once.
 
 | Input | Field | Rule | Spec |
 |---|---|---|---|
-| Account | Name | Surrounding spaces removed; 1 to 50 Unicode code points; not the name of another account, ignoring case. An account's own name is accepted when editing it. | FR-002 |
+| Account | Name | Surrounding spaces removed, and each run of spaces or line breaks inside made one space; then 1 to 50 Unicode code points; not the name of another account, ignoring case. An account's own name is accepted when editing it. | FR-002 |
 | Account | Type | One of the three | FR-001 |
 | Entry, transfer | Account | An account that exists | FR-012, FR-022 |
 | Transfer | To account | An account that exists, different from the other one | FR-022 |
@@ -106,3 +109,5 @@ Switching the type in the Log form (FR-036):
 | Income or expense | The other | Category | Everything else, including the account |
 | Income or expense | Transfer | Category | The account becomes "From" |
 | Transfer | Income or expense | "To" | "From" becomes the account |
+
+Error messages of the category and account fields are cleared when switching to or from "Transfer". The others stay.

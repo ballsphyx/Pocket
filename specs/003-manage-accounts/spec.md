@@ -23,6 +23,10 @@ signing in.
 - Q: Where do users start a new transfer? → A: In the Log form, as a third choice next to Expense and Income. Choosing Transfer replaces the category and the account with "From" and "To" accounts.
 - Q: Do transfers also appear under "Recently added" on the home page? → A: Yes, the 10 most recently added items can be entries or transfers.
 - Q: With more than one account, which one is already chosen when the Log form opens? → A: None, the user picks it each time, as with the category.
+- Q: Does Pocket keep a copy of the data before it moves existing entries into "Cash"? → A: No. The change is fully applied or not applied, and older versions cannot open the data afterwards.
+- Q: Does Pocket tell users that it created "Cash"? → A: No. Its card and the entries show it, and the release notes explain it.
+- Q: What does the home page offer when there are no accounts? → A: The same "Go to Accounts" button as the Income/Expense page.
+- Q: What color does the amount of a transfer have in a notification? → A: None, because it is neither income nor an expense. The design rules now say so.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -54,6 +58,10 @@ that all three are listed with the correct names, types, and balances.
    button is still there, with the list.
 7. **Given** saved accounts, **When** the user closes and reopens the app, **Then** they are still listed,
    unchanged.
+8. **Given** accounts are still loading, **When** the user opens any page, **Then** it says that it is loading,
+   and does not say that there are none or show a balance.
+9. **Given** accounts could not be loaded, **When** the user opens any page, **Then** it shows an error and "Try
+   again", and choosing that loads them on every page.
 
 ---
 
@@ -92,6 +100,9 @@ the balance of "Wallet" and the Total Balance go down by its amount.
    there are no accounts.
 10. **Given** a new account "BPI" that already holds ₱5,000.00 in real life, **When** the user logs income of
     ₱5,000.00 to it, **Then** "BPI" has ₱5,000.00 and the Total Balance is ₱5,000.00 higher.
+11. **Given** entries that were logged before accounts existed, **When** moving them into "Cash" fails, **Then**
+    every page shows an error and "Try again", nothing can be logged, and no entry has changed. **When** the user
+    tries again and it works, **Then** the result is the same as in scenario 8.
 
 ---
 
@@ -109,13 +120,13 @@ that only four have a card and that "See more" opens the Accounts page.
 
 **Acceptance Scenarios**:
 
-1. **Given** three accounts, **When** the user opens the home page in a wide window, **Then** each account
-   has its own card next to the Total Balance, showing its name, type, and balance. The cards are smaller
+1. **Given** three accounts, **When** the user opens the home page in a window 1000 pixels wide, **Then** each
+   account has its own card next to the Total Balance, showing its name, type, and balance. The cards are smaller
    than the Total Balance's, and so is their text.
-2. **Given** three accounts, **When** the user opens the home page in a narrow window, **Then** the cards are
-   below the Total Balance and above "Recently added".
+2. **Given** three accounts, **When** the user opens the home page in a window 360 pixels wide, **Then** the cards
+   are below the Total Balance and above "Recently added".
 3. **Given** there are no accounts, **When** the user opens the home page, **Then** it says that they have no
-   accounts yet and that they can add one on the Accounts page.
+   accounts yet and that they can add one on the Accounts page, and "Go to Accounts" opens that page.
 4. **Given** an account with a balance of -₱30.00, **When** the user views its card, **Then** the balance is
    clearly shown as negative, by more than color alone.
 5. **Given** the user has logged, edited, or deleted an entry or a transfer, **When** they return to the home
@@ -163,6 +174,11 @@ expense.
 8. **Given** the form is open with "Expense" selected, an amount of 500, the category "Food", the account "BPI",
    and a note, **When** the user switches to "Transfer", **Then** the category is gone, "BPI" is chosen as "From",
    "To" is empty, and the amount and note are kept.
+9. **Given** the form is open with "Transfer" selected, an amount of 500, "BPI" as "From", and "Wallet" as "To",
+   **When** the user switches to "Income", **Then** "BPI" is the account, "Wallet" is no longer chosen, the category
+   is empty, and the amount is kept.
+10. **Given** a saved transfer, a saved expense, and saved income, **When** the user edits each, **Then** the form
+    does not let them turn the transfer into an entry, or an entry into a transfer.
 
 ---
 
@@ -195,8 +211,11 @@ and that no balance has changed. Remove an account that was never used, and conf
 
 - **Name containing only spaces**: treated as missing.
 - **Name over the length limit**: rejected with a message stating the limit.
-- **Very long name or very large balance**: wraps or is shortened within its card or row. Nothing overlaps or
-  is cut off without a sign, and screen readers get the whole name.
+- **Very large balance**: wraps within its card or row, and is never shortened there.
+- **Very long name**: shortened to one line ending with "…" on the cards, and wraps in full on the Accounts page
+  and in lists. Nothing overlaps, and screen readers always get the whole name.
+- **Account too long for the closed field in the form**: its name and balance end with "…" there. Screen readers get
+  all of it, and the Accounts page shows it in full.
 - **More than 4 accounts**: the home page shows the first 4 and "See more". The Accounts page shows all of them,
   and scrolls. The Total Balance still includes every account, so the cards alone may not add up to it.
 - **One of the first 4 accounts deleted**: the next account in order takes its place on the home page.
@@ -229,8 +248,11 @@ and that no balance has changed. Remove an account that was never used, and conf
 
 - **FR-001**: Users MUST be able to add any number of accounts, each with a name and exactly one type: Cash,
   E-wallet, or Bank. Both are required.
-- **FR-002**: An account's name MUST have 1 to 50 characters, after removing surrounding spaces, and MUST be
-  different from the names of all other accounts, ignoring upper and lower case.
+- **FR-002**: An account's name MUST be a single line. Surrounding spaces MUST be removed, and each run of spaces
+  or line breaks inside it MUST become one space. What is left MUST have 1 to 50 characters, counted as in notes
+  (001 FR-006), and MUST be different from the names of all other accounts, ignoring upper and lower case. Names
+  that look the same but store an accented letter in different ways count as different. This is rare and does no
+  harm.
 - **FR-003**: Every new account MUST start with a balance of ₱0.00. There MUST NOT be a field for a starting
   balance. The form MUST say that money already in the account can be logged as income.
 - **FR-004**: On the Accounts page, users MUST be able to change the name and type of any account. Entries and
@@ -240,7 +262,10 @@ and that no balance has changed. Remove an account that was never used, and conf
   many entries and transfers use it, and that they have to be moved to another account or deleted first.
 - **FR-006**: The balance of an account MUST be calculated, exact to two decimal places, as its income and
   incoming transfers minus its expenses and outgoing transfers. Users MUST NOT be able to set it directly. It
-  MAY be negative.
+  MAY be negative. Balances and the Total Balance MUST be exact up to at least ₱11,000,000,000,000.00 above or
+  below zero, which covers the 11,000 entries and transfers of SC-007 at the largest amount. A negative balance
+  MUST have a minus sign everywhere, including the cards, the Accounts page, and the form, so that color is never
+  its only sign.
 - **FR-007**: The Total Balance MUST always equal the sum of the balances of all accounts.
 
 **Accounts page**
@@ -252,16 +277,20 @@ and that no balance has changed. Remove an account that was never used, and conf
 - **FR-010**: When there are no accounts, the page MUST say so. An "Add account" button MUST be on the page
   whether or not there are accounts, and MUST be its main action.
 - **FR-011**: Adding and editing MUST use a form in the middle of the window, with the same rules as the form
-  for entries for errors, focus, unsaved changes, and confirmations.
+  for entries for errors, focus, unsaved changes, and confirmations. The form for a new account MUST start with an
+  empty name and no type chosen.
 
 **Entries**
 
 - **FR-012**: Every new entry MUST belong to exactly one account. The form for entries MUST have a required
   account field that lists every account with its balance. It MUST start empty, unless there is only one
-  account, which MUST then be chosen already.
+  account, which MUST then be chosen already. The balance is the saved one, as on every other page, so when an entry
+  or transfer is edited, it still includes the old values of that one.
 - **FR-013**: The system MUST NOT save an entry without an account, however it is submitted.
 - **FR-014**: When there are no accounts, the Income/Expense page MUST NOT let users open the form for a new
-  entry. It MUST say that an account is needed first and offer a way to the Accounts page.
+  entry. It MUST say that an account is needed first and offer a "Go to Accounts" button that opens the Accounts
+  page. While accounts are loading or could not be loaded, it is not known whether there are any, so "Log" and "Go to
+  Accounts" MUST NOT be shown on any page. FR-031 says what is shown instead.
 - **FR-015**: Users MUST be able to change the account of a saved entry.
 - **FR-016**: Entries MUST show the name of their account wherever they are listed, and in the question before
   they are deleted.
@@ -269,18 +298,29 @@ and that no balance has changed. Remove an account that was never used, and conf
   this feature is introduced, and the Total Balance MUST stay the same. If there are any, the system MUST create
   one account named "Cash", of type Cash, that holds all of them. This MUST happen only once, without any action
   by the user, and MUST be either fully applied or not applied. Without existing entries, no account is created.
+  - If it fails, every page MUST show the same error and "Try again" as for saved data that cannot be opened
+    (001 FR-012). Nothing has changed then, and nothing can be logged. Trying again or restarting the app MUST
+    repeat it.
+  - The system does not make a copy of the data first.
+  - Older versions of the app cannot open the data afterwards. They MUST say that it cannot be opened, and leave it
+    unchanged.
+  - The app does not show a message about "Cash". The release notes MUST say, before users update, that their
+    entries will be in "Cash", that they can rename it, and that they cannot go back to an older version.
 
 **Home page**
 
 - **FR-018**: The home page MUST show a card for each of the first 4 accounts, in the order in which they were
-  added, with its name, type, and balance. In wide windows, the cards MUST be next to the Total Balance. In narrow
-  ones, they MUST be directly below it. The UI contract sets the width at which this changes. When there are more than 4 accounts, a "See more" button MUST be with the
-  cards and MUST open the Accounts page. Otherwise, it MUST NOT be shown.
-- **FR-019**: Each account's card MUST be smaller than the Total Balance's, and its balance MUST have smaller
-  text, so that the Total Balance stays the most prominent.
+  added, with its name, type, and balance. The cards MUST be next to the Total Balance when the page area, which is
+  the window without the navigation bar and the page's margins, is at least 672 pixels wide. That is a window of
+  about 928 pixels with the full bar, or 768 with the strip. Otherwise, they MUST be directly below it. When there
+  are more than 4 accounts, a "See more" button MUST be with the cards and MUST open the Accounts page. Otherwise,
+  it MUST NOT be shown. The button is the only sign that the cards are not all of the accounts.
+- **FR-019**: Each account's card MUST be at most half as wide as the Total Balance's, whether it is beside or below
+  it, and its balance MUST have smaller text, so that the Total Balance stays the most prominent.
 - **FR-020**: When there are no accounts, the home page MUST say so and that they can be added on the Accounts
-  page.
-- **FR-021**: The home page MUST only display accounts, with no action on them. "See more" only changes the page.
+  page, and MUST offer the same "Go to Accounts" button as the Income/Expense page (FR-014).
+- **FR-021**: The home page MUST only display accounts, with no action on them. "See more" and "Go to Accounts" only
+  change the page.
 
 **Transfers**
 
@@ -290,7 +330,8 @@ and that no balance has changed. Remove an account that was never used, and conf
   category. The amount, note, and date and time MUST follow the same rules as for entries.
 - **FR-036**: When the user switches the form to "Transfer", the category MUST be cleared, the chosen account MUST
   become "From", and the amount, note, and date and time MUST be kept. When they switch back, "From" MUST become
-  the account and "To" MUST be cleared.
+  the account and "To" MUST be cleared. Both ways, error messages of the category and the account fields MUST
+  disappear, and those of the amount, note, and date and time MUST stay.
 - **FR-037**: A saved transfer MUST stay a transfer, and a saved entry MUST NOT become one. When editing, the form
   MUST NOT offer that switch. Users delete the wrong one and log it again.
 - **FR-023**: A transfer MUST lower one balance and raise the other by the same amount, as a single action that
@@ -315,17 +356,36 @@ and that no balance has changed. Remove an account that was never used, and conf
 - **FR-029**: Every balance, on every page, MUST be up to date after an account, entry, or transfer is added,
   edited, or deleted, without the user refreshing it. It MUST NOT change when an action is rejected, cancelled,
   or fails.
-- **FR-030**: Accounts and transfers MUST remain available after the app is closed and reopened.
+- **FR-030**: Accounts and transfers MUST remain available after the app is closed and reopened. Adding, editing,
+  or deleting an account, an entry, or a transfer MUST be either fully applied or not applied, also when the app
+  stops during it.
+- **FR-039**: If adding, editing, or deleting an account or a transfer fails, the system MUST say so, leave what is
+  saved unchanged, and keep the values in the form. If the account or transfer no longer exists, it MUST say so and
+  update what the page shows. If the action succeeds but the balances cannot be refreshed, it MUST say that the
+  change was saved and offer "Try again", and MUST NOT show old balances.
+- **FR-040**: Two open Pocket windows are not kept in sync. The system MUST check every action against the saved data
+  at that moment, so that a window with old information can never save to a deleted account, use a taken name, or
+  delete an account in use. It shows the usual message instead.
 - **FR-031**: While accounts or transfers are loading, the system MUST say so. If loading fails, it MUST show an
   error and a way to try again, and MUST NOT show an empty list or a zero balance.
 - **FR-032**: Finished actions MUST be confirmed by a notification that names the account, or shows the amount
-  and both accounts of a transfer.
+  and both accounts of a transfer. The amount of a transfer MUST have the normal text color, because green and red
+  are only for income and expenses.
 - **FR-033**: Everything in this feature MUST be fully usable at every window width from 360 pixels and window
   height from 480 pixels up, with no horizontal scrolling, clipping, or unintended overlap.
 - **FR-034**: Every action MUST be possible with the keyboard alone, with visible focus. Errors, confirmations,
   and page changes MUST be announced to screen readers. The feature MUST meet WCAG 2.1 level AA and follow the
   project's design rules.
+  - When the user switches to or from "Transfer", focus MUST stay on the chosen type, the fields that change MUST
+    come after it, and screen readers MUST be told which fields the form now asks for.
+  - After an account is deleted, focus MUST move to the "Accounts" panel of the Accounts page. The panel is there
+    with and without accounts, so this also holds for the last one.
 - **FR-035**: The feature MUST work on Windows, macOS, and Linux desktops.
+- **FR-038**: The exact texts, sizes, and behavior in the [UI contract](./contracts/ui.md), and the messages in the
+  [command contract](./contracts/tauri-commands.md#messages), are part of these requirements. In text that users
+  see, one item or a number of items is called an "entry" only when it is income or an expense, and a "transfer"
+  otherwise. Only text about the list or the form as a whole, such as "Entries", "New entry", and "Loading your
+  entries…", uses "entry" for both.
 
 ### Changes to Earlier Features
 
@@ -337,11 +397,18 @@ These replace rules in [Log Income and Expenses](../001-log-income-expenses/spec
 | 002 FR-010: the navigation bar has exactly one page button | It has two: "Income/Expense" and "Accounts" |
 | 002 FR-002: the list is directly below the Total Balance | The accounts are beside or below the Total Balance, and the list is below both |
 | 002 FR-003: "Recently added" lists the last 10 entries | It lists the last 10 entries and transfers together |
-| 002 FR-006: without entries, the home page invites the user to log one | Without accounts, it first invites them to add an account |
+| 002 FR-004: each listed entry shows its type, amount, category, date and time, and note | It also shows its account. A transfer shows both accounts and no category. |
+| 002 FR-006: without entries, the home page invites the user to log one | Without accounts, it invites them to add one instead, and "Go to Accounts" opens the Accounts page |
+| 002 FR-013: everything that was possible on the Income/Expense page stays possible | Logging needs an account first. Everything else stays possible. |
+| 002 FR-026: all text says "entry" or "entries" | A transfer is called a "transfer" (FR-038) |
+| 002 FR-008, FR-020, and FR-028: loading, failures, window sizes, and filling the space, on both pages | The same on all three pages |
 | 001 FR-001: the form logs income or an expense | It also logs a transfer |
 | 001 FR-002 and FR-010: the fields of the form, and all of them start empty | There is also an account field, which is already filled in when there is only one account |
+| 001 FR-005: switching the type clears only the category | Still so between income and expense. Switching to or from "Transfer" also changes the account fields (FR-036). |
+| 001 FR-010: a confirmation shows the entry's type and amount in green or red | Still so for income and expenses. For a transfer or an account, see FR-032. |
 | 001 FR-013: the list shows entries | It shows entries and transfers together |
-| 001 FR-019 and FR-020: what can be edited, and what is shown before deleting | Both include the account |
+| 001 FR-019 and FR-020: what can be edited, and what is shown before deleting | Both include the account. A transfer cannot become income or an expense, or the other way round (FR-037). |
+| 001 FR-030: the "Log" button is always above the list | Only once it is known that there is an account (FR-014) |
 
 ### Key Entities
 
@@ -356,21 +423,25 @@ These replace rules in [Log Income and Expenses](../001-log-income-expenses/spec
 
 ### Measurable Outcomes
 
-- **SC-001**: Users who have not used the feature before can add their first account in under 30 seconds, from
-  opening the Accounts page to the confirmation.
-- **SC-002**: Users who have made a transfer before can record another in under 20 seconds, from an open, empty
-  form to the confirmation.
+- **SC-001**: At least 90% of users who have not used the feature before can add their first account in under 30
+  seconds, from opening the Accounts page to the confirmation. This is measured with the same people as SC-003.
+- **SC-002**: At least 90% of users who have made a transfer before can record another in under 20 seconds, from an
+  open, empty form to the confirmation. This is measured with the same people, after they have done SC-003.
 - **SC-003**: At least 90% of first-time users can add an account, log an expense to it, and transfer money to a
   second account without help, measured with at least 10 people who are told only what to achieve.
-- **SC-004**: The balances of all accounts add up exactly to the Total Balance in 100% of checks, including
-  after adding, editing, and deleting entries and transfers, and after a restart.
+- **SC-004**: The balances of all accounts match a separate calculation exactly, and add up exactly to the Total
+  Balance, in 100% of checks. There is a check after each of at least 1,000 random additions, edits, and deletions
+  of entries and transfers, after a restart, and after existing entries are moved into "Cash".
 - **SC-005**: 100% of entries saved after this feature is introduced belong to an account.
-- **SC-006**: 100% of the entries that existed before this feature are still there afterwards, with the same
-  Total Balance.
+- **SC-006**: 100% of the entries that existed before this feature are still there afterwards, with the same type,
+  amount, category, note, and date and time, and with the same Total Balance.
 - **SC-007**: With 10,000 entries, 1,000 transfers, and 20 accounts, every saved change is reflected in all
-  balances within 1 second, and the home page appears within 2 seconds of starting the app.
+  balances within 1 second, and the home page appears within 2 seconds of starting the app. This includes the first
+  start with this feature, when 10,000 existing entries are moved into "Cash". The start is measured as in 002
+  SC-002.
 - **SC-008**: Users see the balances of their first 4 accounts on opening the app, without choosing anything, and
-  reach all others in one action.
+  reach all others in one action. In a window of the size in which the app opens (1000 by 760 pixels), they do not
+  have to scroll to see them. In smaller windows, they may have to.
 
 ## Assumptions
 
@@ -383,7 +454,9 @@ These replace rules in [Log Income and Expenses](../001-log-income-expenses/spec
 - Money already in an account is logged as income, as in feature 001, accepting that it counts as income in any
   later reports.
 - Archiving or hiding accounts, and moving all entries of an account at once, are out of scope. Entries are moved
-  by editing them one at a time.
+  by editing them one at a time. This is acceptable for users with a long history, because they do not have to move
+  old entries: they can rename "Cash", or correct today's balances with one transfer out of it.
+- Making a copy of the data before existing entries are moved is out of scope, like all backups in feature 001.
 - The Income/Expense page keeps its name in this feature, although it also lists transfers. Renaming it to
   "Transactions" is expected in a later feature and is out of scope.
 - Fees, repeated transfers, and transfers to other people are out of scope. Money sent to someone else is an

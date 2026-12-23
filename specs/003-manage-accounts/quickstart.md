@@ -18,9 +18,8 @@ SC-007 is measured as described in the [002 quickstart](../002-home-page/quickst
 
 ## Before opening your own entries with this version
 
-This version changes the database, and older versions cannot open it afterwards. With Pocket closed, copy
-`pocket.db` from the app's data folder first. On Linux, that is
-`~/.local/share/io.github.ballsphyx.pocket/pocket.db`.
+This version changes the database without making a copy first, and older versions cannot open it afterwards. For
+the checks below, use a separate data folder.
 
 ## Manual scenarios
 
@@ -32,7 +31,7 @@ POCKET_DATA_DIR=/path/to/an/empty/folder npm run tauri dev
 
 | # | Action | Expected |
 |---|---|---|
-| 1 | Open the app | Home shows ₱0.00 and says that there are no accounts yet. The bar has "Income/Expense" and "Accounts". |
+| 1 | Open the app | Home shows ₱0.00 and says that there are no accounts yet. "Go to Accounts" opens the Accounts page. The bar has "Income/Expense" and "Accounts". |
 | 2 | Open Income/Expense | There is no Log button. The page says that an account is needed, and "Go to Accounts" opens the Accounts page. |
 | 3 | Add "Wallet" as Cash. Then try to add " wallet " | The first is listed with ₱0.00, and a notification names it. The second is refused, because the name is used. |
 | 4 | Open Income/Expense and press Log | "Wallet" is already chosen. "Transfer" cannot be chosen, and the form says why. |

@@ -29,7 +29,8 @@ three.
   the same, and the balance of "Cash" equaled the old Total Balance. Undoing it halfway restored the old table.
 - **IDs**: The new table takes over the old one's counter, so that an ID is still never used again.
 - **Alternatives considered**: An optional account on old entries (balances would not add up, and every query
-  would need a special case); creating "Cash" in code when the app starts (it could run twice, or stop halfway).
+  would need a special case); creating "Cash" in code when the app starts (it could run twice, or stop halfway);
+  copying the file first (the user decided against it, because the change is all or nothing).
 
 ## 3. Rejecting what the database must never hold
 
@@ -48,6 +49,11 @@ three.
 - **Alternatives considered**: `COLLATE NOCASE` (wrong for ñ); comparing with all names in Rust without a
   constraint (no second line of defence).
 
+- **Spaces**: Rust turns each run of spaces or line breaks into one space before it checks and saves a name, so
+  "BPI  Savings" and "BPI Savings" are the same name.
+- **Accents**: An accented letter can be stored as one character or as two. Treating both as the same needs another
+  dependency, for a case that keyboards hardly ever cause and that does no harm. They count as different.
+
 ## 5. Balances
 
 - **Decision**: Balances are never stored. One query adds up the income, expenses, and both sides of transfers
@@ -55,6 +61,8 @@ three.
 - **Rationale**: A stored balance can become wrong. Adding up the accounts makes FR-007 true by construction. The
   query took 8 milliseconds with 10,000 entries, 1,000 transfers, and 20 accounts, far below the limit of 1
   second (SC-007).
+- **Largest balance**: The frontend receives whole centavos as a JavaScript number, which is exact up to about ₱90
+  trillion. The limit in FR-006 is ₱11 trillion.
 - **Alternatives considered**: Stored balances kept up to date with triggers (more to go wrong, for speed that is
   not needed); one query for each account (slower and more code).
 
