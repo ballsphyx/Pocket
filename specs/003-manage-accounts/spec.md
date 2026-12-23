@@ -419,7 +419,7 @@ These replace rules in [Log Income and Expenses](../001-log-income-expenses/spec
 
 | Earlier rule | Now |
 |---|---|
-| 002 FR-010: the navigation bar has exactly one page button | It has two: "Income/Expense" and "Accounts" |
+| 002 FR-010: the navigation bar has exactly one page button | It has three: "Home", "Income/Expense", and "Accounts" |
 | 002 FR-002: the list is directly below the Total Balance | The accounts are beside or below the Total Balance, and the list is below both |
 | 002 FR-003: "Recently added" lists the last 10 entries | It lists the last 10 entries and transfers together |
 | 002 FR-004: each listed entry shows its type, amount, category, date and time, and note | It also shows its account. A transfer shows both accounts and no category. |

@@ -24,7 +24,7 @@ Home, page area from 672 pixels wide         Home, narrower
 
 | Part | Behavior |
 |---|---|
-| Navigation bar | Two page buttons: "Income/Expense", then "Accounts", each with an icon. In the strip, both show only their icon and have a tooltip. |
+| Navigation bar | Three page buttons: "Home", "Income/Expense", then "Accounts", each with an icon. "Home" opens the home page, like the Pocket name. In the strip, they show only their icon and have a tooltip. |
 | Home page | The Total Balance, up to 4 account cards, "See more" if there are more accounts, then "Recently added". Without accounts, a message and "Go to Accounts" take the place of the cards. |
 | Account cards | Beside the Total Balance when the page area is at least 672 pixels wide, otherwise directly below it. In the order in which the accounts were added, without a gap and in at most two rows of the same height: one card fills all of the space, two have a row each, the third of three fills the second row, and four are 2 by 2. None is wider than the Total Balance's card. |
 | Accounts page | One panel, "Accounts", that fills the page. Only the list scrolls, so "Add account" stays in reach. |

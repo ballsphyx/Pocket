@@ -25,7 +25,7 @@ export function confirmation() {
 }
 
 /** A page's button in the navigation bar. */
-export function pageButton(page: "Income/Expense" | "Accounts" = "Income/Expense") {
+export function pageButton(page: "Home" | "Income/Expense" | "Accounts" = "Income/Expense") {
   return $(`//nav//button[contains(normalize-space(.), "${page}")]`);
 }
 

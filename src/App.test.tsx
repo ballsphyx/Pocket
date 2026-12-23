@@ -1272,6 +1272,17 @@ describe("App", () => {
       expect(screen.getByRole("button", { name: "Income/Expense" })).toHaveFocus();
     });
 
+    it("returns to the home page with the Home button", async () => {
+      mockCommands();
+      render(<App />);
+      await openIncomeExpense();
+
+      await userEvent.click(screen.getByRole("button", { name: "Home" }));
+
+      expect(screen.getByRole("main", { name: "Home" })).toHaveFocus();
+      expect(screen.getByRole("button", { name: "Home" })).toHaveAttribute("aria-current", "page");
+    });
+
     it("marks the page that is open", async () => {
       mockCommands();
       render(<App />);

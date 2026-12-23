@@ -54,14 +54,22 @@ describe("Moving between pages", () => {
     await setWindowSize(1000, 760);
   });
 
-  it("opens Income/Expense, the first of two page buttons, and marks it", async () => {
-    await expect($$(PAGE_BUTTON)).toBeElementsArrayOfSize(2);
+  it("opens Income/Expense, one of three page buttons, and marks it", async () => {
+    await expect($$(PAGE_BUTTON)).toBeElementsArrayOfSize(3);
     await expect(pageButton()).not.toHaveAttribute("aria-current");
 
     await openIncomeExpense();
 
     await expect(pageButton()).toHaveAttribute("aria-current", "page");
     await expect(button("Log")).toBeDisplayed();
+  });
+
+  it("returns home with the Home button", async () => {
+    await pageButton("Home").click();
+
+    await expect($("h1")).toHaveText("Home");
+    await expect(pageButton("Home")).toHaveAttribute("aria-current", "page");
+    await openIncomeExpense();
   });
 
   it("returns home with the Pocket name, where the new entry is", async () => {
@@ -322,7 +330,7 @@ describe("Collapsing and expanding the navigation bar", () => {
     it("shows the name of an icon, which opens its page and leaves the strip", async () => {
       await waitForBar(STRIP);
       await pointAt(PAGE_BUTTON);
-      await expect(tooltip()).toHaveText("Income/Expense");
+      await expect(tooltip()).toHaveText("Home");
       await pointAwayFrom(PAGE_BUTTON);
       await expect(tooltip()).not.toBeExisting();
 

@@ -146,11 +146,12 @@ describe("Accessibility", () => {
       const header = ["Pocket, go to home page", "Navigation bar"];
       await setWindowSize(1000, 760);
       await openHome();
-      expect(await listTabStops()).toEqual([...header, "Income/Expense", "Accounts", "Home"]);
+      expect(await listTabStops()).toEqual([...header, "Home", "Income/Expense", "Accounts", "Home"]);
 
       await openIncomeExpense();
-      expect((await listTabStops()).slice(0, 5)).toEqual([
+      expect((await listTabStops()).slice(0, 6)).toEqual([
         ...header,
+        "Home",
         "Income/Expense",
         "Accounts",
         "Log entry",
@@ -159,6 +160,7 @@ describe("Accessibility", () => {
       await openAccounts();
       expect(await listTabStops()).toEqual([
         ...header,
+        "Home",
         "Income/Expense",
         "Accounts",
         "Add account",
@@ -171,7 +173,7 @@ describe("Accessibility", () => {
       expect(await listTabStops()).toEqual([...header, "Home"]);
 
       await barButton().click();
-      expect(await listTabStops()).toEqual([...header, "Income/Expense", "Accounts"]);
+      expect(await listTabStops()).toEqual([...header, "Home", "Income/Expense", "Accounts"]);
       await barButton().click();
     });
 
@@ -222,7 +224,7 @@ describe("Accessibility", () => {
         await setWindowSize(width, 760);
         await openHome();
         for (const [open, expected] of [
-          [openHome, []],
+          [openHome, ["Home"]],
           [openIncomeExpense, ["Income/Expense"]],
           [openAccounts, ["Accounts"]],
         ] as const) {
@@ -284,6 +286,7 @@ describe("Accessibility", () => {
       expect(await listTabStops()).toEqual([
         "Pocket, go to home page",
         "Navigation bar",
+        "Home",
         "Income/Expense",
         "Accounts",
         "Home",
