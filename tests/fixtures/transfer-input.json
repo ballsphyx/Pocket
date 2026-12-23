@@ -1,0 +1,10 @@
+{
+  "entryType": "transfer",
+  "amount": "1,000",
+  "category": null,
+  "accountId": 2,
+  "toAccountId": 1,
+  "note": "For the week",
+  "date": "2026-12-02",
+  "time": "10:00"
+}

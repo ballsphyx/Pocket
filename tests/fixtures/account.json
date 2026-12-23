@@ -1,0 +1,7 @@
+{
+  "id": 1,
+  "name": "GCash",
+  "accountType": "eWallet",
+  "balanceCentavos": -3000,
+  "inUseMessage": "GCash is used by 3 entries and 1 transfer. Move them to another account or delete them first."
+}

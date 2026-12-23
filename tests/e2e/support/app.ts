@@ -1,6 +1,6 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
-import { rm } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { $, browser } from "@wdio/globals";
@@ -34,35 +34,166 @@ export async function restartApp() {
   return startedAt;
 }
 
-/** Opens the app with no saved entries. */
-export async function startWithoutEntries() {
+/** Opens the app as after its installation, with no accounts and no entries. */
+export async function startWithoutAccounts() {
   await closeApp();
   await rm(dataFolder, { recursive: true, force: true, maxRetries: 5 });
   await openApp();
 }
 
-/** Opens the app with many equal expenses, one for each minute since midnight on November 1. */
-export async function startWithExpenses(count: number, amountCentavos = 100) {
-  // The app creates its database the first time it loads entries
-  await startWithoutEntries();
+export interface SavedAccount {
+  name: string;
+  type: "cash" | "eWallet" | "bank";
+}
+
+/** The only account of most tests. The form chooses it by itself. */
+const WALLET: SavedAccount = { name: "Wallet", type: "cash" };
+
+/** Opens the app with these accounts and no entries. */
+export function startWithAccounts(accounts: SavedAccount[]) {
+  return startWithDatabase((database) => insertAccounts(database, accounts));
+}
+
+/** Opens the app with one account and no entries. */
+export function startWithoutEntries() {
+  return startWithAccounts([WALLET]);
+}
+
+/** Opens the app with a database that the app itself created and `fill` added to. */
+async function startWithDatabase(fill: (database: DatabaseSync) => void) {
+  await startWithoutAccounts();
+  // The app creates its database the first time it reads it
   await $("p*=Nothing here yet").waitForDisplayed();
   await closeApp();
 
   const database = new DatabaseSync(join(dataFolder, "pocket.db"));
+  fill(database);
+  database.close();
+
+  await openApp();
+}
+
+function insertAccounts(database: DatabaseSync, accounts: SavedAccount[]) {
+  const insertion = database.prepare(
+    "INSERT INTO accounts (name, name_key, account_type) VALUES (?, ?, ?)",
+  );
+  for (const { name, type } of accounts) {
+    insertion.run(name, name.toLowerCase(), type);
+  }
+}
+
+/** The first version of the database, exactly as it was released. */
+const OLD_SCHEMA = `CREATE TABLE entries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    entry_type TEXT NOT NULL CHECK (entry_type IN ('income', 'expense')),
+    amount_centavos INTEGER NOT NULL CHECK (amount_centavos BETWEEN 1 AND 99999999999),
+    category TEXT NOT NULL,
+    note TEXT,
+    occurred_at TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX entries_newest_first ON entries (occurred_at DESC, id DESC);
+  PRAGMA user_version = 1;`;
+
+/**
+ * Opens the app with a database from before accounts existed, which `sql` adds to. Returns when it was started, as
+ * `performance.now()` gives it.
+ */
+export async function startWithOldDatabase(sql: string) {
+  await closeApp();
+  await rm(dataFolder, { recursive: true, force: true, maxRetries: 5 });
+  await mkdir(dataFolder, { recursive: true });
+  changeDatabase(`${OLD_SCHEMA} ${sql}`);
+  const startedAt = performance.now();
+  await openApp();
+  return startedAt;
+}
+
+/** Changes the database from outside the app. */
+export function changeDatabase(sql: string) {
+  const database = new DatabaseSync(join(dataFolder, "pocket.db"));
+  database.exec(sql);
+  database.close();
+}
+
+/** Opens the app with many equal expenses, one for each minute since midnight on November 1. */
+export function startWithExpenses(count: number, amountCentavos = 100) {
+  return startWithDatabase((database) => {
+    insertAccounts(database, [WALLET]);
+    insertExpenses(database, count, amountCentavos);
+  });
+}
+
+/** As many expenses, transfers, and accounts as the app has to stay fast with. */
+export const LARGE_HISTORY = { expenses: 10_000, transfers: 1_000, accounts: 20 };
+
+/**
+ * Opens the app with `LARGE_HISTORY`. Each expense is ₱1.00 from the first account. The transfers are older,
+ * and each moves ₱1.00 from the second account to the third.
+ */
+export function startWithLargeHistory() {
+  return startWithDatabase((database) => {
+    insertAccounts(
+      database,
+      Array.from({ length: LARGE_HISTORY.accounts }, (_, index) => ({
+        name: `Account ${index + 1}`,
+        type: "bank" as const,
+      })),
+    );
+    database
+      .prepare(
+        `WITH RECURSIVE numbers (number) AS (
+           SELECT 0 UNION ALL SELECT number + 1 FROM numbers WHERE number + 1 < ?
+         )
+         INSERT INTO entries (entry_type, amount_centavos, account_id, to_account_id, occurred_at)
+         SELECT 'transfer', 100, 2, 3,
+                strftime('%Y-%m-%dT%H:%M', '2026-10-01', '+' || number || ' minutes')
+         FROM numbers`,
+      )
+      .run(LARGE_HISTORY.transfers);
+    insertExpenses(database, LARGE_HISTORY.expenses, 100);
+  });
+}
+
+/** The longest name that an account can have, which cannot wrap between words. */
+export const LONGEST_NAME = "Pinakanakakapagpabagabag".repeat(3).slice(0, 50);
+export const LONGEST_UNUSED_NAME = "W".repeat(50);
+
+/**
+ * Opens the app with 7 accounts. The first has the longest name and ₱11,000,000,000,000 less than nothing, and
+ * the second has as much more. That is far more than anyone will need.
+ */
+export function startWithLargestBalances() {
+  return startWithDatabase((database) => {
+    insertAccounts(database, [
+      { name: LONGEST_NAME, type: "eWallet" },
+      { name: "Savings", type: "bank" },
+      { name: LONGEST_UNUSED_NAME, type: "eWallet" },
+      { name: "GCash", type: "eWallet" },
+      { name: "Maya", type: "eWallet" },
+      { name: "BPI", type: "bank" },
+      { name: "Wallet", type: "cash" },
+    ]);
+    insertExpenses(database, 11_001, 99_999_999_999);
+    database.exec(
+      `INSERT INTO entries (entry_type, amount_centavos, account_id, category, occurred_at)
+       SELECT 'income', amount_centavos, 2, 'investments', occurred_at FROM entries`,
+    );
+  });
+}
+
+/** They all belong to the first account. */
+function insertExpenses(database: DatabaseSync, count: number, amountCentavos: number) {
   database
     .prepare(
       `WITH RECURSIVE numbers (number) AS (
          SELECT 0 UNION ALL SELECT number + 1 FROM numbers WHERE number + 1 < ?
        )
-       INSERT INTO entries (entry_type, amount_centavos, category, occurred_at)
-       SELECT 'expense', ?, 'food',
+       INSERT INTO entries (entry_type, amount_centavos, account_id, category, occurred_at)
+       SELECT 'expense', ?, 1, 'food',
               strftime('%Y-%m-%dT%H:%M', '2026-11-01', '+' || number || ' minutes')
        FROM numbers`,
     )
     .run(count, amountCentavos);
-  database.close();
-
-  await openApp();
 }
 
 async function closeApp() {

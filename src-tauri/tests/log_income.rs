@@ -21,7 +21,7 @@ fn income_input(replacements: Value) -> Value {
 #[test]
 fn saved_income_is_listed_as_income() {
     let folder = TempDir::new().unwrap();
-    let app = TestApp::open(folder.path());
+    let app = TestApp::open_with_account(folder.path());
 
     let entry = app.create_entry(income_input(json!({}))).unwrap();
 
@@ -34,7 +34,7 @@ fn saved_income_is_listed_as_income() {
 #[test]
 fn income_cannot_have_an_expense_category() {
     let folder = TempDir::new().unwrap();
-    let app = TestApp::open(folder.path());
+    let app = TestApp::open_with_account(folder.path());
 
     let error = app
         .create_entry(income_input(json!({ "category": "food" })))

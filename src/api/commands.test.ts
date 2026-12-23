@@ -1,16 +1,21 @@
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
+import account from "../../tests/fixtures/account.json";
+import accountInput from "../../tests/fixtures/account-input.json";
 import categories from "../../tests/fixtures/categories.json";
 import entry from "../../tests/fixtures/entry.json";
 import entryInput from "../../tests/fixtures/entry-input.json";
 import entryInputRequiredOnly from "../../tests/fixtures/entry-input-required-only.json";
 import entryWithoutNote from "../../tests/fixtures/entry-without-note.json";
+import inUseError from "../../tests/fixtures/in-use-error.json";
 import notFoundError from "../../tests/fixtures/not-found-error.json";
 import overview from "../../tests/fixtures/overview.json";
 import storageError from "../../tests/fixtures/storage-error.json";
+import transfer from "../../tests/fixtures/transfer.json";
+import transferInput from "../../tests/fixtures/transfer-input.json";
 import validationError from "../../tests/fixtures/validation-error.json";
 import { runCommand } from "./commands";
-import type { Categories, Entry, EntryInput, FieldError, Overview } from "./types";
+import type { Account, AccountInput, Categories, Entry, EntryInput, FieldError, Overview } from "./types";
 
 afterEach(clearMocks);
 
@@ -28,6 +33,7 @@ describe("runCommand", () => {
   it.each([
     ["validation", validationError],
     ["not-found", notFoundError],
+    ["in-use", inUseError],
     ["storage", storageError],
   ])("returns a %s error as Rust sent it", async (_, error) => {
     mockIPC(() => Promise.reject(error));
@@ -62,11 +68,18 @@ describe("types shared with Rust", () => {
     expectTypeOf<keyof typeof entry>().toEqualTypeOf<keyof Entry>();
     expectTypeOf(entry).toExtend<AsRead<Entry>>();
     expectTypeOf(entryWithoutNote).toExtend<AsRead<Entry>>();
+    expectTypeOf<keyof typeof transfer>().toEqualTypeOf<keyof Entry>();
+    expectTypeOf(transfer).toExtend<AsRead<Entry>>();
+    expectTypeOf(transferInput).toExtend<AsRead<EntryInput>>();
     expectTypeOf<keyof typeof entryInput>().toEqualTypeOf<keyof EntryInput>();
     expectTypeOf(entryInput).toExtend<AsRead<EntryInput>>();
     expectTypeOf(entryInputRequiredOnly).toExtend<AsRead<EntryInput>>();
     expectTypeOf<keyof typeof overview>().toEqualTypeOf<keyof Overview>();
     expectTypeOf(overview).toExtend<AsRead<Overview>>();
+    expectTypeOf<keyof typeof account>().toEqualTypeOf<keyof Account>();
+    expectTypeOf(account).toExtend<AsRead<Account>>();
+    expectTypeOf<keyof typeof accountInput>().toEqualTypeOf<keyof AccountInput>();
+    expectTypeOf(accountInput).toExtend<AsRead<AccountInput>>();
     expectTypeOf(categories).toExtend<AsRead<Categories>>();
     expectTypeOf(validationError.fields).toExtend<AsRead<FieldError[]>>();
   });

@@ -1,10 +1,12 @@
-import type { Categories, Entry } from "../api/types";
+import { findAccountName } from "../accounts/describe-account";
+import type { Account, Categories, Entry } from "../api/types";
 import { Button } from "../components/Button";
 import { EntryRow } from "./EntryRow";
 
 interface EntryListProps {
   entries: Entry[];
   categories: Categories;
+  accounts: Account[];
   /** Shown instead of the list when there are no entries. */
   emptyMessage: string;
   areNotesShortened?: boolean;
@@ -18,6 +20,7 @@ interface EntryListProps {
 export function EntryList({
   entries,
   categories,
+  accounts,
   emptyMessage,
   areNotesShortened = false,
   hasMore = false,
@@ -37,6 +40,10 @@ export function EntryList({
             key={entry.id}
             entry={entry}
             categories={categories}
+            accountName={findAccountName(accounts, entry.accountId)}
+            toAccountName={
+              entry.entryType === "transfer" ? findAccountName(accounts, entry.toAccountId) : ""
+            }
             isNoteShortened={areNotesShortened}
             onEdit={onEdit}
             onDelete={onDelete}

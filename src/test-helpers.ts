@@ -1,4 +1,21 @@
 import { act, createEvent, fireEvent, screen } from "@testing-library/react";
+import type { Account } from "./api/types";
+
+/** Examples for tests that need accounts. */
+export const WALLET: Account = {
+  id: 1,
+  name: "Wallet",
+  accountType: "cash",
+  balanceCentavos: 20_000,
+  inUseMessage: null,
+};
+export const GCASH: Account = {
+  id: 2,
+  name: "GCash",
+  accountType: "eWallet",
+  balanceCentavos: 90_000,
+  inUseMessage: null,
+};
 
 /** Escape as a browser reports it to the dialog on top. jsdom does not do this for key presses. */
 export function pressEscape() {

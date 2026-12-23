@@ -4,16 +4,18 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { mockCommands } from "./api/mock-commands";
-import type { Entry } from "./api/types";
-import { pressEscape, setWindowWidth } from "./test-helpers";
+import type { Account, Entry, IncomeOrExpense, Transfer } from "./api/types";
+import { GCASH, pressEscape, setWindowWidth, WALLET } from "./test-helpers";
 
 const STORAGE_ERROR = { kind: "storage", message: "Your saved entries could not be opened." };
 
-const lunch: Entry = {
+const lunch: IncomeOrExpense = {
   id: 1,
   entryType: "expense",
   amountCentavos: 1250,
   category: "food",
+  accountId: 1,
+  toAccountId: null,
   note: "Lunch",
   occurredAt: "2026-12-23T18:30",
 };
@@ -21,11 +23,15 @@ const lunch: Entry = {
 afterEach(clearMocks);
 
 function overviewOf(entries: Entry[], hasMore = false, balanceCentavos = -1250) {
-  return { entries, hasMore, recentlyAdded: entries, balanceCentavos };
+  return { accounts: [WALLET], entries, hasMore, recentlyAdded: entries, balanceCentavos };
 }
 
 async function openIncomeExpense() {
   await userEvent.click(screen.getByRole("button", { name: "Income/Expense" }));
+}
+
+async function openAccounts() {
+  await userEvent.click(screen.getByRole("button", { name: "Accounts" }));
 }
 
 async function openHome() {
@@ -237,6 +243,8 @@ describe("App", () => {
           entryType: "expense",
           amount: "12.50",
           category: "food",
+          accountId: 1,
+          toAccountId: null,
           note: "",
           date: "",
           time: "",
@@ -329,7 +337,7 @@ describe("App", () => {
   });
 
   describe("correcting an entry", () => {
-    const NOT_FOUND = { kind: "notFound", message: "This entry no longer exists." };
+    const NOT_FOUND = { kind: "notFound", message: "This no longer exists." };
     const corrected: Entry = { ...lunch, amountCentavos: 1_500 };
 
     async function openDialogWith(action: "Edit" | "Delete") {
@@ -364,6 +372,8 @@ describe("App", () => {
           entryType: "expense",
           amount: "15",
           category: "food",
+          accountId: 1,
+          toAccountId: null,
           note: "Lunch",
           date: "2026-12-23",
           time: "18:30",
@@ -465,7 +475,7 @@ describe("App", () => {
 
       await userEvent.click(dialog.getByRole("button", { name: "Delete entry" }));
 
-      expect(await dialog.findByRole("alert")).toHaveTextContent("This entry no longer exists.");
+      expect(await dialog.findByRole("alert")).toHaveTextContent("This no longer exists.");
       expect(await screen.findByText(/log your first entry/i)).toBeVisible();
       await userEvent.click(dialog.getByRole("button", { name: "Keep entry" }));
       expect(screen.getByRole("region", { name: "Entries" })).toHaveFocus();
@@ -478,6 +488,8 @@ describe("App", () => {
       entryType: "income",
       amountCentavos: 200_000,
       category: "salary",
+      accountId: 1,
+      toAccountId: null,
       note: "December pay",
       occurredAt: "2025-12-01T09:05",
     };
@@ -485,6 +497,7 @@ describe("App", () => {
     it("opens on the home page, with the balance and the entries added last", async () => {
       mockCommands({
         get_overview: () => ({
+          accounts: [WALLET],
           entries: [lunch, salary],
           hasMore: false,
           recentlyAdded: [salary, lunch],
@@ -536,7 +549,7 @@ describe("App", () => {
       expect(screen.getByText("Lunch")).toBeVisible();
     });
 
-    it("says on both pages that entries are loading", async () => {
+    it("says on every page that it is loading", async () => {
       mockCommands({ get_overview: () => new Promise(() => {}) });
       render(<App />);
 
@@ -544,9 +557,12 @@ describe("App", () => {
       expect(screen.queryByText("Total Balance")).not.toBeInTheDocument();
       await openIncomeExpense();
       expect(screen.getByText("Loading your entries…")).toBeVisible();
+      await openAccounts();
+      expect(screen.getByText("Loading your accounts…")).toBeVisible();
+      expect(screen.queryByText(/no accounts yet/i)).not.toBeInTheDocument();
     });
 
-    it("shows a failure on both pages, and trying again on one updates both", async () => {
+    it("shows a failure on every page, and trying again on one updates all", async () => {
       const getOverview = vi
         .fn()
         .mockRejectedValueOnce(STORAGE_ERROR)
@@ -557,10 +573,13 @@ describe("App", () => {
       expect(await screen.findByRole("alert")).toHaveTextContent(STORAGE_ERROR.message);
       await openIncomeExpense();
       expect(screen.getByRole("alert")).toHaveTextContent(STORAGE_ERROR.message);
-      await openHome();
+      await openAccounts();
+      expect(screen.getByRole("alert")).toHaveTextContent(STORAGE_ERROR.message);
       await userEvent.click(screen.getByRole("button", { name: "Try again" }));
 
-      expect(await screen.findByText("Lunch")).toBeVisible();
+      expect(await screen.findByRole("listitem")).toHaveTextContent("Wallet");
+      await openHome();
+      expect(screen.getByText("Lunch")).toBeVisible();
       expect(screen.getByText("-₱12.50")).toBeVisible();
       await openIncomeExpense();
       expect(screen.getByText("Lunch")).toBeVisible();
@@ -586,6 +605,619 @@ describe("App", () => {
     });
   });
 
+
+  describe("adding an account", () => {
+    function overviewWith(accounts: Account[]) {
+      return { ...overviewOf([], false, 0), accounts };
+    }
+
+    async function addAccount(name: string) {
+      await userEvent.click(await screen.findByRole("button", { name: "Add account" }));
+      await userEvent.type(screen.getByRole("textbox", { name: "Name" }), name);
+      await userEvent.click(screen.getByRole("radio", { name: "E-wallet" }));
+      await userEvent.click(screen.getByRole("button", { name: "Save account" }));
+    }
+
+    it("opens the page with a name for screen readers, and focus at its start", async () => {
+      mockCommands();
+      render(<App />);
+
+      await openAccounts();
+
+      expect(screen.getByRole("main", { name: "Accounts" })).toHaveFocus();
+      expect(screen.getByRole("heading", { level: 1, name: "Accounts" })).toHaveClass("sr-only");
+      expect(screen.getByRole("button", { name: "Accounts" })).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+      expect(screen.getByRole("region", { name: "Accounts" })).toBeVisible();
+    });
+
+    it("saves it, confirms it with its name, lists it, and returns to the button", async () => {
+      const createAccount = vi.fn(() => GCASH);
+      const getOverview = vi
+        .fn()
+        .mockReturnValueOnce(overviewWith([]))
+        .mockReturnValueOnce(overviewWith([GCASH]));
+      mockCommands({ get_overview: getOverview, create_account: createAccount });
+      render(<App />);
+      await openAccounts();
+
+      await addAccount("GCash");
+
+      await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(createAccount).toHaveBeenCalledExactlyOnceWith({
+        input: { name: "GCash", accountType: "eWallet" },
+      });
+      expect(screen.getByRole("status")).toHaveTextContent("Successfully added GCash");
+      expect(screen.getByRole("listitem")).toHaveTextContent("GCash");
+      expect(screen.getByRole("button", { name: "Add account" })).toHaveFocus();
+    });
+
+    it("says that it was saved when it cannot be shown, and offers to try again", async () => {
+      const getOverview = vi
+        .fn()
+        .mockReturnValueOnce(overviewWith([]))
+        .mockRejectedValueOnce(STORAGE_ERROR)
+        .mockReturnValueOnce(overviewWith([GCASH]));
+      mockCommands({ get_overview: getOverview, create_account: () => GCASH });
+      render(<App />);
+      await openAccounts();
+
+      await addAccount("GCash");
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(/your change was saved/i);
+      await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(screen.queryByText(/no accounts yet/i)).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+      expect(await screen.findByRole("listitem")).toHaveTextContent("GCash");
+    });
+
+    it("explains a taken name, keeps the values, and updates the accounts", async () => {
+      const message = "You already have an account named GCash. Choose another name.";
+      const getOverview = vi
+        .fn()
+        .mockReturnValueOnce(overviewWith([]))
+        .mockReturnValueOnce(overviewWith([GCASH]));
+      mockCommands({
+        get_overview: getOverview,
+        create_account: () =>
+          Promise.reject({ kind: "validation", fields: [{ field: "name", message }] }),
+      });
+      render(<App />);
+      await openAccounts();
+
+      await addAccount("gcash");
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(message);
+      expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("gcash");
+      expect(screen.getByRole("status")).toBeEmptyDOMElement();
+      expect(await screen.findByRole("listitem")).toHaveTextContent("GCash");
+    });
+  });
+
+  describe("the account of an entry", () => {
+    function overviewWith(accounts: Account[], entries: Entry[] = []) {
+      return { ...overviewOf(entries), accounts };
+    }
+
+    it("is needed first, and Go to Accounts leads to where one can be added", async () => {
+      mockCommands({ get_overview: () => overviewWith([]) });
+      render(<App />);
+      await openIncomeExpense();
+      expect(
+        await screen.findByText("You need an account before you can log an entry."),
+      ).toBeVisible();
+      expect(screen.queryByRole("button", { name: "Log entry" })).not.toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole("button", { name: "Go to Accounts" }));
+
+      expect(screen.getByRole("main", { name: "Accounts" })).toHaveFocus();
+    });
+
+    it("is saved with a new entry, and every page shows the new balances", async () => {
+      const createEntry = vi.fn(() => ({ ...lunch, accountId: 2 }));
+      const getOverview = vi
+        .fn()
+        .mockReturnValueOnce(overviewWith([WALLET, GCASH]))
+        .mockReturnValueOnce({
+          ...overviewWith(
+            [WALLET, { ...GCASH, balanceCentavos: 88_750 }],
+            [{ ...lunch, accountId: 2 }],
+          ),
+          balanceCentavos: 108_750,
+        });
+      mockCommands({ get_overview: getOverview, create_entry: createEntry });
+      render(<App />);
+      await openIncomeExpense();
+      await openNewEntry();
+      await userEvent.selectOptions(
+        screen.getByRole("combobox", { name: "Account" }),
+        "GCash (₱900.00)",
+      );
+
+      await userEvent.click(screen.getByRole("button", { name: "Save expense" }));
+
+      await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(createEntry).toHaveBeenCalledExactlyOnceWith({
+        input: expect.objectContaining({ accountId: 2 }),
+      });
+      expect(entriesSection().getByRole("listitem")).toHaveTextContent("GCash");
+      await openAccounts();
+      expect(screen.getByText("₱887.50")).toBeVisible();
+      await openHome();
+      expect(screen.getByText("₱1,087.50")).toBeVisible();
+    });
+
+    it("can be changed", async () => {
+      const updateEntry = vi.fn(() => ({ ...lunch, accountId: 2 }));
+      mockCommands({
+        get_overview: () => overviewWith([WALLET, GCASH], [lunch]),
+        update_entry: updateEntry,
+      });
+      render(<App />);
+      await openIncomeExpense();
+      await userEvent.click(await screen.findByRole("button", { name: /^Edit / }));
+      await userEvent.selectOptions(
+        screen.getByRole("combobox", { name: "Account" }),
+        "GCash (₱900.00)",
+      );
+
+      await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+      await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(updateEntry).toHaveBeenCalledExactlyOnceWith({
+        id: lunch.id,
+        input: expect.objectContaining({ accountId: 2 }),
+      });
+    });
+
+    it("leaves focus on the list when the balances could not be refreshed", async () => {
+      const getOverview = vi
+        .fn()
+        .mockReturnValueOnce(overviewWith([WALLET]))
+        .mockRejectedValueOnce(STORAGE_ERROR);
+      mockCommands({ get_overview: getOverview, create_entry: () => lunch });
+      render(<App />);
+      await openIncomeExpense();
+
+      await logExpense("12.50");
+
+      await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(screen.queryByRole("button", { name: "Log entry" })).not.toBeInTheDocument();
+      expect(screen.getByRole("region", { name: "Entries" })).toHaveFocus();
+    });
+
+    it.each(["a new entry", "an edit"])(
+      "is no longer chosen when it is gone, for %s, and everything else stays",
+      async (kind) => {
+        const refusal = {
+          kind: "validation",
+          fields: [{ field: "account", message: "Choose an account." }],
+        };
+        const inGcash = { ...lunch, accountId: 2 };
+        const getOverview = vi
+          .fn()
+          .mockReturnValueOnce(overviewWith([WALLET, GCASH], [inGcash]))
+          .mockReturnValueOnce(overviewWith([WALLET], []));
+        mockCommands({
+          get_overview: getOverview,
+          create_entry: () => Promise.reject(refusal),
+          update_entry: () => Promise.reject(refusal),
+        });
+        render(<App />);
+        await openIncomeExpense();
+        if (kind === "an edit") {
+          await userEvent.click(await screen.findByRole("button", { name: /^Edit / }));
+        } else {
+          await openNewEntry();
+          await userEvent.selectOptions(
+            screen.getByRole("combobox", { name: "Account" }),
+            "GCash (₱900.00)",
+          );
+        }
+        const amount = screen.getByRole("textbox", { name: "Amount" });
+        await userEvent.clear(amount);
+        await userEvent.type(amount, "5");
+
+        await userEvent.click(screen.getByRole("button", { name: /^Save / }));
+
+        const account = screen.getByRole("combobox", { name: "Account" });
+        await vi.waitFor(() => expect(account).toHaveDisplayValue("Choose an account"));
+        expect(within(account).queryByText(/GCash/)).not.toBeInTheDocument();
+        expect(account).toHaveAccessibleDescription("Choose an account.");
+        expect(amount).toHaveValue("5");
+      },
+    );
+  });
+
+  describe("the accounts on the home page", () => {
+    const overviewWith = (accounts: Account[], entries: Entry[] = []) => ({
+      ...overviewOf(entries),
+      accounts,
+    });
+    const cards = () => within(screen.getByRole("list", { name: "Accounts" }));
+
+    it.each([
+      ["See more", [1, 2, 3, 4, 5].map((id) => ({ ...WALLET, id, name: `Account ${id}` }))],
+      ["Go to Accounts", []],
+    ])("leads to the Accounts page with %s", async (name, accounts) => {
+      mockCommands({ get_overview: () => overviewWith(accounts) });
+      render(<App />);
+
+      await userEvent.click(await screen.findByRole("button", { name }));
+
+      expect(screen.getByRole("main", { name: "Accounts" })).toHaveFocus();
+      expect(screen.queryAllByRole("listitem")).toHaveLength(accounts.length);
+    });
+
+    it("shows the new balances after an entry is logged, edited, and deleted", async () => {
+      const inWallet = (balanceCentavos: number, entries: Entry[]) =>
+        overviewWith([{ ...WALLET, balanceCentavos }], entries);
+      mockCommands({
+        get_overview: vi
+          .fn()
+          .mockReturnValueOnce(inWallet(20_000, []))
+          .mockReturnValueOnce(inWallet(18_750, [lunch]))
+          .mockReturnValueOnce(inWallet(18_500, [{ ...lunch, amountCentavos: 1_500 }]))
+          .mockReturnValueOnce(inWallet(20_000, [])),
+        create_entry: () => lunch,
+        update_entry: () => ({ ...lunch, amountCentavos: 1_500 }),
+        delete_entry: () => null,
+      });
+      render(<App />);
+      expect(await screen.findByText("₱200.00")).toBeVisible();
+      const waitUntilClosed = () =>
+        vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+      await openIncomeExpense();
+      await logExpense("12.50");
+      await waitUntilClosed();
+      await openHome();
+      expect(cards().getByText("₱187.50")).toBeVisible();
+
+      await openIncomeExpense();
+      await userEvent.click(screen.getByRole("button", { name: /^Edit / }));
+      await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+      await waitUntilClosed();
+      await openHome();
+      expect(cards().getByText("₱185.00")).toBeVisible();
+
+      await openIncomeExpense();
+      await userEvent.click(screen.getByRole("button", { name: /^Delete / }));
+      await userEvent.click(screen.getByRole("button", { name: "Delete entry" }));
+      await waitUntilClosed();
+      await openHome();
+      expect(cards().getByText("₱200.00")).toBeVisible();
+    });
+  });
+
+  describe("transfers", () => {
+    const topUp: Transfer = {
+      id: 9,
+      entryType: "transfer",
+      amountCentavos: 10_000,
+      category: null,
+      accountId: 2,
+      toAccountId: 1,
+      note: null,
+      occurredAt: "2026-12-23T18:30",
+    };
+    /** With both accounts, where the transfers in `entries` have changed the balances. */
+    function overviewWith(entries: Transfer[]) {
+      const moved = entries.reduce((sum, { amountCentavos }) => sum + amountCentavos, 0);
+      return {
+        accounts: [
+          { ...WALLET, balanceCentavos: 20_000 + moved },
+          { ...GCASH, balanceCentavos: 90_000 - moved },
+        ],
+        entries,
+        hasMore: false,
+        recentlyAdded: entries,
+        balanceCentavos: 110_000,
+      };
+    }
+    const waitUntilClosed = () =>
+      vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    async function fillInTransfer() {
+      await openNewEntry();
+      await userEvent.click(screen.getByRole("radio", { name: "Transfer" }));
+      await userEvent.type(screen.getByRole("textbox", { name: "Amount" }), "100");
+      await userEvent.selectOptions(
+        screen.getByRole("combobox", { name: "From" }),
+        "GCash (₱900.00)",
+      );
+      await userEvent.selectOptions(
+        screen.getByRole("combobox", { name: "To" }),
+        "Wallet (₱200.00)",
+      );
+    }
+
+    async function expectOnEveryPage(wallet: string, gcash: string, rows: number) {
+      expect(entriesSection().queryAllByRole("listitem")).toHaveLength(rows);
+      await openAccounts();
+      expect(screen.getByText(wallet)).toBeVisible();
+      expect(screen.getByText(gcash)).toBeVisible();
+      await openHome();
+      expect(screen.getByText(wallet)).toBeVisible();
+      expect(screen.getByText(gcash)).toBeVisible();
+      expect(screen.getByText("₱1,100.00")).toBeVisible();
+      expect(
+        within(screen.getByRole("region", { name: "Recently added" })).queryAllByRole("listitem"),
+      ).toHaveLength(rows);
+      await openIncomeExpense();
+    }
+
+    it("are logged, edited, and deleted, which every page shows", async () => {
+      const edited = { ...topUp, amountCentavos: 5_000 };
+      const createEntry = vi.fn(() => topUp);
+      mockCommands({
+        get_overview: vi
+          .fn()
+          .mockReturnValueOnce(overviewWith([]))
+          .mockReturnValueOnce(overviewWith([topUp]))
+          .mockReturnValueOnce(overviewWith([edited]))
+          .mockReturnValueOnce(overviewWith([])),
+        create_entry: createEntry,
+        update_entry: () => edited,
+        delete_entry: () => null,
+      });
+      render(<App />);
+      await openIncomeExpense();
+
+      await fillInTransfer();
+      await userEvent.click(screen.getByRole("button", { name: "Save transfer" }));
+      await waitUntilClosed();
+      expect(createEntry).toHaveBeenCalledExactlyOnceWith({
+        input: expect.objectContaining({ entryType: "transfer", accountId: 2, toAccountId: 1 }),
+      });
+      expect(screen.getByRole("status")).toHaveTextContent(
+        /Successfully logged\s*Transfer ₱100\.00\s*GCash → Wallet/,
+      );
+      await expectOnEveryPage("₱300.00", "₱800.00", 1);
+
+      await userEvent.click(screen.getByRole("button", { name: /^Edit Transfer/ }));
+      await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+      await waitUntilClosed();
+      expect(screen.getByRole("status")).toHaveTextContent(
+        /Successfully updated\s*Transfer ₱50\.00/,
+      );
+      await expectOnEveryPage("₱250.00", "₱850.00", 1);
+
+      await userEvent.click(screen.getByRole("button", { name: /^Delete Transfer/ }));
+      await userEvent.click(screen.getByRole("button", { name: "Delete transfer" }));
+      await waitUntilClosed();
+      expect(screen.getByRole("status")).toHaveTextContent(
+        /Successfully deleted\s*Transfer ₱50\.00\s*GCash → Wallet/,
+      );
+      await expectOnEveryPage("₱200.00", "₱900.00", 0);
+    });
+
+    it("that are already gone are explained, and no longer listed", async () => {
+      mockCommands({
+        get_overview: vi
+          .fn()
+          .mockReturnValueOnce(overviewWith([topUp]))
+          .mockReturnValueOnce(overviewWith([])),
+        delete_entry: () =>
+          Promise.reject({ kind: "notFound", message: "This no longer exists." }),
+      });
+      render(<App />);
+      await openIncomeExpense();
+
+      await userEvent.click(await screen.findByRole("button", { name: /^Delete Transfer/ }));
+      await userEvent.click(screen.getByRole("button", { name: "Delete transfer" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Not deleted. This no longer exists.",
+      );
+      expect(await screen.findByText(/log your first entry/i)).toBeVisible();
+    });
+
+    it("that cannot be stored are explained, with every value kept", async () => {
+      mockCommands({
+        get_overview: () => overviewWith([]),
+        create_entry: () => Promise.reject(STORAGE_ERROR),
+      });
+      render(<App />);
+      await openIncomeExpense();
+      await fillInTransfer();
+
+      await userEvent.click(screen.getByRole("button", { name: "Save transfer" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        `Not saved. ${STORAGE_ERROR.message}`,
+      );
+      expect(screen.getByRole("radio", { name: "Transfer" })).toBeChecked();
+      expect(screen.getByRole("combobox", { name: "From" })).toHaveDisplayValue("GCash (₱900.00)");
+      expect(screen.getByRole("combobox", { name: "To" })).toHaveDisplayValue("Wallet (₱200.00)");
+      expect(screen.getByRole("textbox", { name: "Amount" })).toHaveValue("100");
+    });
+
+    it.each([
+      ["From", "account", WALLET, "To"],
+      ["To", "toAccount", GCASH, "From"],
+    ] as const)("clear only %s when its account is gone", async (cleared, field, left, kept) => {
+      const message = "Choose another account.";
+      mockCommands({
+        get_overview: vi
+          .fn()
+          .mockReturnValueOnce(overviewWith([]))
+          .mockReturnValueOnce({ ...overviewWith([]), accounts: [left] }),
+        create_entry: () => Promise.reject({ kind: "validation", fields: [{ field, message }] }),
+      });
+      render(<App />);
+      await openIncomeExpense();
+      await fillInTransfer();
+
+      await userEvent.click(screen.getByRole("button", { name: "Save transfer" }));
+
+      const clearedField = screen.getByRole("combobox", { name: cleared });
+      await vi.waitFor(() => expect(clearedField).toHaveDisplayValue("Choose an account"));
+      expect(clearedField).toHaveAccessibleDescription(message);
+      expect(screen.getByRole("combobox", { name: kept })).toHaveDisplayValue(
+        new RegExp(left.name),
+      );
+      expect(screen.getByRole("textbox", { name: "Amount" })).toHaveValue("100");
+    });
+  });
+
+  describe("correcting an account", () => {
+    const IN_USE_MESSAGE =
+      "Wallet is used by 1 entry. Move them to another account or delete them first.";
+    const usedWallet = { ...WALLET, inUseMessage: IN_USE_MESSAGE };
+    const overviewWith = (accounts: Account[], entries: Entry[] = []) => ({
+      ...overviewOf(entries),
+      accounts,
+    });
+    const waitUntilClosed = () =>
+      vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    async function openDialogWith(action: "Edit" | "Delete", name: string) {
+      await userEvent.click(
+        await screen.findByRole("button", { name: new RegExp(`^${action} ${name}, `) }),
+      );
+      return within(screen.getByRole("dialog"));
+    }
+
+    it("saves an edit, confirms it with the new name, and shows it on every page", async () => {
+      const maya: Account = { ...usedWallet, name: "Maya", accountType: "bank" };
+      const updateAccount = vi.fn(() => maya);
+      mockCommands({
+        get_overview: vi
+          .fn()
+          .mockReturnValueOnce(overviewWith([usedWallet], [lunch]))
+          .mockReturnValueOnce(overviewWith([maya], [lunch])),
+        update_account: updateAccount,
+      });
+      render(<App />);
+      await openAccounts();
+      const form = await openDialogWith("Edit", "Wallet");
+      const name = form.getByRole("textbox", { name: "Name" });
+      await userEvent.clear(name);
+      await userEvent.type(name, "Maya");
+      await userEvent.click(form.getByRole("radio", { name: "Bank" }));
+
+      await userEvent.click(form.getByRole("button", { name: "Save changes" }));
+
+      await waitUntilClosed();
+      expect(updateAccount).toHaveBeenCalledExactlyOnceWith({
+        id: 1,
+        input: { name: "Maya", accountType: "bank" },
+      });
+      expect(screen.getByRole("status")).toHaveTextContent("Successfully updated Maya");
+      expect(screen.getByRole("listitem")).toHaveTextContent(/Maya.*Bank/);
+      expect(screen.getByRole("button", { name: "Edit Maya, Bank" })).toHaveFocus();
+      await openIncomeExpense();
+      expect(entriesSection().getByRole("listitem")).toHaveTextContent("Maya");
+      await openHome();
+      for (const item of screen.getAllByRole("listitem")) {
+        expect(item).toHaveTextContent("Maya");
+      }
+    });
+
+    it("deletes an account, confirms it with its name, and moves to the panel", async () => {
+      const deleteAccount = vi.fn(() => null);
+      mockCommands({
+        get_overview: vi
+          .fn()
+          .mockReturnValueOnce(overviewWith([WALLET, GCASH]))
+          .mockReturnValueOnce(overviewWith([WALLET]))
+          .mockReturnValueOnce(overviewWith([])),
+        delete_account: deleteAccount,
+      });
+      render(<App />);
+      await openAccounts();
+
+      const question = await openDialogWith("Delete", "GCash");
+      await userEvent.click(question.getByRole("button", { name: "Delete account" }));
+      await waitUntilClosed();
+      expect(deleteAccount).toHaveBeenLastCalledWith({ id: 2 });
+      expect(screen.getByRole("status")).toHaveTextContent("Successfully deleted GCash");
+      expect(screen.getAllByRole("listitem")).toHaveLength(1);
+      expect(screen.getByRole("region", { name: "Accounts" })).toHaveFocus();
+
+      const lastQuestion = await openDialogWith("Delete", "Wallet");
+      await userEvent.click(lastQuestion.getByRole("button", { name: "Delete account" }));
+      await waitUntilClosed();
+      expect(screen.getByText(/You have no accounts yet/)).toBeVisible();
+      expect(screen.getByRole("region", { name: "Accounts" })).toHaveFocus();
+    });
+
+    it("only explains why an account in use cannot be deleted", async () => {
+      const deleteAccount = vi.fn();
+      mockCommands({
+        get_overview: () => overviewWith([usedWallet], [lunch]),
+        delete_account: deleteAccount,
+      });
+      render(<App />);
+      await openAccounts();
+
+      const explanation = await openDialogWith("Delete", "Wallet");
+      expect(explanation.getByText(IN_USE_MESSAGE)).toBeVisible();
+      await userEvent.click(explanation.getByRole("button", { name: "Close" }));
+
+      await waitUntilClosed();
+      expect(deleteAccount).not.toHaveBeenCalled();
+      expect(screen.getByRole("button", { name: "Delete Wallet, Cash" })).toHaveFocus();
+    });
+
+    it.each(["Edit", "Delete"] as const)(
+      "explains that an account is already gone, and no longer lists it: %s",
+      async (action) => {
+        const notFound = () =>
+          Promise.reject({ kind: "notFound", message: "This account no longer exists." });
+        mockCommands({
+          get_overview: vi
+            .fn()
+            .mockReturnValueOnce(overviewWith([WALLET]))
+            .mockReturnValueOnce(overviewWith([])),
+          update_account: notFound,
+          delete_account: notFound,
+        });
+        render(<App />);
+        await openAccounts();
+        const dialog = await openDialogWith(action, "Wallet");
+
+        await userEvent.click(
+          dialog.getByRole("button", {
+            name: action === "Edit" ? "Save changes" : "Delete account",
+          }),
+        );
+
+        expect(await dialog.findByRole("alert")).toHaveTextContent(
+          "This account no longer exists.",
+        );
+        expect(await screen.findByText(/You have no accounts yet/)).toBeInTheDocument();
+      },
+    );
+
+    it("explains a deletion refused because the account is now used, and updates it", async () => {
+      mockCommands({
+        get_overview: vi
+          .fn()
+          .mockReturnValueOnce(overviewWith([WALLET]))
+          .mockReturnValueOnce(overviewWith([{ ...usedWallet, balanceCentavos: 18_750 }], [lunch])),
+        delete_account: () => Promise.reject({ kind: "inUse", message: IN_USE_MESSAGE }),
+      });
+      render(<App />);
+      await openAccounts();
+      const question = await openDialogWith("Delete", "Wallet");
+
+      await userEvent.click(question.getByRole("button", { name: "Delete account" }));
+
+      expect(await question.findByRole("alert")).toHaveTextContent(
+        `Not deleted. ${IN_USE_MESSAGE}`,
+      );
+      expect(await screen.findByText("₱187.50")).toBeInTheDocument();
+      expect(screen.getByRole("status")).toBeEmptyDOMElement();
+      // Trying again explains it from the start
+      await userEvent.click(question.getByRole("button", { name: "Keep account" }));
+      const explanation = await openDialogWith("Delete", "Wallet");
+      expect(explanation.getByRole("button", { name: "Close" })).toBeVisible();
+    });
+  });
 
   describe("moving between pages", () => {
     it("moves focus to the page area", async () => {

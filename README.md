@@ -1,12 +1,20 @@
 # Pocket
 
-A desktop app for logging your income and expenses in Philippine pesos. It keeps every entry on your
-own computer.
+A desktop app for logging your income, expenses, and transfers between accounts in Philippine pesos. It
+keeps everything on your own computer.
 
-Pocket opens on a home page with your Total Balance and the 10 entries you added last. To log, edit,
-or delete entries, choose "Income/Expense" in the navigation bar on the left. The Pocket name at its top
-takes you back home, and the button beside it collapses the bar to icons. In a narrow window, the same
-button opens the bar over the page.
+Pocket opens on a home page with your Total Balance, the balances of your first 4 accounts, and the 10
+entries and transfers you added last. The navigation bar on the left opens the other two pages:
+
+- **Accounts**: add an account for your cash, each e-wallet, and each bank account. You need one before you
+  can log anything. An account can be deleted once no entry or transfer uses it.
+- **Income/Expense**: log, edit, and delete income and expenses, each in one account. With two accounts or
+  more, you can also log a transfer from one to another, which does not change your Total Balance.
+
+The Pocket name at the top of the bar takes you back home, and the button beside it collapses the bar to
+icons. In a narrow window, the same button opens the bar over the page.
+
+If you used Pocket before it had accounts, read the [release notes](CHANGELOG.md) before you update.
 
 Pocket runs on Windows, macOS, and Linux. It is built with Tauri, Rust, React, and SQLite.
 
@@ -37,7 +45,7 @@ POCKET_DATA_DIR=/path/to/an/empty/folder npm run tauri dev
 ```
 
 Only debug and test builds read `POCKET_DATA_DIR`. A release build always uses the app's own data
-folder, where the entries are in `pocket.db`.
+folder, where everything is saved in `pocket.db`.
 
 To build the app for release:
 
@@ -72,7 +80,7 @@ contain the test driver.
 | Folder | Contents |
 |---|---|
 | `src/` | The React pages. They show data and collect input, and leave every rule to Rust |
-| `src-tauri/src/` | The rules for entries, the database, and the commands that the pages call |
+| `src-tauri/src/` | The rules for accounts, entries, and transfers, the database, and the commands that the pages call |
 | `src-tauri/tests/` | Rust tests that call the commands |
 | `tests/e2e/` | End-to-end tests |
 | `tests/fixtures/` | Examples that keep the Rust and TypeScript types the same |

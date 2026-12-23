@@ -1,8 +1,8 @@
 import type { RefObject } from "react";
 import type { Categories, Entry } from "../api/types";
 import { Button } from "../components/Button";
-import { EntriesSection } from "./EntriesSection";
 import { EntryList } from "./EntryList";
+import { OverviewSection } from "./OverviewSection";
 import type { OverviewState } from "./use-overview";
 
 interface IncomeExpensePageProps {
@@ -13,6 +13,8 @@ interface IncomeExpensePageProps {
   onTryAgain: () => void;
   onShowMore: () => void;
   onLog: () => void;
+  /** Opens the page where accounts can be added. */
+  onGoToAccounts: () => void;
   onEdit: (entry: Entry) => void;
   onDelete: (entry: Entry) => void;
 }
@@ -25,30 +27,44 @@ export function IncomeExpensePage({
   onTryAgain,
   onShowMore,
   onLog,
+  onGoToAccounts,
   onEdit,
   onDelete,
 }: IncomeExpensePageProps) {
   return (
     <div className="flex h-full flex-col">
-      <EntriesSection
+      <OverviewSection
         heading="Entries"
+        loadingText="Loading your entries…"
         action={
-          categories && (
+          // Until the accounts are known, it is also not known which of the two is needed
+          categories &&
+          state.status === "ready" &&
+          (state.overview.accounts.length === 0 ? (
+            <Button variant="primary" onClick={onGoToAccounts}>
+              Go to Accounts
+            </Button>
+          ) : (
             <Button variant="primary" accessibleName="Log entry" onClick={onLog}>
               Log
             </Button>
-          )
+          ))
         }
         state={state}
         section={section}
         onTryAgain={onTryAgain}
       >
-        {({ entries, hasMore }) =>
+        {({ accounts, entries, hasMore }) =>
           categories && (
             <EntryList
               entries={entries}
               categories={categories}
-              emptyMessage="Nothing here yet. Use the Log button to log your first entry."
+              accounts={accounts}
+              emptyMessage={
+                accounts.length === 0
+                  ? "You need an account before you can log an entry."
+                  : "Nothing here yet. Use the Log button to log your first entry."
+              }
               hasMore={hasMore}
               onShowMore={onShowMore}
               onEdit={onEdit}
@@ -56,7 +72,7 @@ export function IncomeExpensePage({
             />
           )
         }
-      </EntriesSection>
+      </OverviewSection>
     </div>
   );
 }

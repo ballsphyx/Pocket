@@ -24,7 +24,7 @@ export function SelectField({
             {...controlAttributes}
             value={value ?? ""}
             onChange={(event) => onChange(event.target.value || null)}
-            className={`${CONTROL_CLASSES} appearance-none pr-10`}
+            className={`${CONTROL_CLASSES} appearance-none truncate pr-10`}
           >
             <option value="">{placeholder}</option>
             {options.map(({ key, label }) => (

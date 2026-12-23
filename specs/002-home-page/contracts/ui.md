@@ -1,5 +1,9 @@
 # Contract: User Interface
 
+> **Changed by [Accounts and Transfers](../../003-manage-accounts/contracts/ui.md) (003):** the bar has a
+> second page button, "Accounts", and the home page also shows account cards or "Go to Accounts". `EntriesSection`
+> is now `OverviewSection`. What is said here about both pages holds for all three.
+
 This adds the navigation bar and the home page to the
 [001 UI contract](../../001-log-income-expenses/contracts/ui.md). Its rules for the list, the form, and
 the dialogs still apply to the Income/Expense page. The change to the data behind the home page is in the

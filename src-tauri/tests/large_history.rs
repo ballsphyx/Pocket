@@ -1,17 +1,48 @@
-//! Speed with 10,000 saved entries (SC-004).
+//! Speed with 10,000 entries, 1,000 transfers, and 20 accounts (SC-007).
 
 mod common;
 
+use std::path::Path;
 use std::time::{Duration, Instant};
 
-use common::{TestApp, expense_input, insert_expenses};
+use common::{TestApp, expense_input, insert_account, insert_expenses};
+use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
 const ENTRY_COUNT: i64 = 10_000;
+const TRANSFER_COUNT: i64 = 1_000;
+const ACCOUNT_COUNT: usize = 20;
+/// The transfers are all from the first of these accounts to the second.
+const FROM: i64 = 2;
+const TO: i64 = 3;
 const TIME_LIMIT: Duration = Duration::from_secs(1);
 
-/// Changes an entry and reads the screen's data again, which together must stay within the limit.
+/// Every transfer is ₱1.00, and older than all other entries.
+fn insert_transfers(data_folder: &Path) {
+    Connection::open(data_folder.join("pocket.db"))
+        .unwrap()
+        .execute(
+            "WITH RECURSIVE numbers (number) AS (
+                 SELECT 1 UNION ALL SELECT number + 1 FROM numbers WHERE number < ?1
+             )
+             INSERT INTO entries (entry_type, amount_centavos, account_id, to_account_id, occurred_at)
+             SELECT 'transfer', 100, ?2, ?3, '2026-10-01T08:00' FROM numbers",
+            params![TRANSFER_COUNT, FROM, TO],
+        )
+        .unwrap();
+}
+
+/// The balances of the first three accounts in an overview.
+fn first_balances(overview: &Value) -> [i64; 3] {
+    [0, 1, 2].map(|index| {
+        overview["accounts"][index]["balanceCentavos"]
+            .as_i64()
+            .unwrap()
+    })
+}
+
+/// Changes something and reads the screen's data again, which together must stay within the limit.
 fn change_and_refresh<T>(
     app: &TestApp,
     name: &str,
@@ -30,8 +61,11 @@ fn change_and_refresh<T>(
 #[test]
 fn each_change_is_shown_within_a_second() {
     let folder = TempDir::new().unwrap();
-    let app = TestApp::open(folder.path());
-    app.get_overview(1);
+    let app = TestApp::open_with_account(folder.path());
+    for number in 2..=ACCOUNT_COUNT {
+        insert_account(folder.path(), &format!("Account {number}"), "bank");
+    }
+    insert_transfers(folder.path());
     insert_expenses(
         folder.path(),
         (0..ENTRY_COUNT).map(|index| {
@@ -58,8 +92,47 @@ fn each_change_is_shown_within_a_second() {
 
     let (_, overview) = change_and_refresh(&app, "delete", || app.delete_entry(&entry["id"]));
     assert_ne!(overview["entries"][0]["id"], entry["id"]);
-    // The entries from before were added in order, so their IDs are 1 to 10,000
-    assert_eq!(overview["recentlyAdded"][0]["id"], ENTRY_COUNT);
-    assert_eq!(overview["recentlyAdded"][9]["id"], ENTRY_COUNT - 9);
+    // The transfers and then the entries were added in order, so these are their last IDs
+    let last_id = TRANSFER_COUNT + ENTRY_COUNT;
+    assert_eq!(overview["recentlyAdded"][0]["id"], last_id);
+    assert_eq!(overview["recentlyAdded"][9]["id"], last_id - 9);
     assert_eq!(overview["balanceCentavos"], -ENTRY_COUNT * 100);
+    let (first, from, to) = (
+        -ENTRY_COUNT * 100,
+        -TRANSFER_COUNT * 100,
+        TRANSFER_COUNT * 100,
+    );
+    assert_eq!(first_balances(&overview), [first, from, to]);
+
+    let transfer = |amount: &str| {
+        expense_input(json!({
+            "entryType": "transfer", "amount": amount, "accountId": FROM, "toAccountId": TO,
+        }))
+    };
+    let (saved, overview) =
+        change_and_refresh(&app, "save a transfer", || app.create_entry(transfer("5")));
+    assert_eq!(first_balances(&overview), [first, from - 500, to + 500]);
+    let (_, overview) = change_and_refresh(&app, "edit a transfer", || {
+        app.update_entry(&saved["id"], transfer("7"))
+    });
+    assert_eq!(first_balances(&overview), [first, from - 700, to + 700]);
+    let (_, overview) =
+        change_and_refresh(&app, "delete a transfer", || app.delete_entry(&saved["id"]));
+    assert_eq!(first_balances(&overview), [first, from, to]);
+
+    let (account, overview) =
+        change_and_refresh(&app, "add an account", || app.create_account("New", "cash"));
+    assert_eq!(overview["accounts"][ACCOUNT_COUNT], account);
+    let (renamed, overview) = change_and_refresh(&app, "edit an account", || {
+        app.update_account(&json!(FROM), "Renamed", "cash")
+    });
+    assert_eq!(overview["accounts"][1], renamed);
+    let (_, overview) = change_and_refresh(&app, "delete an account", || {
+        app.delete_account(&account["id"])
+    });
+    assert_eq!(
+        overview["accounts"].as_array().unwrap().len(),
+        ACCOUNT_COUNT
+    );
+    assert_eq!(first_balances(&overview), [first, from, to]);
 }

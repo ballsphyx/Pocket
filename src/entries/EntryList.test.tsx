@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import categories from "../../tests/fixtures/categories.json";
 import type { Entry } from "../api/types";
+import { GCASH, WALLET } from "../test-helpers";
 import { EntryList } from "./EntryList";
 
 function createExpense(id: number, note: string): Entry {
@@ -11,6 +12,8 @@ function createExpense(id: number, note: string): Entry {
     entryType: "expense",
     amountCentavos: 1250,
     category: "food",
+    accountId: 1,
+    toAccountId: null,
     note,
     occurredAt: "2026-12-23T18:30",
   };
@@ -22,6 +25,7 @@ function renderList(props: Partial<Parameters<typeof EntryList>[0]>) {
       entries={[]}
       hasMore={false}
       categories={categories}
+      accounts={[WALLET, GCASH]}
       emptyMessage="There are no entries."
       onShowMore={() => {}}
       onEdit={() => {}}
@@ -39,6 +43,40 @@ describe("EntryList", () => {
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent("Second");
     expect(rows[1]).toHaveTextContent("First");
+  });
+
+  it("shows the account of each entry", () => {
+    renderList({
+      entries: [{ ...createExpense(2, "Second"), accountId: 2 }, createExpense(1, "First")],
+    });
+
+    const rows = screen.getAllByRole("listitem");
+    expect(rows[0]).toHaveTextContent("GCash");
+    expect(rows[1]).toHaveTextContent("Wallet");
+    expect(screen.getByRole("button", { name: /^Edit .*, GCash, / })).toBeVisible();
+  });
+
+  it("shows both accounts of a transfer between entries", () => {
+    renderList({
+      entries: [
+        createExpense(3, "Third"),
+        {
+          id: 2,
+          entryType: "transfer",
+          amountCentavos: 100_000,
+          category: null,
+          accountId: 2,
+          toAccountId: 1,
+          note: null,
+          occurredAt: "2026-12-23T18:30",
+        },
+        createExpense(1, "First"),
+      ],
+    });
+
+    const rows = screen.getAllByRole("listitem");
+    expect(rows).toHaveLength(3);
+    expect(rows[1]).toHaveTextContent("GCash → Wallet");
   });
 
   it("shows the message of its page when there are no entries", () => {
@@ -68,6 +106,7 @@ describe("EntryList", () => {
       <EntryList
         entries={[createExpense(1, "Lunch")]}
         categories={categories}
+      accounts={[WALLET, GCASH]}
         emptyMessage="There are no entries."
       />,
     );

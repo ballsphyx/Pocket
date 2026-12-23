@@ -2,42 +2,53 @@
 
 use chrono::{Datelike, NaiveDateTime, TimeDelta, Timelike};
 
-use super::model::{Category, EntryDetails, EntryInput, EntryType, OCCURRED_AT_FORMAT};
-use crate::error::{CommandError, Field, FieldError};
+use super::model::{Category, EntryDetails, EntryInput, EntryKind, EntryType, OCCURRED_AT_FORMAT};
+use crate::accounts::model::Account;
+use crate::error::{CommandError, Field, FieldError, keep_valid};
 
 const MAX_AMOUNT_CENTAVOS: i64 = 99_999_999_999;
 const MAX_NOTE_CHARACTERS: usize = 500;
 const EARLIEST_YEAR: i32 = 1900;
 
-/// Checks every value, and either returns the entry or reports each invalid field once.
+/// Checks every value against `accounts` and the other rules, and either returns the entry or reports
+/// each invalid field once.
 ///
-/// For an edit, `stored_occurred_at` is the entry's current date and time. It is kept when the user
-/// clears both fields, and is always accepted when unchanged.
+/// For an edit, `stored` is the entry as it is saved. Its date and time is kept when the user clears both
+/// fields, and is always accepted when unchanged.
 pub fn validate_entry_input(
     input: &EntryInput,
-    stored_occurred_at: Option<NaiveDateTime>,
+    accounts: &[Account],
+    stored: Option<&EntryDetails>,
     now: NaiveDateTime,
 ) -> Result<EntryDetails, CommandError> {
     let mut errors = Vec::new();
-    let amount_centavos = keep_valid(&mut errors, Field::Amount, parse_amount(&input.amount));
-    let category = keep_valid(
+    let stored_type = stored.map(|details| details.kind.entry_type());
+    let entry_type = keep_valid(
         &mut errors,
-        Field::Category,
-        parse_category(input.entry_type, input.category.as_deref()),
+        Field::EntryType,
+        check_entry_type(input.entry_type, stored_type),
     );
+    let amount_centavos = keep_valid(&mut errors, Field::Amount, parse_amount(&input.amount));
+    let kind_and_account =
+        entry_type.and_then(|entry_type| parse_kind(&mut errors, entry_type, input, accounts));
     let note = keep_valid(&mut errors, Field::Note, parse_note(&input.note));
     let occurred_at = keep_valid(
         &mut errors,
         Field::DateTime,
-        parse_occurred_at(&input.date, &input.time, stored_occurred_at, now),
+        parse_occurred_at(
+            &input.date,
+            &input.time,
+            stored.map(|details| details.occurred_at),
+            now,
+        ),
     );
 
-    match (amount_centavos, category, note, occurred_at) {
-        (Some(amount_centavos), Some(category), Some(note), Some(occurred_at)) => {
+    match (kind_and_account, amount_centavos, note, occurred_at) {
+        (Some((kind, account_id)), Some(amount_centavos), Some(note), Some(occurred_at)) => {
             Ok(EntryDetails {
-                entry_type: input.entry_type,
+                kind,
                 amount_centavos,
-                category,
+                account_id,
                 note: note.map(str::to_owned),
                 occurred_at,
             })
@@ -46,16 +57,69 @@ pub fn validate_entry_input(
     }
 }
 
-/// Returns a valid value, or adds the message for an invalid one to `errors`.
-fn keep_valid<T>(errors: &mut Vec<FieldError>, field: Field, result: Result<T, &str>) -> Option<T> {
-    result
-        .map_err(|message| {
-            errors.push(FieldError {
-                field,
-                message: message.to_owned(),
-            });
-        })
-        .ok()
+/// Income and expenses can change into each other, but not into a transfer or back.
+fn check_entry_type(
+    entry_type: EntryType,
+    stored: Option<EntryType>,
+) -> Result<EntryType, &'static str> {
+    let is_transfer = |entry_type| entry_type == EntryType::Transfer;
+    match stored {
+        Some(stored) if is_transfer(stored) != is_transfer(entry_type) => {
+            Err("A transfer cannot be changed into income or an expense, or the other way round.")
+        }
+        _ => Ok(entry_type),
+    }
+}
+
+/// Reads what depends on the type: the category and account, or both accounts of a transfer.
+fn parse_kind(
+    errors: &mut Vec<FieldError>,
+    entry_type: EntryType,
+    input: &EntryInput,
+    accounts: &[Account],
+) -> Option<(EntryKind, i64)> {
+    let make_kind: fn(Category) -> EntryKind = match entry_type {
+        EntryType::Income => |category| EntryKind::Income { category },
+        EntryType::Expense => |category| EntryKind::Expense { category },
+        EntryType::Transfer => return parse_transfer(errors, input, accounts),
+    };
+    let category = keep_valid(
+        errors,
+        Field::Category,
+        parse_category(entry_type, input.category.as_deref()),
+    );
+    let account_id = keep_valid(
+        errors,
+        Field::Account,
+        find_account(accounts, input.account_id).ok_or("Choose an account."),
+    );
+    category.map(make_kind).zip(account_id)
+}
+
+fn parse_transfer(
+    errors: &mut Vec<FieldError>,
+    input: &EntryInput,
+    accounts: &[Account],
+) -> Option<(EntryKind, i64)> {
+    let account_id = keep_valid(
+        errors,
+        Field::Account,
+        find_account(accounts, input.account_id).ok_or("Choose the account the money comes from."),
+    );
+    let to_account_id = keep_valid(
+        errors,
+        Field::ToAccount,
+        match find_account(accounts, input.to_account_id) {
+            None => Err("Choose the account the money goes to."),
+            same if same == account_id => {
+                Err("Choose a different account from the one the money comes from.")
+            }
+            Some(id) => Ok(id),
+        },
+    );
+    to_account_id
+        .map(|to_account_id| EntryKind::Transfer { to_account_id })
+        .zip(account_id)
 }
 
 /// Reads pesos as whole centavos, without the rounding that floating point would bring.
@@ -102,6 +166,11 @@ fn is_digits(text: &str) -> bool {
 fn parse_category(entry_type: EntryType, key: Option<&str>) -> Result<Category, &'static str> {
     key.and_then(|key| entry_type.find_category(key))
         .ok_or("Choose a category.")
+}
+
+/// The given ID, if there is an account that has it.
+fn find_account(accounts: &[Account], id: Option<i64>) -> Option<i64> {
+    id.filter(|id| accounts.iter().any(|account| account.id == *id))
 }
 
 fn parse_note(text: &str) -> Result<Option<&str>, &'static str> {
@@ -151,6 +220,7 @@ mod tests {
     use chrono::NaiveDate;
 
     use super::*;
+    use crate::accounts::model::AccountType;
 
     /// 6:30 PM and 45.5 seconds on December 23, 2026
     fn now() -> NaiveDateTime {
@@ -165,14 +235,47 @@ mod tests {
             entry_type: EntryType::Expense,
             amount: "12.50".to_owned(),
             category: Some("food".to_owned()),
+            account_id: Some(1),
+            to_account_id: None,
             note: String::new(),
             date: String::new(),
             time: String::new(),
         }
     }
 
+    /// From "GCash" to "Wallet".
+    fn transfer_input() -> EntryInput {
+        EntryInput {
+            entry_type: EntryType::Transfer,
+            category: None,
+            account_id: Some(2),
+            to_account_id: Some(1),
+            ..expense_input()
+        }
+    }
+
+    fn accounts() -> Vec<Account> {
+        [(1, "Wallet"), (2, "GCash")]
+            .map(|(id, name)| Account {
+                id,
+                name: name.to_owned(),
+                account_type: AccountType::Cash,
+                balance_centavos: 0,
+                in_use_message: None,
+            })
+            .into()
+    }
+
     fn validate(input: &EntryInput) -> Result<EntryDetails, CommandError> {
-        validate_entry_input(input, None, now())
+        validate_entry_input(input, &accounts(), None, now())
+    }
+
+    /// An expense that was saved with this date and time.
+    fn stored_expense(occurred_at: NaiveDateTime) -> EntryDetails {
+        EntryDetails {
+            occurred_at,
+            ..validate(&expense_input()).unwrap()
+        }
     }
 
     fn parse_date_and_time(text: &str) -> NaiveDateTime {
@@ -206,9 +309,13 @@ mod tests {
     fn accepts_an_entry_with_only_the_required_fields() {
         let details = validate(&expense_input()).unwrap();
 
-        assert_eq!(details.entry_type, EntryType::Expense);
+        assert_eq!(
+            details.kind,
+            EntryKind::Expense {
+                category: Category::Food
+            }
+        );
         assert_eq!(details.amount_centavos, 1250);
-        assert_eq!(details.category, Category::Food);
         assert_eq!(details.note, None);
     }
 
@@ -286,6 +393,154 @@ mod tests {
                 ..expense_input()
             };
             assert_rejects(&input, Field::Category, "Choose a category");
+        }
+    }
+
+    #[test]
+    fn rejects_an_account_that_is_missing_or_does_not_exist() {
+        for account_id in [None, Some(3), Some(0), Some(-1)] {
+            let input = EntryInput {
+                account_id,
+                ..expense_input()
+            };
+            assert_rejects(&input, Field::Account, "Choose an account.");
+        }
+    }
+
+    #[test]
+    fn keeps_an_account_that_exists() {
+        for account_id in [1, 2] {
+            let input = EntryInput {
+                account_id: Some(account_id),
+                ..expense_input()
+            };
+            assert_eq!(validate(&input).unwrap().account_id, account_id);
+        }
+    }
+
+    #[test]
+    fn income_and_expenses_ignore_the_account_a_transfer_goes_to() {
+        for to_account_id in [Some(1), Some(2), Some(99)] {
+            let input = EntryInput {
+                to_account_id,
+                ..expense_input()
+            };
+            assert_eq!(validate(&input), validate(&expense_input()));
+        }
+    }
+
+    #[test]
+    fn accepts_a_transfer_and_ignores_its_category() {
+        for category in [None, Some("food"), Some("salary"), Some("pets")] {
+            let input = EntryInput {
+                category: category.map(str::to_owned),
+                ..transfer_input()
+            };
+
+            let details = validate(&input).unwrap();
+
+            assert_eq!(details.kind, EntryKind::Transfer { to_account_id: 1 });
+            assert_eq!(details.account_id, 2);
+            assert_eq!(details.amount_centavos, 1250);
+        }
+    }
+
+    #[test]
+    fn rejects_a_transfer_without_two_different_accounts_that_exist() {
+        const FROM: (Field, &str) = (Field::Account, "Choose the account the money comes from.");
+        const TO: (Field, &str) = (Field::ToAccount, "Choose the account the money goes to.");
+        const SAME: (Field, &str) = (
+            Field::ToAccount,
+            "Choose a different account from the one the money comes from.",
+        );
+        let cases = [
+            (None, Some(1), vec![FROM]),
+            (Some(99), Some(1), vec![FROM]),
+            (Some(1), None, vec![TO]),
+            (Some(1), Some(99), vec![TO]),
+            (Some(1), Some(1), vec![SAME]),
+            (None, None, vec![FROM, TO]),
+            (Some(99), Some(99), vec![FROM, TO]),
+            (Some(99), Some(98), vec![FROM, TO]),
+        ];
+        for (account_id, to_account_id, expected) in cases {
+            let messages = messages_for(&EntryInput {
+                account_id,
+                to_account_id,
+                ..transfer_input()
+            });
+            let messages: Vec<(Field, &str)> = messages
+                .iter()
+                .map(|(field, message)| (*field, message.as_str()))
+                .collect();
+            assert_eq!(messages, expected, "{account_id:?} to {to_account_id:?}");
+        }
+    }
+
+    #[test]
+    fn a_transfer_follows_the_same_rules_for_everything_else() {
+        let input = EntryInput {
+            amount: "0".to_owned(),
+            account_id: None,
+            to_account_id: None,
+            note: "a".repeat(501),
+            date: "2026-12-24".to_owned(),
+            time: "09:00".to_owned(),
+            ..transfer_input()
+        };
+
+        let messages = messages_for(&input);
+
+        let fields: Vec<Field> = messages.iter().map(|(field, _)| *field).collect();
+        assert_eq!(
+            fields,
+            [
+                Field::Amount,
+                Field::Account,
+                Field::ToAccount,
+                Field::Note,
+                Field::DateTime
+            ]
+        );
+        assert!(messages[0].1.contains("more than zero"));
+        assert!(messages[4].1.contains("cannot be in the future"));
+    }
+
+    #[test]
+    fn an_edit_cannot_turn_an_entry_into_a_transfer_or_the_other_way_round() {
+        let income_input = EntryInput {
+            entry_type: EntryType::Income,
+            category: Some("salary".to_owned()),
+            ..expense_input()
+        };
+        for (stored, input, is_allowed) in [
+            (expense_input(), income_input.clone(), true),
+            (income_input.clone(), expense_input(), true),
+            (transfer_input(), transfer_input(), true),
+            (expense_input(), transfer_input(), false),
+            (income_input.clone(), transfer_input(), false),
+            (transfer_input(), expense_input(), false),
+            (transfer_input(), income_input, false),
+        ] {
+            let stored = validate(&stored).unwrap();
+
+            let result = validate_entry_input(&input, &accounts(), Some(&stored), now());
+
+            if is_allowed {
+                assert_eq!(result.unwrap().kind.entry_type(), input.entry_type);
+            } else {
+                assert_eq!(
+                    result,
+                    Err(CommandError::Validation {
+                        fields: vec![FieldError {
+                            field: Field::EntryType,
+                            message: "A transfer cannot be changed into income or an expense, \
+                                      or the other way round."
+                                .to_owned(),
+                        }]
+                    })
+                );
+            }
         }
     }
 
@@ -429,8 +684,13 @@ mod tests {
     fn an_edit_without_a_date_and_time_keeps_the_stored_one() {
         let stored = parse_date_and_time("2026-12-22T18:30");
 
-        let details =
-            validate_entry_input(&with_date_and_time("", ""), Some(stored), now()).unwrap();
+        let details = validate_entry_input(
+            &with_date_and_time("", ""),
+            &accounts(),
+            Some(&stored_expense(stored)),
+            now(),
+        )
+        .unwrap();
 
         assert_eq!(details.occurred_at, stored);
     }
@@ -440,8 +700,13 @@ mod tests {
         for (date, time) in [("2026-12-24", "09:00"), ("1899-12-31", "23:59")] {
             let stored = parse_date_and_time(&format!("{date}T{time}"));
 
-            let details =
-                validate_entry_input(&with_date_and_time(date, time), Some(stored), now()).unwrap();
+            let details = validate_entry_input(
+                &with_date_and_time(date, time),
+                &accounts(),
+                Some(&stored_expense(stored)),
+                now(),
+            )
+            .unwrap();
 
             assert_eq!(details.occurred_at, stored);
         }
@@ -450,8 +715,14 @@ mod tests {
     #[test]
     fn an_edit_can_change_the_date_and_time_only_to_a_valid_one() {
         let stored = parse_date_and_time("2026-12-24T09:00");
-        let validate_edit =
-            |date, time| validate_entry_input(&with_date_and_time(date, time), Some(stored), now());
+        let validate_edit = |date, time| {
+            validate_entry_input(
+                &with_date_and_time(date, time),
+                &accounts(),
+                Some(&stored_expense(stored)),
+                now(),
+            )
+        };
 
         assert_eq!(
             validate_edit("2026-12-20", "08:00").map(|details| details.occurred_at),
@@ -472,6 +743,7 @@ mod tests {
         let input = EntryInput {
             amount: String::new(),
             category: None,
+            account_id: None,
             note: "a".repeat(501),
             date: "2026-12-23".to_owned(),
             ..expense_input()
@@ -483,7 +755,13 @@ mod tests {
             .collect();
         assert_eq!(
             fields,
-            [Field::Amount, Field::Category, Field::Note, Field::DateTime]
+            [
+                Field::Amount,
+                Field::Category,
+                Field::Account,
+                Field::Note,
+                Field::DateTime
+            ]
         );
     }
 }

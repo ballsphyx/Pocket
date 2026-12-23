@@ -1,19 +1,25 @@
 import { $, browser, expect } from "@wdio/globals";
 import axe from "axe-core";
 import { Key } from "webdriverio";
-import { startWithoutEntries } from "./support/app";
+import { startWithAccounts, startWithoutAccounts, startWithoutEntries } from "./support/app";
 import {
+  accountRow,
+  accountRows,
   barButton,
   button,
   chooseOption,
+  chooseType,
   confirmation,
   dialog,
   entryRow,
   entryRows,
   field,
   logEntry,
+  logTransfer,
+  openAccounts,
   openHome,
   openIncomeExpense,
+  openNewAccount,
   openNewEntry,
   pointAt,
   pressEscape,
@@ -107,7 +113,7 @@ function listSolidWhite() {
 }
 
 describe("Accessibility", () => {
-  describe("both pages with every form of the navigation bar", () => {
+  describe("the pages with every form of the navigation bar", () => {
     before(async () => {
       await startWithoutEntries();
       await openIncomeExpense();
@@ -119,7 +125,7 @@ describe("Accessibility", () => {
       it(`meet the WCAG 2.1 AA rules in a window ${width} pixels wide`, async () => {
         // This window is also too short for the home page, so that it has to scroll
         await setWindowSize(width, 480);
-        for (const open of [openHome, openIncomeExpense]) {
+        for (const open of [openHome, openIncomeExpense, openAccounts]) {
           await open();
           for (let count = 0; count < 2; count += 1) {
             await waitUntilBarStops();
@@ -135,13 +141,24 @@ describe("Accessibility", () => {
       const header = ["Pocket, go to home page", "Navigation bar"];
       await setWindowSize(1000, 760);
       await openHome();
-      expect(await listTabStops()).toEqual([...header, "Income/Expense", "Home"]);
+      expect(await listTabStops()).toEqual([...header, "Income/Expense", "Accounts", "Home"]);
 
       await openIncomeExpense();
-      expect((await listTabStops()).slice(0, 4)).toEqual([
+      expect((await listTabStops()).slice(0, 5)).toEqual([
         ...header,
         "Income/Expense",
+        "Accounts",
         "Log entry",
+      ]);
+
+      await openAccounts();
+      expect(await listTabStops()).toEqual([
+        ...header,
+        "Income/Expense",
+        "Accounts",
+        "Add account",
+        "Edit Wallet, Cash",
+        "Delete Wallet, Cash",
       ]);
 
       await setWindowSize(360, 640);
@@ -149,7 +166,7 @@ describe("Accessibility", () => {
       expect(await listTabStops()).toEqual([...header, "Home"]);
 
       await barButton().click();
-      expect(await listTabStops()).toEqual([...header, "Income/Expense"]);
+      expect(await listTabStops()).toEqual([...header, "Income/Expense", "Accounts"]);
       await barButton().click();
     });
 
@@ -160,6 +177,9 @@ describe("Accessibility", () => {
 
       await openIncomeExpense();
       expect(await listHeadings()).toEqual(["h1 Income/Expense", "h2 Entries"]);
+
+      await openAccounts();
+      expect(await listHeadings()).toEqual(["h1 Accounts", "h2 Accounts"]);
     });
 
     it("make the most important text the most prominent", async () => {
@@ -199,6 +219,7 @@ describe("Accessibility", () => {
         for (const [open, expected] of [
           [openHome, []],
           [openIncomeExpense, ["Income/Expense"]],
+          [openAccounts, ["Accounts"]],
         ] as const) {
           await open();
           for (let count = 0; count < 2; count += 1) {
@@ -241,6 +262,92 @@ describe("Accessibility", () => {
       await expect(confirmation()).toHaveText(/Expense/);
 
       expect(await findAccessibilityProblems()).toEqual(NO_PROBLEMS);
+    });
+
+    it("are met by the pages without accounts", async () => {
+      await startWithoutAccounts();
+      for (const width of [1000, 360]) {
+        await setWindowSize(width, 480);
+        for (const open of [openHome, openIncomeExpense, openAccounts]) {
+          await open();
+          await waitUntilBarStops();
+          expect(await findAccessibilityProblems()).toEqual(NO_PROBLEMS);
+        }
+      }
+      await setWindowSize(1000, 760);
+      await openHome();
+      expect(await listTabStops()).toEqual([
+        "Pocket, go to home page",
+        "Navigation bar",
+        "Income/Expense",
+        "Accounts",
+        "Home",
+        "Go to Accounts",
+      ]);
+    });
+
+    it("are met by every form and dialog for accounts and transfers", async () => {
+      const expectNoProblems = async (title: string) => {
+        await expect(dialog(title)).toBeDisplayed();
+        expect(await findAccessibilityProblems()).toEqual(NO_PROBLEMS);
+      };
+      await startWithAccounts([
+        { name: "Wallet", type: "cash" },
+        { name: "GCash", type: "eWallet" },
+        { name: "BPI", type: "bank" },
+        { name: "Maya", type: "eWallet" },
+        { name: "Unused", type: "bank" },
+      ]);
+      await setWindowSize(1000, 760);
+      await openIncomeExpense();
+      await logTransfer({ amount: "10", from: "Wallet", to: "GCash" });
+      await openHome();
+      expect(await findAccessibilityProblems()).toEqual(NO_PROBLEMS);
+      await openIncomeExpense();
+      expect(await findAccessibilityProblems()).toEqual(NO_PROBLEMS);
+
+      await openNewEntry();
+      await chooseType("Transfer");
+      await button("Save transfer").click();
+      await expect(field("Amount")).toBeFocused();
+      await expectNoProblems("New entry");
+      await pressEscape();
+      await dialog("Discard your changes?").$("button=Discard changes").click();
+      await entryRow(1).$("button=Edit").click();
+      await expectNoProblems("Edit transfer");
+      await pressEscape();
+      await entryRow(1).$("button=Delete").click();
+      await expectNoProblems("Delete this transfer?");
+      await pressEscape();
+
+      await openAccounts();
+      await openNewAccount();
+      await expectNoProblems("New account");
+      await button("Save account").click();
+      await expect(field("Name")).toBeFocused();
+      await expectNoProblems("New account");
+      await pressEscape();
+      await accountRow(1).$("button=Edit").click();
+      await expectNoProblems("Edit account");
+      await pressEscape();
+      await accountRow(1).$("button=Delete").click();
+      await expectNoProblems("This account cannot be deleted.");
+      await pressEscape();
+      await accountRow(5).$("button=Delete").click();
+      await expectNoProblems("Delete this account?");
+      await pressEscape();
+      await dialog("Delete this account?").waitForExist({ reverse: true });
+    });
+
+    it("are met when only one account exists, so that Transfer cannot be chosen", async () => {
+      await startWithoutEntries();
+      await openIncomeExpense();
+      await openNewEntry();
+
+      expect(await findAccessibilityProblems()).toEqual(NO_PROBLEMS);
+      await pressEscape();
+      await dialog("New entry").waitForExist({ reverse: true });
+      await logEntry({ amount: "12.50", category: "Food", note: "Lunch" });
     });
 
     it("are met by every dialog", async () => {
@@ -307,6 +414,92 @@ describe("Accessibility", () => {
       await expect(confirmation()).toHaveText(/Successfully deleted\s+Expense ₱15\.00/);
       await expect(entryRows()).toBeElementsArrayOfSize(0);
       await expect($('section[aria-label="Entries"]')).toBeFocused();
+    });
+  });
+
+  describe("Accounts and transfers with the keyboard alone", () => {
+    before(startWithoutAccounts);
+
+    async function press(name: string) {
+      await tabTo(name);
+      await browser.keys(Key.Enter);
+    }
+
+    /**
+     * Does what Space or an arrow key does in a group of choices, because the driver's own do nothing there.
+     * A press with the pointer would hide the focus.
+     */
+    async function chooseWithKeyboard(choice: string) {
+      await browser.execute((label: string) => {
+        const input = [...document.querySelectorAll<HTMLInputElement>("dialog[open] input[type=radio]")].find(
+          ({ labels }) => labels?.[0]?.textContent === label,
+        );
+        input?.focus();
+        input?.click();
+      }, choice);
+      expect(await readFocus()).toEqual({ name: choice, isVisible: true });
+    }
+
+    it("adds an account, and refuses its name for another", async () => {
+      await press("Accounts");
+      await press("Add account");
+      expect((await readFocus()).name).toBe("Name (required)");
+      await browser.keys("Wallet");
+      await tabTo("Cash");
+      await chooseWithKeyboard("Cash");
+      await press("Save account");
+      await expect(confirmation()).toHaveText(/Successfully added\s*Wallet/);
+      await expect(button("Add account")).toBeFocused();
+
+      await browser.keys(Key.Enter);
+      await browser.keys(" wallet ");
+      await tabTo("Cash");
+      await chooseWithKeyboard("Cash");
+      await press("Save account");
+      await expect($("p*=You already have an account named Wallet.")).toBeDisplayed();
+      await expect(field("Name")).toBeFocused();
+
+      await browser.keys([Key.Ctrl, "a"]);
+      await browser.keys("GCash");
+      await tabTo("Cash");
+      await chooseWithKeyboard("E-wallet");
+      await press("Save account");
+      await expect(accountRows()).toBeElementsArrayOfSize(2);
+      await expect(accountRow(2)).toHaveText(/GCash.*E-wallet/s);
+    });
+
+    it("switches to a transfer, is told about the same account twice, and logs it", async () => {
+      await press("Income/Expense");
+      await press("Log entry");
+      await tabTo("Amount");
+      await browser.keys("500");
+      // The driver's key presses cannot open or change a list of options
+      await tabTo("Account");
+      await chooseOption("Account", "Wallet");
+      await tabTo("Expense");
+      await chooseWithKeyboard("Transfer");
+      await tabTo("From");
+      await expect(field("From")).toHaveValue("1");
+      await tabTo("To");
+      await chooseOption("To", "Wallet");
+      await press("Save transfer");
+      await expect($("p*=Choose a different account")).toBeDisplayed();
+      await expect(field("To")).toBeFocused();
+
+      await chooseOption("To", "GCash");
+      await press("Save transfer");
+      await expect(confirmation()).toHaveText(/Successfully logged.*Transfer ₱500\.00/s);
+      await expect(entryRow(1)).toHaveText(/Wallet → GCash/);
+    });
+
+    it("explains why an account in use cannot be deleted", async () => {
+      await press("Accounts");
+      await press("Delete GCash, E-wallet");
+      await expect(dialog("This account cannot be deleted.").$("button=Close")).toBeFocused();
+      await browser.keys(Key.Enter);
+
+      await dialog("This account cannot be deleted.").waitForExist({ reverse: true });
+      expect((await readFocus()).name).toBe("Delete GCash, E-wallet");
     });
   });
 });

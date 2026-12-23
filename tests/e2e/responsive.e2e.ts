@@ -1,16 +1,28 @@
-import { browser, expect } from "@wdio/globals";
-import { startWithExpenses, startWithoutEntries } from "./support/app";
+import { $, browser, expect } from "@wdio/globals";
 import {
+  LONGEST_NAME,
+  LONGEST_UNUSED_NAME,
+  startWithExpenses,
+  startWithLargestBalances,
+  startWithoutAccounts,
+  startWithoutEntries,
+} from "./support/app";
+import {
+  accountRow,
   barButton,
   button,
   chooseOption,
+  chooseType,
   confirmation,
   dialog,
   entryRow,
   field,
   logEntry,
+  logTransfer,
+  openAccounts,
   openHome,
   openIncomeExpense,
+  openNewAccount,
   openNewEntry,
   pointAt,
   pointAwayFrom,
@@ -23,7 +35,8 @@ const LONG_WORD = "Pinakanakakapagpabagabag".repeat(5);
 
 /**
  * Lists everything that cannot be read or reached: sideways scrolling, text that is cut off or
- * outside the window, controls that overlap, and controls covered by something else.
+ * outside the window, controls that overlap, and controls covered by something else. Only the name of an account
+ * may be shortened, and it then has to end with "…".
  */
 function findLayoutProblems() {
   return browser.execute(() => {
@@ -54,6 +67,17 @@ function findLayoutProblems() {
       ...[...container.querySelectorAll("*")].filter(canScroll),
     ];
     for (const element of [...scrollAreas, ...items]) {
+      // Long text always scrolls inside a field of one line, and only there
+      if (element.localName === "input") {
+        continue;
+      }
+      const { textOverflow } = getComputedStyle(element);
+      if (textOverflow === "ellipsis") {
+        if (element.localName !== "select" && element.textContent?.includes("₱")) {
+          problems.push(`${describe(element)} can be shortened`);
+        }
+        continue;
+      }
       if (element.scrollWidth > element.clientWidth + 1 && element.clientWidth > 0) {
         problems.push(`${describe(element)} is wider than its space`);
       }
@@ -177,7 +201,7 @@ function findTooltipProblems() {
   });
 }
 
-describe("Both pages, with every form of the navigation bar", () => {
+describe("The pages with entries, with every form of the navigation bar", () => {
   before(async () => {
     // The balance is far larger than anyone will need
     await startWithExpenses(10_000, 99_999_999_999);
@@ -302,3 +326,173 @@ for (const width of [360, 768]) {
     });
   });
 }
+
+const PAGES = [
+  ["Home", openHome],
+  ["Income/Expense", openIncomeExpense],
+  ["Accounts", openAccounts],
+] as const;
+
+/** Checks every page with every form of the bar. */
+async function expectPagesToFit() {
+  for (const [name, open] of PAGES) {
+    await open();
+    await waitUntilBarStops();
+    await forEachBarForm(async (form) => {
+      expect({ name, form, problems: await findLayoutProblems() }).toEqual({
+        name,
+        form,
+        problems: [],
+      });
+    });
+  }
+}
+
+/** For each negative balance, on how many lines its minus sign and the peso sign after it are. */
+function countLinesOfMinusSigns() {
+  return browser.execute(() =>
+    [...document.querySelectorAll("main p")]
+      .filter((element) => element.textContent?.startsWith("-₱"))
+      .map((element) => {
+        const signs = document.createRange();
+        signs.setStart(element.firstChild as Text, 0);
+        signs.setEnd(element.firstChild as Text, 2);
+        return new Set([...signs.getClientRects()].map(({ top }) => top)).size;
+      }),
+  );
+}
+
+async function expectDialogToFit(title: string) {
+  await expect(dialog(title)).toBeDisplayed();
+  expect({ title, problems: await findLayoutProblems() }).toEqual({ title, problems: [] });
+  expect(await measureDistanceFromCenter()).toBeLessThanOrEqual(1);
+}
+
+async function discardChanges() {
+  await pressEscape();
+  await expectDialogToFit("Discard your changes?");
+  await dialog("Discard your changes?").$("button=Discard changes").click();
+}
+
+describe("With 7 accounts, the longest name, and the largest balances", () => {
+  before(startWithLargestBalances);
+
+  for (const [width, height] of [
+    [360, 480],
+    [360, 640],
+    [768, 640],
+    [1000, 760],
+  ] as const) {
+    describe(`in a window of ${width} by ${height} pixels`, () => {
+      before(async () => {
+        await setWindowSize(width, height);
+        await waitUntilBarStops();
+      });
+
+      it("every page fits", async () => {
+        await expectPagesToFit();
+      });
+
+      it("every minus sign is beside its amount", async () => {
+        for (const open of [openHome, openAccounts]) {
+          await open();
+          expect(await countLinesOfMinusSigns()).toEqual([1]);
+        }
+      });
+
+      it("whole balances are shown on the cards and the Accounts page", async () => {
+        await openHome();
+        await expect($('main ul[aria-label="Accounts"]')).toHaveText(/-₱11,000,999,999,889\.99/);
+        await openAccounts();
+        await expect(accountRow(1)).toHaveText(expect.stringContaining(LONGEST_NAME));
+        await expect(accountRow(1)).toHaveText(/-₱11,000,999,999,889\.99/);
+      });
+
+      it("the forms for a new and a saved account fit, with their errors", async () => {
+        await openNewAccount();
+        await expectDialogToFit("New account");
+        await button("Save account").click();
+        await expect(field("Name")).toBeFocused();
+        await expectDialogToFit("New account");
+        await pressEscape();
+        await dialog("New account").waitForExist({ reverse: true });
+
+        await accountRow(1).$("button=Edit").click();
+        await field("Name").setValue(LONGEST_UNUSED_NAME);
+        await button("Save changes").click();
+        await expect(field("Name")).toBeFocused();
+        await expectDialogToFit("Edit account");
+        await discardChanges();
+      });
+
+      it("the question and the explanation before deleting an account fit", async () => {
+        await accountRow(3).$("button=Delete").click();
+        await expectDialogToFit("Delete this account?");
+        await pressEscape();
+        await dialog("Delete this account?").waitForExist({ reverse: true });
+
+        await accountRow(1).$("button=Delete").click();
+        await expectDialogToFit("This account cannot be deleted.");
+        await button("Close").click();
+      });
+
+      it("the form fits for an entry and a transfer, and shortens only the chosen account", async () => {
+        await openIncomeExpense();
+        await openNewEntry();
+        await chooseOption("Account", LONGEST_NAME);
+        expect(await field("Account").getCSSProperty("text-overflow")).toMatchObject({
+          value: "ellipsis",
+        });
+        await expectDialogToFit("New entry");
+
+        await chooseType("Transfer");
+        await button("Save transfer").click();
+        await expect(field("Amount")).toBeFocused();
+        await expectDialogToFit("New entry");
+        await discardChanges();
+      });
+
+      it("a transfer, its form, its question, and its confirmation fit", async () => {
+        await logTransfer({
+          amount: "999999999.99",
+          from: LONGEST_NAME,
+          to: LONGEST_UNUSED_NAME,
+          note: LONG_WORD,
+        });
+        await expect(confirmation()).toHaveText(/Successfully logged/);
+        expect(await findLayoutProblems()).toEqual([]);
+        await openHome();
+        expect(await findLayoutProblems()).toEqual([]);
+        await openIncomeExpense();
+
+        await entryRow(1).$("button=Edit").click();
+        await expectDialogToFit("Edit transfer");
+        await pressEscape();
+        await dialog("Edit transfer").waitForExist({ reverse: true });
+
+        await entryRow(1).$("button=Delete").click();
+        await expectDialogToFit("Delete this transfer?");
+        // Keeps the second long name unused for the next size
+        await button("Delete transfer").click();
+        await dialog("Delete this transfer?").waitForExist({ reverse: true });
+      });
+    });
+  }
+});
+
+describe("Without accounts", () => {
+  before(startWithoutAccounts);
+
+  for (const [width, height] of [
+    [360, 480],
+    [768, 640],
+    [1000, 760],
+  ] as const) {
+    it(`every page fits a window of ${width} by ${height} pixels`, async () => {
+      await setWindowSize(width, height);
+      await waitUntilBarStops();
+
+      await expectPagesToFit();
+    });
+  }
+});

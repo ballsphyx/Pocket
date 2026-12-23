@@ -8,6 +8,7 @@ import {
   entryRow,
   field,
   logEntry,
+  measure,
   openHome,
   openIncomeExpense,
   pocketName,
@@ -29,22 +30,6 @@ function countLines(selector: string) {
         Number.parseFloat(getComputedStyle(element).lineHeight),
     );
   }, selector);
-}
-
-/** Where elements are in the window, in pixels. */
-function measure(...selectors: string[]) {
-  return browser.execute(
-    (queries: string[]) =>
-      queries.map((query) => {
-        const element = document.querySelector(query);
-        if (!element) {
-          throw new Error(`There is no ${query}`);
-        }
-        const { left, right, top, bottom } = element.getBoundingClientRect();
-        return { left, right, top, bottom };
-      }),
-    selectors,
-  );
 }
 
 describe("The home page", () => {
@@ -185,16 +170,21 @@ describe("The home page", () => {
       it(`fills a window of ${width} by ${height} pixels with the bar and the page`, async () => {
         await setWindowSize(width, height);
         await openHome();
-        const [bar, page, balance] = await measure(
+        const [bar, page, balance, cards, list] = await measure(
           "nav",
           "main",
           'section[aria-label="Total Balance"]',
+          'main ul[aria-label="Accounts"]',
+          'section[aria-label="Recently added"]',
         );
 
         expect(bar).toMatchObject({ left: 0, top: 0, bottom: height });
         expect(page).toMatchObject({ left: bar?.right, right: width, top: 0, bottom: height });
         // Only the page's own margin is around its panels
-        expect(balance).toMatchObject({ left: (bar?.right ?? 0) + 16, right: width - 16, top: 16 });
+        const left = (bar?.right ?? 0) + 16;
+        expect(balance).toMatchObject({ left, top: 16 });
+        expect(cards).toMatchObject({ right: width - 16, top: 16 });
+        expect(list).toMatchObject({ left, right: width - 16 });
 
         await openIncomeExpense();
         const [entries] = await measure('section[aria-label="Entries"]');

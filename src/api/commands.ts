@@ -1,5 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  Account,
+  AccountInput,
   Categories,
   CommandError,
   CommandResult,
@@ -19,6 +21,18 @@ export function listCategories(): Promise<CommandResult<Categories>> {
 
 export function getOverview(limit: number): Promise<CommandResult<Overview>> {
   return runCommand("get_overview", { limit });
+}
+
+export function createAccount(input: AccountInput): Promise<CommandResult<Account>> {
+  return runCommand("create_account", { input });
+}
+
+export function updateAccount(id: number, input: AccountInput): Promise<CommandResult<Account>> {
+  return runCommand("update_account", { id, input });
+}
+
+export function deleteAccount(id: number): Promise<CommandResult<null>> {
+  return runCommand("delete_account", { id });
 }
 
 export function createEntry(input: EntryInput): Promise<CommandResult<Entry>> {
@@ -46,6 +60,11 @@ export async function runCommand<Value>(
 }
 
 function isCommandError(error: unknown): error is CommandError {
-  const kinds: unknown[] = ["validation", "notFound", "storage"] satisfies CommandError["kind"][];
+  const kinds: unknown[] = [
+    "validation",
+    "notFound",
+    "inUse",
+    "storage",
+  ] satisfies CommandError["kind"][];
   return typeof error === "object" && error !== null && "kind" in error && kinds.includes(error.kind);
 }

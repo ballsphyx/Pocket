@@ -2,6 +2,8 @@
   "entryType": "expense",
   "amount": "12.50",
   "category": null,
+  "accountId": null,
+  "toAccountId": null,
   "note": "",
   "date": "",
   "time": ""

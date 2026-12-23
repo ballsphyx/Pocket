@@ -1,21 +1,25 @@
 //! Reading and changing saved entries.
 
 use chrono::NaiveDateTime;
-use rusqlite::types::FromSqlError;
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 use serde::Serialize;
 
-use super::model::{Entry, EntryDetails, EntryType, OCCURRED_AT_FORMAT};
+use super::model::{Category, Entry, EntryDetails, EntryKind, EntryType, OCCURRED_AT_FORMAT};
+use crate::accounts::model::Account;
+use crate::accounts::repository::read_accounts;
+use crate::database::read_known_text;
 use crate::error::CommandError;
 
 /// How many of the entries added last the home page shows.
 const RECENTLY_ADDED_COUNT: i64 = 10;
 
-/// What the pages show: the newest entries, whether there are more, the entries added last, and the
-/// balance of them all.
+/// What the pages show: the accounts, the newest entries, whether there are more, the entries added
+/// last, and the balance of all accounts together.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Overview {
+    /// In the order in which they were added.
+    pub accounts: Vec<Account>,
     pub entries: Vec<Entry>,
     pub has_more: bool,
     /// Last added first, whatever their date and time.
@@ -23,42 +27,58 @@ pub struct Overview {
     pub balance_centavos: i64,
 }
 
-pub fn insert_entry(connection: &Connection, details: EntryDetails) -> Result<Entry, CommandError> {
-    connection.execute(
-        "INSERT INTO entries (entry_type, amount_centavos, category, note, occurred_at)
-         VALUES (?1, ?2, ?3, ?4, ?5)",
+/// Saves the entry that `create` makes. It is given the accounts as they are at that moment.
+pub fn insert_entry(
+    connection: &mut Connection,
+    create: impl FnOnce(&[Account]) -> Result<EntryDetails, CommandError>,
+) -> Result<Entry, CommandError> {
+    // Starting as a writer keeps the accounts from changing before the entry is saved
+    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let details = create(&read_accounts(&transaction)?)?;
+    transaction.execute(
+        "INSERT INTO entries
+             (entry_type, amount_centavos, category, account_id, to_account_id, note, occurred_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
         params![
-            details.entry_type.key(),
+            details.kind.entry_type().key(),
             details.amount_centavos,
-            details.category.key(),
+            details.kind.category().map(Category::key),
+            details.account_id,
+            details.kind.to_account_id(),
             details.note,
             details.occurred_at.format(OCCURRED_AT_FORMAT).to_string(),
         ],
     )?;
-    Ok(Entry {
-        id: connection.last_insert_rowid(),
-        details,
-    })
+    let id = transaction.last_insert_rowid();
+    transaction.commit()?;
+    Ok(Entry { id, details })
 }
 
-/// Replaces a saved entry with what `revise` makes of it. An error leaves the entry unchanged.
+/// Replaces a saved entry with what `revise` makes of it and the accounts. An error leaves the entry
+/// unchanged.
 pub fn update_entry(
     connection: &mut Connection,
     id: i64,
-    revise: impl FnOnce(&Entry) -> Result<EntryDetails, CommandError>,
+    revise: impl FnOnce(&Entry, &[Account]) -> Result<EntryDetails, CommandError>,
 ) -> Result<Entry, CommandError> {
-    // Starting as a writer keeps the entry from changing between reading and replacing it
+    // Starting as a writer keeps both from changing between reading and replacing it
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let details = revise(&find_entry(&transaction, id)?)?;
+    let details = revise(
+        &find_entry(&transaction, id)?,
+        &read_accounts(&transaction)?,
+    )?;
     transaction.execute(
         "UPDATE entries
-         SET entry_type = ?2, amount_centavos = ?3, category = ?4, note = ?5, occurred_at = ?6
+         SET entry_type = ?2, amount_centavos = ?3, category = ?4, account_id = ?5,
+             to_account_id = ?6, note = ?7, occurred_at = ?8
          WHERE id = ?1",
         params![
             id,
-            details.entry_type.key(),
+            details.kind.entry_type().key(),
             details.amount_centavos,
-            details.category.key(),
+            details.kind.category().map(Category::key),
+            details.account_id,
+            details.kind.to_account_id(),
             details.note,
             details.occurred_at.format(OCCURRED_AT_FORMAT).to_string(),
         ],
@@ -78,7 +98,8 @@ pub fn delete_entry(connection: &Connection, id: i64) -> Result<(), CommandError
 fn find_entry(connection: &Connection, id: i64) -> Result<Entry, CommandError> {
     connection
         .query_row(
-            "SELECT id, entry_type, amount_centavos, category, note, occurred_at
+            "SELECT id, entry_type, amount_centavos, category, account_id, to_account_id, note,
+                    occurred_at
              FROM entries
              WHERE id = ?1",
             [id],
@@ -90,12 +111,12 @@ fn find_entry(connection: &Connection, id: i64) -> Result<Entry, CommandError> {
 
 fn entry_not_found() -> CommandError {
     CommandError::NotFound {
-        message: "This entry no longer exists.".to_owned(),
+        message: "This no longer exists.".to_owned(),
     }
 }
 
-/// Reads the newest entries, up to `limit` of them, the entries added last, and the balance, all from
-/// the same point in time.
+/// Reads the accounts, the newest entries, up to `limit` of them, and the entries added last, all from the
+/// same point in time.
 pub fn read_overview(connection: &mut Connection, limit: u32) -> Result<Overview, CommandError> {
     let transaction = connection.transaction()?;
 
@@ -104,18 +125,25 @@ pub fn read_overview(connection: &mut Connection, limit: u32) -> Result<Overview
     let has_more = entries.len() > limit as usize;
     entries.truncate(limit as usize);
 
+    let accounts = read_accounts(&transaction)?;
+
     Ok(Overview {
         entries,
         has_more,
         recently_added: read_recently_added_entries(&transaction)?,
-        balance_centavos: calculate_balance(&transaction)?,
+        balance_centavos: accounts
+            .iter()
+            .map(|account| account.balance_centavos)
+            .sum(),
+        accounts,
     })
 }
 
 fn read_newest_entries(connection: &Connection, limit: i64) -> Result<Vec<Entry>, rusqlite::Error> {
     connection
         .prepare(
-            "SELECT id, entry_type, amount_centavos, category, note, occurred_at
+            "SELECT id, entry_type, amount_centavos, category, account_id, to_account_id, note,
+                    occurred_at
              FROM entries
              ORDER BY occurred_at DESC, id DESC
              LIMIT ?1",
@@ -128,7 +156,8 @@ fn read_newest_entries(connection: &Connection, limit: i64) -> Result<Vec<Entry>
 fn read_recently_added_entries(connection: &Connection) -> Result<Vec<Entry>, rusqlite::Error> {
     connection
         .prepare(
-            "SELECT id, entry_type, amount_centavos, category, note, occurred_at
+            "SELECT id, entry_type, amount_centavos, category, account_id, to_account_id, note,
+                    occurred_at
              FROM entries
              ORDER BY id DESC
              LIMIT ?1",
@@ -137,27 +166,26 @@ fn read_recently_added_entries(connection: &Connection) -> Result<Vec<Entry>, ru
         .collect()
 }
 
-/// All income minus all expenses, in whole centavos.
-fn calculate_balance(connection: &Connection) -> Result<i64, rusqlite::Error> {
-    connection.query_row(
-        "SELECT COALESCE(
-             SUM(CASE entry_type WHEN 'income' THEN amount_centavos ELSE -amount_centavos END),
-             0
-         )
-         FROM entries",
-        [],
-        |row| row.get(0),
-    )
-}
-
 fn read_entry(row: &Row<'_>) -> Result<Entry, rusqlite::Error> {
     let entry_type = read_known_text(row, "entry_type", EntryType::from_key)?;
+    let read_category = || read_known_text(row, "category", |key| entry_type.find_category(key));
+    let kind = match entry_type {
+        EntryType::Income => EntryKind::Income {
+            category: read_category()?,
+        },
+        EntryType::Expense => EntryKind::Expense {
+            category: read_category()?,
+        },
+        EntryType::Transfer => EntryKind::Transfer {
+            to_account_id: row.get("to_account_id")?,
+        },
+    };
     Ok(Entry {
         id: row.get("id")?,
         details: EntryDetails {
-            entry_type,
+            kind,
             amount_centavos: row.get("amount_centavos")?,
-            category: read_known_text(row, "category", |key| entry_type.find_category(key))?,
+            account_id: row.get("account_id")?,
             note: row.get("note")?,
             occurred_at: read_known_text(row, "occurred_at", |text| {
                 NaiveDateTime::parse_from_str(text, OCCURRED_AT_FORMAT).ok()
@@ -166,22 +194,12 @@ fn read_entry(row: &Row<'_>) -> Result<Entry, rusqlite::Error> {
     })
 }
 
-/// Reads a text column, which must hold a value that `parse` knows.
-fn read_known_text<T>(
-    row: &Row<'_>,
-    column: &str,
-    parse: impl FnOnce(&str) -> Option<T>,
-) -> Result<T, rusqlite::Error> {
-    let text = row.get_ref(column)?.as_str()?;
-    Ok(parse(text).ok_or(FromSqlError::InvalidType)?)
-}
-
 #[cfg(test)]
 mod tests {
     use serde_json::{Value, json};
 
     use super::*;
-    use crate::entries::model::Category;
+    use crate::accounts::model::{AccountType, describe_use};
 
     #[test]
     fn an_overview_matches_the_shared_example() {
@@ -189,9 +207,11 @@ mod tests {
         let expense = Entry {
             id: 7,
             details: EntryDetails {
-                entry_type: EntryType::Expense,
+                kind: EntryKind::Expense {
+                    category: Category::Food,
+                },
                 amount_centavos: 1250,
-                category: Category::Food,
+                account_id: 1,
                 note: None,
                 occurred_at: occurred_at("2026-12-23T18:30"),
             },
@@ -199,17 +219,46 @@ mod tests {
         let income = Entry {
             id: 8,
             details: EntryDetails {
-                entry_type: EntryType::Income,
+                kind: EntryKind::Income {
+                    category: Category::Salary,
+                },
                 amount_centavos: 200_000,
-                category: Category::Salary,
+                account_id: 2,
                 note: None,
                 occurred_at: occurred_at("2026-12-01T09:05"),
             },
         };
+        let transfer = Entry {
+            id: 9,
+            details: EntryDetails {
+                kind: EntryKind::Transfer { to_account_id: 1 },
+                amount_centavos: 50_000,
+                account_id: 2,
+                note: None,
+                occurred_at: occurred_at("2026-12-02T10:00"),
+            },
+        };
+        let account = |id, name: &str, account_type, balance_centavos, in_use_message| Account {
+            id,
+            name: name.to_owned(),
+            account_type,
+            balance_centavos,
+            in_use_message,
+        };
         let overview = Overview {
-            entries: vec![expense.clone(), income.clone()],
+            accounts: vec![
+                account(
+                    1,
+                    "Wallet",
+                    AccountType::Cash,
+                    48_750,
+                    describe_use("Wallet", 1, 1),
+                ),
+                account(2, "GCash", AccountType::EWallet, 150_000, None),
+            ],
+            entries: vec![expense.clone(), transfer.clone(), income.clone()],
             has_more: true,
-            recently_added: vec![income, expense],
+            recently_added: vec![transfer, income, expense],
             balance_centavos: 198_750,
         };
 

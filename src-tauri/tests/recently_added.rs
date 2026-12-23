@@ -38,7 +38,7 @@ fn reverse(ids: &[Value]) -> Vec<Value> {
 fn it_holds_the_last_10_or_all_when_there_are_fewer() {
     for count in [0, 3, 10, 12] {
         let folder = TempDir::new().unwrap();
-        let app = TestApp::open(folder.path());
+        let app = TestApp::open_with_account(folder.path());
 
         let ids = log_expenses(&app, count);
 
@@ -54,7 +54,7 @@ fn it_holds_the_last_10_or_all_when_there_are_fewer() {
 #[test]
 fn an_entry_dated_last_year_comes_first_and_is_complete() {
     let folder = TempDir::new().unwrap();
-    let app = TestApp::open(folder.path());
+    let app = TestApp::open_with_account(folder.path());
     let ids = log_expenses(&app, 10);
 
     let old = app
@@ -74,7 +74,7 @@ fn an_entry_dated_last_year_comes_first_and_is_complete() {
 #[test]
 fn it_does_not_depend_on_the_limit() {
     let folder = TempDir::new().unwrap();
-    let app = TestApp::open(folder.path());
+    let app = TestApp::open_with_account(folder.path());
     let ids = log_expenses(&app, 12);
 
     for limit in [1, 5, 100] {
@@ -89,7 +89,7 @@ fn it_does_not_depend_on_the_limit() {
 #[test]
 fn an_edited_entry_keeps_its_place() {
     let folder = TempDir::new().unwrap();
-    let app = TestApp::open(folder.path());
+    let app = TestApp::open_with_account(folder.path());
     let ids = log_expenses(&app, 3);
 
     let edited = app
@@ -106,7 +106,7 @@ fn an_edited_entry_keeps_its_place() {
 #[test]
 fn a_deleted_entry_makes_room_for_the_next() {
     let folder = TempDir::new().unwrap();
-    let app = TestApp::open(folder.path());
+    let app = TestApp::open_with_account(folder.path());
     let ids = log_expenses(&app, 11);
 
     app.delete_entry(&ids[10]).unwrap();
@@ -121,8 +121,7 @@ fn a_deleted_entry_makes_room_for_the_next() {
 #[test]
 fn the_balance_covers_entries_that_are_not_among_them() {
     let folder = TempDir::new().unwrap();
-    let app = TestApp::open(folder.path());
-    app.get_overview(1);
+    let app = TestApp::open_with_account(folder.path());
     insert_expenses(
         folder.path(),
         (0..12).map(|_| (100, "2026-12-01T10:00".to_owned())),
@@ -137,7 +136,7 @@ fn the_balance_covers_entries_that_are_not_among_them() {
 #[test]
 fn the_order_survives_a_restart() {
     let folder = TempDir::new().unwrap();
-    let app = TestApp::open(folder.path());
+    let app = TestApp::open_with_account(folder.path());
     log_expenses(&app, 3);
     app.create_entry(expense_input(
         json!({ "date": "2025-01-31", "time": "08:00" }),

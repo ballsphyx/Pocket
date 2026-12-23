@@ -15,6 +15,9 @@ use tauri::test::{
 use tauri::webview::InvokeRequest;
 use tauri::{App, Manager, WebviewWindow, WebviewWindowBuilder};
 
+/// The ID of the account that `TestApp::open_with_account` adds.
+pub const ACCOUNT_ID: i64 = 1;
+
 pub struct TestApp {
     webview: WebviewWindow<MockRuntime>,
     // Commands stop working once the app is dropped
@@ -32,6 +35,15 @@ impl TestApp {
             .build()
             .unwrap();
         Self { webview, _app: app }
+    }
+
+    /// Opens the app with one account, which `expense_input` and `insert_expenses` use.
+    pub fn open_with_account(data_folder: &Path) -> Self {
+        let app = Self::open(data_folder);
+        // The app creates its database the first time it reads it
+        app.get_overview(1);
+        assert_eq!(insert_account(data_folder, "Wallet", "cash"), ACCOUNT_ID);
+        app
     }
 
     /// Calls a command in the same way as the frontend.
@@ -56,6 +68,25 @@ impl TestApp {
         .map(|response| response.deserialize().unwrap())
     }
 
+    pub fn create_account(&self, name: &str, account_type: &str) -> Result<Value, Value> {
+        let input = json!({ "name": name, "accountType": account_type });
+        self.call("create_account", json!({ "input": input }))
+    }
+
+    pub fn update_account(
+        &self,
+        id: &Value,
+        name: &str,
+        account_type: &str,
+    ) -> Result<Value, Value> {
+        let input = json!({ "name": name, "accountType": account_type });
+        self.call("update_account", json!({ "id": id, "input": input }))
+    }
+
+    pub fn delete_account(&self, id: &Value) -> Result<Value, Value> {
+        self.call("delete_account", json!({ "id": id }))
+    }
+
     pub fn create_entry(&self, input: Value) -> Result<Value, Value> {
         self.call("create_entry", json!({ "input": input }))
     }
@@ -70,6 +101,17 @@ impl TestApp {
 
     pub fn get_overview(&self, limit: u32) -> Value {
         self.call("get_overview", json!({ "limit": limit }))
+            .unwrap()
+    }
+
+    pub fn read_account_balance(&self, account_id: i64) -> i64 {
+        let overview = self.get_overview(1);
+        overview["accounts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|account| account["id"] == account_id)
+            .and_then(|account| account["balanceCentavos"].as_i64())
             .unwrap()
     }
 
@@ -90,6 +132,7 @@ pub fn expense_input(replacements: Value) -> Value {
         "entryType": "expense",
         "amount": "12.50",
         "category": "food",
+        "accountId": ACCOUNT_ID,
         "note": "",
         "date": "",
         "time": "",
@@ -100,8 +143,21 @@ pub fn expense_input(replacements: Value) -> Value {
     input
 }
 
+/// Adds an account straight to the database, and returns its ID. The app must have opened the database
+/// before.
+pub fn insert_account(data_folder: &Path, name: &str, account_type: &str) -> i64 {
+    let connection = Connection::open(data_folder.join("pocket.db")).unwrap();
+    connection
+        .execute(
+            "INSERT INTO accounts (name, name_key, account_type) VALUES (?1, ?2, ?3)",
+            params![name, name.to_lowercase(), account_type],
+        )
+        .unwrap();
+    connection.last_insert_rowid()
+}
+
 /// Adds entries straight to the database, for dates or numbers that the form cannot produce quickly.
-/// The app must have opened the database before.
+/// They belong to the account that `TestApp::open_with_account` adds.
 pub fn insert_expenses(
     data_folder: &Path,
     amounts_and_dates: impl IntoIterator<Item = (i64, String)>,
@@ -111,9 +167,9 @@ pub fn insert_expenses(
     for (amount_centavos, occurred_at) in amounts_and_dates {
         transaction
             .execute(
-                "INSERT INTO entries (entry_type, amount_centavos, category, occurred_at)
-                 VALUES ('expense', ?1, 'food', ?2)",
-                params![amount_centavos, occurred_at],
+                "INSERT INTO entries (entry_type, amount_centavos, account_id, category, occurred_at)
+                 VALUES ('expense', ?1, ?2, 'food', ?3)",
+                params![amount_centavos, ACCOUNT_ID, occurred_at],
             )
             .unwrap();
     }

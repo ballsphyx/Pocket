@@ -9,6 +9,8 @@ pub enum CommandError {
     #[error("{message}")]
     NotFound { message: String },
     #[error("{message}")]
+    InUse { message: String },
+    #[error("{message}")]
     Storage { message: String },
 }
 
@@ -21,20 +23,40 @@ pub struct FieldError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Field {
+    EntryType,
     Amount,
     Category,
+    Account,
+    ToAccount,
     Note,
     DateTime,
+    Name,
+    AccountType,
 }
 
 impl From<rusqlite::Error> for CommandError {
     /// Leaves out the cause, because it can contain file paths, SQL, or saved values.
     fn from(_: rusqlite::Error) -> Self {
         Self::Storage {
-            message: "Your saved entries could not be read or changed. Please try again."
-                .to_owned(),
+            message: "Your saved data could not be read or changed. Please try again.".to_owned(),
         }
     }
+}
+
+/// Returns a valid value, or adds the message for an invalid one to `errors`.
+pub fn keep_valid<T>(
+    errors: &mut Vec<FieldError>,
+    field: Field,
+    result: Result<T, impl Into<String>>,
+) -> Option<T> {
+    result
+        .map_err(|message| {
+            errors.push(FieldError {
+                field,
+                message: message.into(),
+            });
+        })
+        .ok()
 }
 
 #[cfg(test)]
@@ -55,10 +77,18 @@ mod tests {
         };
         let error = CommandError::Validation {
             fields: vec![
+                field_error(
+                    Field::EntryType,
+                    "A transfer cannot be changed into income or an expense, or the other way round.",
+                ),
                 field_error(Field::Amount, "Enter an amount."),
                 field_error(Field::Category, "Choose a category."),
+                field_error(Field::Account, "Choose an account."),
+                field_error(Field::ToAccount, "Choose the account the money goes to."),
                 field_error(Field::Note, "Shorten the note."),
                 field_error(Field::DateTime, "Enter both a date and a time."),
+                field_error(Field::Name, "Enter a name."),
+                field_error(Field::AccountType, "Choose a type."),
             ],
         };
 
@@ -71,12 +101,25 @@ mod tests {
     #[test]
     fn a_not_found_error_matches_the_shared_example() {
         let error = CommandError::NotFound {
-            message: "This entry no longer exists.".to_owned(),
+            message: "This no longer exists.".to_owned(),
         };
 
         assert_eq!(
             json!(error),
             parse_fixture(include_str!("../../tests/fixtures/not-found-error.json"))
+        );
+    }
+
+    #[test]
+    fn an_in_use_error_matches_the_shared_example() {
+        let error = CommandError::InUse {
+            message: "GCash is used by 3 entries and 1 transfer. Move them to another account or delete them first."
+                .to_owned(),
+        };
+
+        assert_eq!(
+            json!(error),
+            parse_fixture(include_str!("../../tests/fixtures/in-use-error.json"))
         );
     }
 

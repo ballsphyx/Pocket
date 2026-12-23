@@ -1,10 +1,11 @@
 use chrono::NaiveDateTime;
+use serde::ser::SerializeStruct;
 use serde::{Deserialize, Serialize, Serializer};
 
 /// How an entry's date and time is stored and sent to the frontend.
 pub const OCCURRED_AT_FORMAT: &str = "%Y-%m-%dT%H:%M";
 
-/// A saved entry.
+/// A saved entry: income, an expense, or a transfer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Entry {
     pub id: i64,
@@ -16,12 +17,57 @@ pub struct Entry {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EntryDetails {
-    pub entry_type: EntryType,
+    #[serde(flatten)]
+    pub kind: EntryKind,
     pub amount_centavos: i64,
-    pub category: Category,
+    /// For a transfer, the account the money comes from.
+    pub account_id: i64,
     pub note: Option<String>,
     #[serde(serialize_with = "serialize_occurred_at")]
     pub occurred_at: NaiveDateTime,
+}
+
+/// The type of an entry, with what only that type has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EntryKind {
+    Income { category: Category },
+    Expense { category: Category },
+    Transfer { to_account_id: i64 },
+}
+
+impl EntryKind {
+    pub fn entry_type(self) -> EntryType {
+        match self {
+            Self::Income { .. } => EntryType::Income,
+            Self::Expense { .. } => EntryType::Expense,
+            Self::Transfer { .. } => EntryType::Transfer,
+        }
+    }
+
+    pub fn category(self) -> Option<Category> {
+        match self {
+            Self::Income { category } | Self::Expense { category } => Some(category),
+            Self::Transfer { .. } => None,
+        }
+    }
+
+    pub fn to_account_id(self) -> Option<i64> {
+        match self {
+            Self::Income { .. } | Self::Expense { .. } => None,
+            Self::Transfer { to_account_id } => Some(to_account_id),
+        }
+    }
+}
+
+impl Serialize for EntryKind {
+    /// The frontend gets the same fields for every type, with null for what a type does not have.
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut fields = serializer.serialize_struct("EntryKind", 3)?;
+        fields.serialize_field("entryType", &self.entry_type())?;
+        fields.serialize_field("category", &self.category())?;
+        fields.serialize_field("toAccountId", &self.to_account_id())?;
+        fields.end()
+    }
 }
 
 fn serialize_occurred_at<S: Serializer>(
@@ -38,6 +84,8 @@ pub struct EntryInput {
     pub entry_type: EntryType,
     pub amount: String,
     pub category: Option<String>,
+    pub account_id: Option<i64>,
+    pub to_account_id: Option<i64>,
     pub note: String,
     pub date: String,
     pub time: String,
@@ -48,6 +96,7 @@ pub struct EntryInput {
 pub enum EntryType {
     Income,
     Expense,
+    Transfer,
 }
 
 impl EntryType {
@@ -55,11 +104,12 @@ impl EntryType {
         match self {
             Self::Income => "income",
             Self::Expense => "expense",
+            Self::Transfer => "transfer",
         }
     }
 
     pub fn from_key(key: &str) -> Option<Self> {
-        [Self::Income, Self::Expense]
+        [Self::Income, Self::Expense, Self::Transfer]
             .into_iter()
             .find(|entry_type| entry_type.key() == key)
     }
@@ -85,6 +135,7 @@ impl EntryType {
                 Category::Education,
                 Category::Other,
             ],
+            Self::Transfer => &[],
         }
     }
 
@@ -214,7 +265,9 @@ mod tests {
         assert_eq!(EntryType::Expense.key(), "expense");
         assert_eq!(EntryType::from_key("income"), Some(EntryType::Income));
         assert_eq!(EntryType::from_key("expense"), Some(EntryType::Expense));
-        assert_eq!(EntryType::from_key("transfer"), None);
+        assert_eq!(EntryType::Transfer.key(), "transfer");
+        assert_eq!(EntryType::from_key("transfer"), Some(EntryType::Transfer));
+        assert_eq!(EntryType::from_key("Transfer"), None);
     }
 
     #[test]
@@ -258,7 +311,14 @@ mod tests {
     }
 
     #[test]
-    fn other_fits_both_types() {
+    fn no_category_fits_a_transfer() {
+        for key in EXPENSE_KEYS.into_iter().chain(INCOME_KEYS) {
+            assert_eq!(EntryType::Transfer.find_category(key), None);
+        }
+    }
+
+    #[test]
+    fn other_fits_both_income_and_expenses() {
         for entry_type in [EntryType::Income, EntryType::Expense] {
             assert_eq!(entry_type.find_category("other"), Some(Category::Other));
         }
@@ -270,9 +330,11 @@ mod tests {
         let expense = Entry {
             id: 7,
             details: EntryDetails {
-                entry_type: EntryType::Expense,
+                kind: EntryKind::Expense {
+                    category: Category::Food,
+                },
                 amount_centavos: 1250,
-                category: Category::Food,
+                account_id: 1,
                 note: Some("Lunch with Sam".to_owned()),
                 occurred_at: occurred_at("2026-12-23T18:30"),
             },
@@ -280,14 +342,31 @@ mod tests {
         let income = Entry {
             id: 8,
             details: EntryDetails {
-                entry_type: EntryType::Income,
+                kind: EntryKind::Income {
+                    category: Category::Salary,
+                },
                 amount_centavos: 200_000,
-                category: Category::Salary,
+                account_id: 2,
                 note: None,
                 occurred_at: occurred_at("2026-12-01T09:05"),
             },
         };
 
+        let transfer = Entry {
+            id: 9,
+            details: EntryDetails {
+                kind: EntryKind::Transfer { to_account_id: 1 },
+                amount_centavos: 100_000,
+                account_id: 2,
+                note: Some("For the week".to_owned()),
+                occurred_at: occurred_at("2026-12-02T10:00"),
+            },
+        };
+
+        assert_eq!(
+            json!(transfer),
+            parse_fixture(include_str!("../../../tests/fixtures/transfer.json"))
+        );
         assert_eq!(
             json!(expense),
             parse_fixture(include_str!("../../../tests/fixtures/entry.json"))
@@ -315,12 +394,24 @@ mod tests {
                 entry_type: EntryType::Income,
                 amount: "2,000.50".to_owned(),
                 category: Some("salary".to_owned()),
+                account_id: Some(2),
+                to_account_id: None,
                 note: "December pay".to_owned(),
                 date: "2026-12-23".to_owned(),
                 time: "18:30".to_owned(),
             }
         );
+        let transfer: EntryInput =
+            serde_json::from_str(include_str!("../../../tests/fixtures/transfer-input.json"))
+                .unwrap();
+        assert_eq!(transfer.entry_type, EntryType::Transfer);
+        assert_eq!(transfer.category, None);
+        assert_eq!(
+            (transfer.account_id, transfer.to_account_id),
+            (Some(2), Some(1))
+        );
         assert_eq!(required_only.category, None);
+        assert_eq!(required_only.account_id, None);
         assert_eq!(required_only.note, "");
     }
 

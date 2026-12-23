@@ -30,7 +30,7 @@ fn it_is_zero_without_entries() {
 #[test]
 fn it_is_income_minus_expenses_and_survives_a_restart() {
     let folder = TempDir::new().unwrap();
-    let app = TestApp::open(folder.path());
+    let app = TestApp::open_with_account(folder.path());
 
     log_income(&app, "2,000.00");
     assert_eq!(read_balance(&app), 200_000);
@@ -44,7 +44,7 @@ fn it_is_income_minus_expenses_and_survives_a_restart() {
 #[test]
 fn it_is_negative_when_expenses_exceed_income() {
     let folder = TempDir::new().unwrap();
-    let app = TestApp::open(folder.path());
+    let app = TestApp::open_with_account(folder.path());
 
     log_income(&app, "100");
     log_expense(&app, "130");
@@ -55,7 +55,7 @@ fn it_is_negative_when_expenses_exceed_income() {
 #[test]
 fn it_stays_exact_for_amounts_that_floating_point_cannot_hold() {
     let folder = TempDir::new().unwrap();
-    let app = TestApp::open(folder.path());
+    let app = TestApp::open_with_account(folder.path());
 
     for _ in 0..10 {
         log_income(&app, "0.10");
@@ -68,7 +68,7 @@ fn it_stays_exact_for_amounts_that_floating_point_cannot_hold() {
 #[test]
 fn a_rejected_entry_does_not_change_it() {
     let folder = TempDir::new().unwrap();
-    let app = TestApp::open(folder.path());
+    let app = TestApp::open_with_account(folder.path());
     log_income(&app, "100");
 
     app.create_entry(expense_input(json!({ "amount": "0" })))
@@ -80,8 +80,7 @@ fn a_rejected_entry_does_not_change_it() {
 #[test]
 fn it_covers_entries_that_are_not_listed() {
     let folder = TempDir::new().unwrap();
-    let app = TestApp::open(folder.path());
-    app.get_overview(1);
+    let app = TestApp::open_with_account(folder.path());
     insert_expenses(
         folder.path(),
         (0..150).map(|_| (100, "2026-12-01T10:00".to_owned())),

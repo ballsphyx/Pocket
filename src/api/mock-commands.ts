@@ -1,13 +1,24 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import categories from "../../tests/fixtures/categories.json";
+import { WALLET } from "../test-helpers";
+import type { Overview } from "./types";
 
 type CommandHandler = (args: Record<string, unknown>) => unknown;
 
-/** Stands in for Rust in tests. Without a handler, commands answer as if nothing was ever saved. */
+/**
+ * Stands in for Rust in tests. Without a handler, commands answer as if only one account was ever
+ * saved.
+ */
 export function mockCommands(handlers: Record<string, CommandHandler> = {}) {
   const allHandlers: Record<string, CommandHandler> = {
     list_categories: () => categories,
-    get_overview: () => ({ entries: [], hasMore: false, recentlyAdded: [], balanceCentavos: 0 }),
+    get_overview: (): Overview => ({
+      accounts: [{ ...WALLET, balanceCentavos: 0 }],
+      entries: [],
+      hasMore: false,
+      recentlyAdded: [],
+      balanceCentavos: 0,
+    }),
     ...handlers,
   };
   mockIPC((command, args) => {
