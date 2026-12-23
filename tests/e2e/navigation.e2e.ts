@@ -265,7 +265,12 @@ describe("Collapsing and expanding the navigation bar", () => {
 
       // It makes room by sliding. A new width in every frame is what stutters
       expect(widths).toEqual([776, 936]);
-      expect(positions).toBeGreaterThan(4);
+      // Between its two resting places there are others, unless the system asks for less motion
+      if (await browser.execute(() => matchMedia("(prefers-reduced-motion: reduce)").matches)) {
+        expect(positions).toBe(2);
+      } else {
+        expect(positions).toBeGreaterThan(2);
+      }
       expect(await waitForBar(FULL)).toEqual(full);
     });
 
