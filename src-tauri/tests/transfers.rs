@@ -118,19 +118,43 @@ fn a_transfer_changes_both_balances_and_not_the_total() {
 }
 
 #[test]
-fn a_transfer_can_be_larger_than_the_balance() {
+fn a_transfer_can_take_everything_an_account_has_but_no_more() {
     let accounts = TwoAccounts::open();
+    let (app, wallet, bpi) = (&accounts.app, accounts.wallet, accounts.bpi);
+    let transfer =
+        |amount: &str| app.create_entry(transfer_input(wallet, bpi, json!({ "amount": amount })));
+    let refused = |field: &str, message: &str| {
+        Err(json!({
+            "kind": "validation",
+            "fields": [{ "field": field, "message": message }],
+        }))
+    };
 
-    accounts
-        .app
-        .create_entry(transfer_input(
-            accounts.wallet,
-            accounts.bpi,
-            json!({ "amount": "300" }),
-        ))
+    assert_eq!(
+        transfer("200.01"),
+        refused(
+            "balance",
+            "This is more than the account has. Enter ₱200.00 or less, or choose another account."
+        )
+    );
+    assert_eq!(accounts.balances(), (20_000, 500_000, 520_000));
+
+    transfer("200").unwrap();
+    assert_eq!(accounts.balances(), (0, 520_000, 520_000));
+
+    assert_eq!(
+        transfer("0.01"),
+        refused(
+            "account",
+            "This account is empty. Choose another one, or log income to it first."
+        )
+    );
+    assert_eq!(accounts.balances(), (0, 520_000, 520_000));
+
+    // An empty account can still get money
+    app.create_entry(transfer_input(bpi, wallet, json!({})))
         .unwrap();
-
-    assert_eq!(accounts.balances(), (-10_000, 530_000, 520_000));
+    assert_eq!(accounts.balances(), (100_000, 420_000, 520_000));
 }
 
 #[test]
@@ -389,6 +413,42 @@ fn random_input(random: &mut Random, is_transfer: bool, account_ids: &[i64]) -> 
     )
 }
 
+/// The field that has to be refused because the account does not have enough, if any. `saved` is everything
+/// but the entry that is edited, and `replaced` is that one.
+fn find_refused_field(
+    saved: &BTreeMap<i64, Movement>,
+    replaced: Option<&Movement>,
+    wanted: &Movement,
+) -> Option<&'static str> {
+    let taken_by = |movement: &Movement| {
+        movement
+            .changes
+            .iter()
+            .copied()
+            .find(|(_, centavos)| *centavos < 0)
+    };
+    let (account_id, change) = taken_by(wanted)?;
+    let is_same_or_less = replaced
+        .and_then(taken_by)
+        .is_some_and(|(id, replaced)| id == account_id && change >= replaced);
+    let balance: i64 = saved
+        .values()
+        .flat_map(|movement| &movement.changes)
+        .filter(|(id, _)| *id == account_id)
+        .map(|(_, centavos)| centavos)
+        .sum();
+    let replaced_from_here = replaced
+        .and_then(taken_by)
+        .is_some_and(|(id, _)| id == account_id);
+    if is_same_or_less || balance + change >= 0 {
+        None
+    } else if balance <= 0 && !replaced_from_here {
+        Some("account")
+    } else {
+        Some("balance")
+    }
+}
+
 fn assert_balances(app: &TestApp, saved: &BTreeMap<i64, Movement>, context: &str) {
     let overview = app.get_overview(1);
     let mut total = 0;
@@ -418,6 +478,13 @@ fn balances_add_up_after_every_one_of_1000_random_changes() {
         .map(|name| insert_account(folder.path(), name, "bank"));
     let mut random = Random(START_VALUE);
     let mut saved: BTreeMap<i64, Movement> = BTreeMap::new();
+    let mut refused_count = 0;
+    let mut assert_refused = |result: Result<Value, Value>, field: &str, context: &str| {
+        let error = result.expect_err(context);
+        assert_eq!(error["fields"][0]["field"], field, "{context}: {error}");
+        assert_eq!(error["fields"].as_array().unwrap().len(), 1, "{context}");
+        refused_count += 1;
+    };
 
     for change in 1..=CHANGE_COUNT {
         let context = format!("start value {START_VALUE}, change {change}");
@@ -427,15 +494,27 @@ fn balances_add_up_after_every_one_of_1000_random_changes() {
         if ids.is_empty() || action < 2 {
             let is_transfer = random.below(2) == 0;
             let (input, movement) = random_input(&mut random, is_transfer, &account_ids);
-            let entry = app.create_entry(input).expect(&context);
-            saved.insert(entry["id"].as_i64().unwrap(), movement);
+            let result = app.create_entry(input);
+            if let Some(field) = find_refused_field(&saved, None, &movement) {
+                assert_refused(result, field, &context);
+            } else {
+                let entry = result.expect(&context);
+                saved.insert(entry["id"].as_i64().unwrap(), movement);
+            }
         } else {
             let id = *random.pick(&ids);
             if action == 2 {
                 let is_transfer = saved[&id].is_transfer;
                 let (input, movement) = random_input(&mut random, is_transfer, &account_ids);
-                app.update_entry(&json!(id), input).expect(&context);
-                saved.insert(id, movement);
+                let result = app.update_entry(&json!(id), input);
+                let replaced = saved.remove(&id).unwrap();
+                if let Some(field) = find_refused_field(&saved, Some(&replaced), &movement) {
+                    assert_refused(result, field, &context);
+                    saved.insert(id, replaced);
+                } else {
+                    result.expect(&context);
+                    saved.insert(id, movement);
+                }
             } else {
                 app.delete_entry(&json!(id)).expect(&context);
                 saved.remove(&id);
@@ -443,6 +522,11 @@ fn balances_add_up_after_every_one_of_1000_random_changes() {
         }
         assert_balances(&app, &saved, &context);
     }
+
+    assert!(
+        (100..CHANGE_COUNT - 100).contains(&refused_count),
+        "{refused_count} changes were refused"
+    );
 
     drop(app);
     let app = TestApp::open(folder.path());

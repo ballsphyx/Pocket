@@ -185,7 +185,9 @@ fn an_id_that_was_deleted_before_is_not_used_again() {
             1
         };
         let entry = app
-            .create_entry(expense_input(json!({ "accountId": account_id })))
+            .create_entry(expense_input(json!({
+                "entryType": "income", "category": "salary", "accountId": account_id,
+            })))
             .unwrap();
 
         assert_eq!(entry["id"], 4, "with {kept} entries left");

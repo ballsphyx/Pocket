@@ -1,9 +1,9 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import categories from "../../tests/fixtures/categories.json";
 import type { Account, CommandError, Entry } from "../api/types";
-import { GCASH, WALLET } from "../test-helpers";
+import { GCASH, makeEmpty, WALLET } from "../test-helpers";
 import { EntryForm } from "./EntryForm";
 
 const saved = async () => null;
@@ -255,7 +255,7 @@ describe("EntryForm", () => {
     }
 
     it("offers every account in order with its balance, also a negative one", () => {
-      const { account } = renderWith([WALLET, { ...GCASH, balanceCentavos: -3_000 }]);
+      const { account } = renderWith([WALLET, makeEmpty(GCASH, -3_000)]);
 
       expect(
         within(account)
@@ -304,7 +304,7 @@ describe("EntryForm", () => {
       expect(account).toBeValid();
     });
 
-    it("is kept, with its error, when switching between income and expense", async () => {
+    it("still has to be chosen after switching between income and expense", async () => {
       const { account } = renderWith([WALLET, GCASH], {
         onSave: failWith({
           kind: "validation",
@@ -314,12 +314,11 @@ describe("EntryForm", () => {
           ],
         }),
       });
-      await userEvent.selectOptions(account, "GCash (₱900.00)");
       await userEvent.click(screen.getByRole("button", { name: "Save expense" }));
 
       await userEvent.click(screen.getByRole("radio", { name: "Income" }));
 
-      expect(account).toHaveDisplayValue("GCash (₱900.00)");
+      expect(account).toHaveDisplayValue("Choose an account");
       expect(account).toHaveAccessibleDescription("Choose an account.");
       expect(screen.getByRole("combobox", { name: "Category" })).toHaveAttribute(
         "aria-invalid",
@@ -344,6 +343,144 @@ describe("EntryForm", () => {
       expect(screen.getByRole("textbox", { name: "Amount" })).toHaveValue("5");
       await userEvent.click(screen.getByRole("button", { name: "Save expense" }));
       expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ accountId: null }));
+    });
+  });
+
+  describe("an account without enough money", () => {
+    const EMPTY = "This account is empty. Choose another one, or log income to it first.";
+    const TOO_MUCH =
+      "This is more than the account has. Enter ₱200.00 or less, or choose another account.";
+    const type = (name: string) => screen.getByRole("radio", { name });
+    const select = (name: string) => screen.getByRole("combobox", { name });
+    const amount = () => screen.getByRole("textbox", { name: "Amount" });
+    const spent: Entry = {
+      id: 7,
+      entryType: "expense",
+      amountCentavos: 20_000,
+      category: "food",
+      accountId: 1,
+      toAccountId: null,
+      note: null,
+      occurredAt: "2026-12-22T18:30",
+    };
+
+    function renderWith(accounts: Account[], props: Partial<Parameters<typeof EntryForm>[0]> = {}) {
+      render(<EntryForm categories={categories} accounts={accounts} onSave={saved} {...props} />);
+    }
+
+    it.each(["cash", "eWallet", "bank"] as const)(
+      "is refused for an expense as soon as it is chosen, for the type %s",
+      async (accountType) => {
+        for (const [centavos, label] of [
+          [0, "GCash (₱0.00)"],
+          [-3_000, "GCash (-₱30.00)"],
+        ] as const) {
+          renderWith([WALLET, { ...makeEmpty(GCASH, centavos), accountType }]);
+          expect(select("Account")).toHaveAttribute("aria-invalid", "false");
+
+          await userEvent.selectOptions(select("Account"), label);
+
+          expect(screen.getByRole("alert")).toHaveTextContent(EMPTY);
+          expect(select("Account")).toBeInvalid();
+          expect(select("Account")).toHaveAccessibleDescription(EMPTY);
+
+          await userEvent.selectOptions(select("Account"), "Wallet (₱200.00)");
+          expect(select("Account")).toBeValid();
+          cleanup();
+        }
+      },
+    );
+
+    it("is refused from the start when it is the only one", () => {
+      renderWith([makeEmpty(WALLET)]);
+
+      expect(select("Account")).toHaveDisplayValue("Wallet (₱0.00)");
+      expect(select("Account")).toHaveAccessibleDescription(EMPTY);
+    });
+
+    it("cannot be saved, and keeps the values and the focus on what to fix", async () => {
+      const onSave = failWith({
+        kind: "validation",
+        fields: [{ field: "account", message: EMPTY }],
+      });
+      renderWith([WALLET, makeEmpty(GCASH)], { onSave });
+      await userEvent.type(amount(), "5");
+      await userEvent.selectOptions(select("Category"), "Food");
+      await userEvent.selectOptions(select("Account"), "GCash (₱0.00)");
+
+      await userEvent.click(screen.getByRole("button", { name: "Save expense" }));
+
+      expect(screen.getAllByRole("alert").map(({ textContent }) => textContent)).toEqual([EMPTY]);
+      expect(select("Account")).toHaveFocus();
+      expect(amount()).toHaveValue("5");
+      expect(select("Category")).toHaveDisplayValue("Food");
+    });
+
+    it("can get income, also after an expense was refused", async () => {
+      renderWith([makeEmpty(WALLET)], {
+        onSave: failWith({ kind: "validation", fields: [{ field: "account", message: EMPTY }] }),
+      });
+      await userEvent.click(screen.getByRole("button", { name: "Save expense" }));
+
+      await userEvent.click(type("Income"));
+      expect(select("Account")).toBeValid();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+      await userEvent.click(type("Expense"));
+      expect(select("Account")).toHaveAccessibleDescription(EMPTY);
+    });
+
+    it("is refused where a transfer comes from, but not where it goes to", async () => {
+      renderWith([WALLET, makeEmpty(GCASH)]);
+      await userEvent.click(type("Transfer"));
+
+      await userEvent.selectOptions(select("To"), "GCash (₱0.00)");
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+      await userEvent.selectOptions(select("From"), "GCash (₱0.00)");
+      expect(select("From")).toHaveAccessibleDescription(EMPTY);
+      expect(select("To")).toBeValid();
+    });
+
+    it("is accepted when the saved expense already takes from it", async () => {
+      renderWith([makeEmpty(WALLET), makeEmpty(GCASH)], { entry: spent });
+      expect(select("Account")).toBeValid();
+
+      await userEvent.selectOptions(select("Account"), "GCash (₱0.00)");
+      expect(select("Account")).toHaveAccessibleDescription(EMPTY);
+
+      await userEvent.selectOptions(select("Account"), "Wallet (₱0.00)");
+      expect(select("Account")).toBeValid();
+    });
+
+    it("is refused when saved income of it becomes an expense", async () => {
+      renderWith([makeEmpty(WALLET, -3_000)], {
+        entry: { ...spent, entryType: "income", category: "salary" },
+      });
+      expect(select("Account")).toBeValid();
+
+      await userEvent.click(type("Expense"));
+
+      expect(select("Account")).toHaveAccessibleDescription(EMPTY);
+    });
+
+    it.each([
+      ["the amount changes", () => userEvent.type(amount(), "{Backspace}")],
+      ["another account is chosen", () => userEvent.selectOptions(select("Account"), "GCash (₱900.00)")],
+      ["the type becomes income", () => userEvent.click(type("Income"))],
+    ])("no longer limits the amount once %s", async (_, change) => {
+      renderWith([WALLET, GCASH], {
+        onSave: failWith({ kind: "validation", fields: [{ field: "balance", message: TOO_MUCH }] }),
+      });
+      await userEvent.type(amount(), "500");
+      await userEvent.selectOptions(select("Account"), "Wallet (₱200.00)");
+      await userEvent.click(screen.getByRole("button", { name: "Save expense" }));
+      expect(amount()).toHaveAccessibleDescription(TOO_MUCH);
+      expect(amount()).toHaveFocus();
+
+      await change();
+
+      expect(amount()).toBeValid();
     });
   });
 

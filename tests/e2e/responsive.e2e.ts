@@ -207,8 +207,9 @@ describe("The pages with entries, with every form of the navigation bar", () => 
     await startWithExpenses(10_000, 99_999_999_999);
     await openIncomeExpense();
     await logEntry({
+      type: "Income",
       amount: "999999999.99",
-      category: "Entertainment",
+      category: "Investments",
       note: `${LONG_WORD}\n${"A long note about dinner. ".repeat(12)}`,
     });
   });
@@ -293,6 +294,7 @@ for (const width of [360, 768]) {
     it("fits the largest amount, a long word, and a confirmation", async () => {
       await pressEscape();
       await dialog("New entry").waitForExist({ reverse: true });
+      await logEntry({ type: "Income", amount: "999999999.99", category: "Investments" });
       await logEntry({
         amount: "999999999.99",
         category: "Entertainment",
@@ -440,6 +442,7 @@ describe("With 7 accounts, the longest name, and the largest balances", () => {
         await openIncomeExpense();
         await openNewEntry();
         await chooseOption("Account", LONGEST_NAME);
+        await expect($("p*=This account is empty.")).toBeDisplayed();
         expect(await field("Account").getCSSProperty("text-overflow")).toMatchObject({
           value: "ellipsis",
         });
@@ -453,10 +456,16 @@ describe("With 7 accounts, the longest name, and the largest balances", () => {
       });
 
       it("a transfer, its form, its question, and its confirmation fit", async () => {
+        await logEntry({
+          type: "Income",
+          amount: "999999999.99",
+          category: "Investments",
+          account: LONGEST_UNUSED_NAME,
+        });
         await logTransfer({
           amount: "999999999.99",
-          from: LONGEST_NAME,
-          to: LONGEST_UNUSED_NAME,
+          from: LONGEST_UNUSED_NAME,
+          to: LONGEST_NAME,
           note: LONG_WORD,
         });
         await expect(confirmation()).toHaveText(/Successfully logged/);
@@ -475,6 +484,9 @@ describe("With 7 accounts, the longest name, and the largest balances", () => {
         // Keeps the second long name unused for the next size
         await button("Delete transfer").click();
         await dialog("Delete this transfer?").waitForExist({ reverse: true });
+        await entryRow(1).$("button=Delete").click();
+        await button("Delete entry").click();
+        await dialog("Delete this entry?").waitForExist({ reverse: true });
       });
     });
   }

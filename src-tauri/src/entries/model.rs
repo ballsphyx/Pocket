@@ -27,6 +27,23 @@ pub struct EntryDetails {
     pub occurred_at: NaiveDateTime,
 }
 
+impl EntryDetails {
+    /// The centavos that this adds to the balance of an account, or takes from it when negative.
+    pub fn change_to(&self, account_id: i64) -> i64 {
+        let is_own_account = self.account_id == account_id;
+        match self.kind {
+            EntryKind::Income { .. } if is_own_account => self.amount_centavos,
+            EntryKind::Expense { .. } | EntryKind::Transfer { .. } if is_own_account => {
+                -self.amount_centavos
+            }
+            EntryKind::Transfer { to_account_id } if to_account_id == account_id => {
+                self.amount_centavos
+            }
+            _ => 0,
+        }
+    }
+}
+
 /// The type of an entry, with what only that type has.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EntryKind {

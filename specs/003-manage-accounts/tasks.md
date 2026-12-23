@@ -241,6 +241,12 @@ Rust already does its part since the foundation (T007, T010).
 - [X] T094 [US3] Write failing tests in `src/accounts/AccountCards.test.tsx` and `tests/e2e/accounts.e2e.ts` for the arrangement of 1 to 4 cards at 1000 and 360 pixels: no gap, at most two rows, and the same height (FR-018). A card may now be as wide as the Total Balance's, so this replaces the check for half its width from T047 (FR-019)
 - [X] T095 [US3] Arrange the cards in `src/accounts/AccountCards.tsx`, and look at 1 to 5 accounts in the app at both widths (depends on T094)
 
+### Change after Story 5: Enough Money in the Account
+
+- [X] T096 Write failing tests for FR-041 in `src-tauri/src/entries/validation.rs`, `src-tauri/src/accounts/model.rs`, `src-tauri/tests/log_entry.rs`, `src-tauri/tests/correct_entry.rs`, `src-tauri/tests/transfers.rs`, `src/entries/EntryForm.test.tsx`, `src/App.test.tsx`, `tests/e2e/log-expense.e2e.ts`, and `tests/e2e/transfers.e2e.ts`, and give the accounts of other tests money to spend
+- [X] T097 Refuse an empty account and too large an amount in `src-tauri/src/entries/validation.rs`, and add `emptyMessage` to accounts and the field `balance` to errors (depends on T096)
+- [X] T098 Show both messages in `src/entries/EntryForm.tsx`, and update outdated balances in `src/App.tsx` (depends on T097)
+
 ---
 
 ## Dependencies & Execution Order

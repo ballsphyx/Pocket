@@ -149,12 +149,12 @@ describe("Correcting the account of an entry", () => {
 
   before(async () => {
     await startWithAccounts([
-      { name: "Wallet", type: "cash" },
-      { name: "GCash", type: "eWallet" },
+      { name: "Wallet", type: "cash", startCentavos: 20_000 },
+      { name: "GCash", type: "eWallet", startCentavos: 20_000 },
     ]);
     await openIncomeExpense();
     await logEntry({ amount: "120", category: "Food", account: "Wallet" });
-    await expectBalances(/-₱120\.00/, /GCash\s*₱0\.00/, /-₱120\.00/);
+    await expectBalances(/Wallet\s*₱80\.00/, /GCash\s*₱200\.00/, /₱280\.00/);
   });
 
   it("moves the amount to the other account, with the same Total Balance", async () => {
@@ -164,7 +164,7 @@ describe("Correcting the account of an entry", () => {
     await dialog("Edit entry").waitForExist({ reverse: true });
 
     await expect(entryRow(1)).toHaveText(/GCash/);
-    await expectBalances(/Wallet\s*₱0\.00/, /-₱120\.00/, /-₱120\.00/);
+    await expectBalances(/Wallet\s*₱200\.00/, /GCash\s*₱80\.00/, /₱280\.00/);
   });
 
   it("no longer counts a deleted entry, after a question that names the account", async () => {
@@ -173,6 +173,6 @@ describe("Correcting the account of an entry", () => {
     await dialog("Delete this entry?").$("button=Delete entry").click();
     await dialog("Delete this entry?").waitForExist({ reverse: true });
 
-    await expectBalances(/Wallet\s*₱0\.00/, /GCash\s*₱0\.00/, /₱0\.00/);
+    await expectBalances(/Wallet\s*₱200\.00/, /GCash\s*₱200\.00/, /₱400\.00/);
   });
 });

@@ -199,7 +199,7 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
-    use crate::accounts::model::{AccountType, describe_use};
+    use crate::accounts::model::{AccountType, describe_empty, describe_use};
 
     #[test]
     fn an_overview_matches_the_shared_example() {
@@ -244,6 +244,7 @@ mod tests {
             account_type,
             balance_centavos,
             in_use_message,
+            empty_message: describe_empty(balance_centavos),
         };
         let overview = Overview {
             accounts: vec![

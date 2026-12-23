@@ -24,4 +24,5 @@ All your entries stay as they are, and so does your Total Balance. They will be 
 - Add an account for your cash, each e-wallet, and each bank account, and see the balance of each.
 - Choose the account of every income and expense.
 - Log transfers between your accounts. They do not change your Total Balance.
+- Expenses and transfers can no longer be more than the account has. If an account is empty, log income to it first.
 - See the balances of your first 4 accounts on the home page.

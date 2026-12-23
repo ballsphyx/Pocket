@@ -5,7 +5,7 @@ mod common;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use common::{TestApp, expense_input, insert_account, insert_expenses};
+use common::{ACCOUNT_ID, TestApp, expense_input, insert_account, insert_expenses, insert_income};
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -16,6 +16,8 @@ const ACCOUNT_COUNT: usize = 20;
 /// The transfers are all from the first of these accounts to the second.
 const FROM: i64 = 2;
 const TO: i64 = 3;
+/// What the accounts that money is taken from start with, which is more than that.
+const START_CENTAVOS: i64 = 2_000_000;
 const TIME_LIMIT: Duration = Duration::from_secs(1);
 
 /// Every transfer is ₱1.00, and older than all other entries.
@@ -65,6 +67,9 @@ fn each_change_is_shown_within_a_second() {
     for number in 2..=ACCOUNT_COUNT {
         insert_account(folder.path(), &format!("Account {number}"), "bank");
     }
+    for account_id in [ACCOUNT_ID, FROM] {
+        insert_income(folder.path(), account_id, START_CENTAVOS);
+    }
     insert_transfers(folder.path());
     insert_expenses(
         folder.path(),
@@ -73,6 +78,7 @@ fn each_change_is_shown_within_a_second() {
             (100, format!("2026-11-{day:02}T{hour:02}:{minute:02}"))
         }),
     );
+    let total = 2 * START_CENTAVOS - ENTRY_COUNT * 100;
 
     let (entry, overview) = change_and_refresh(&app, "save", || {
         app.create_entry(expense_input(json!({ "amount": "5" })))
@@ -81,25 +87,26 @@ fn each_change_is_shown_within_a_second() {
     assert_eq!(overview["entries"].as_array().unwrap().len(), 100);
     assert_eq!(overview["recentlyAdded"][0], entry);
     assert_eq!(overview["recentlyAdded"].as_array().unwrap().len(), 10);
-    assert_eq!(overview["balanceCentavos"], -ENTRY_COUNT * 100 - 500);
+    assert_eq!(overview["balanceCentavos"], total - 500);
 
     let (edited, overview) = change_and_refresh(&app, "edit", || {
         app.update_entry(&entry["id"], expense_input(json!({ "amount": "7" })))
     });
     assert_eq!(overview["entries"][0], edited);
     assert_eq!(overview["recentlyAdded"][0], edited);
-    assert_eq!(overview["balanceCentavos"], -ENTRY_COUNT * 100 - 700);
+    assert_eq!(overview["balanceCentavos"], total - 700);
 
     let (_, overview) = change_and_refresh(&app, "delete", || app.delete_entry(&entry["id"]));
     assert_ne!(overview["entries"][0]["id"], entry["id"]);
-    // The transfers and then the entries were added in order, so these are their last IDs
-    let last_id = TRANSFER_COUNT + ENTRY_COUNT;
+    // The first two are what the accounts started with. The transfers and then the expenses were added after
+    // them in order, so these are their last IDs
+    let last_id = 2 + TRANSFER_COUNT + ENTRY_COUNT;
     assert_eq!(overview["recentlyAdded"][0]["id"], last_id);
     assert_eq!(overview["recentlyAdded"][9]["id"], last_id - 9);
-    assert_eq!(overview["balanceCentavos"], -ENTRY_COUNT * 100);
+    assert_eq!(overview["balanceCentavos"], total);
     let (first, from, to) = (
-        -ENTRY_COUNT * 100,
-        -TRANSFER_COUNT * 100,
+        START_CENTAVOS - ENTRY_COUNT * 100,
+        START_CENTAVOS - TRANSFER_COUNT * 100,
         TRANSFER_COUNT * 100,
     );
     assert_eq!(first_balances(&overview), [first, from, to]);

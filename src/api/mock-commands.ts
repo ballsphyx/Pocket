@@ -13,11 +13,11 @@ export function mockCommands(handlers: Record<string, CommandHandler> = {}) {
   const allHandlers: Record<string, CommandHandler> = {
     list_categories: () => categories,
     get_overview: (): Overview => ({
-      accounts: [{ ...WALLET, balanceCentavos: 0 }],
+      accounts: [WALLET],
       entries: [],
       hasMore: false,
       recentlyAdded: [],
-      balanceCentavos: 0,
+      balanceCentavos: WALLET.balanceCentavos,
     }),
     ...handlers,
   };

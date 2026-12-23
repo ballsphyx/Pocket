@@ -42,11 +42,11 @@ const PAGE_CLASSES: Record<NavigationBarForm, string> = {
 
 /** Whether the page may still show something that is gone, or not yet show what is new. */
 function isAboutOutdatedPage(error: CommandError): boolean {
-  const accountFields: Field[] = ["account", "toAccount", "name"];
+  const outdatedFields: Field[] = ["account", "toAccount", "balance", "name"];
   return (
     error.kind === "notFound" ||
     error.kind === "inUse" ||
-    (error.kind === "validation" && error.fields.some(({ field }) => accountFields.includes(field)))
+    (error.kind === "validation" && error.fields.some(({ field }) => outdatedFields.includes(field)))
   );
 }
 

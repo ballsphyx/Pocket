@@ -1,7 +1,12 @@
 import { $, browser, expect } from "@wdio/globals";
 import axe from "axe-core";
 import { Key } from "webdriverio";
-import { startWithAccounts, startWithoutAccounts, startWithoutEntries } from "./support/app";
+import {
+  startWithAccounts,
+  startWithMoney,
+  startWithoutAccounts,
+  startWithoutEntries,
+} from "./support/app";
 import {
   accountRow,
   accountRows,
@@ -117,7 +122,7 @@ describe("Accessibility", () => {
     before(async () => {
       await startWithoutEntries();
       await openIncomeExpense();
-      await logEntry({ type: "Income", amount: "10", category: "Gifts" });
+      await logEntry({ type: "Income", amount: "20", category: "Gifts" });
       await logEntry({ amount: "12.50", category: "Food", note: "Lunch" });
     });
 
@@ -257,7 +262,7 @@ describe("Accessibility", () => {
     it("are met by entries and a confirmation", async () => {
       await pressEscape();
       await dialog("New entry").waitForExist({ reverse: true });
-      await logEntry({ type: "Income", amount: "10", category: "Gifts" });
+      await logEntry({ type: "Income", amount: "20", category: "Gifts" });
       await logEntry({ amount: "12.50", category: "Food", note: "Lunch" });
       await expect(confirmation()).toHaveText(/Expense/);
 
@@ -292,7 +297,7 @@ describe("Accessibility", () => {
         expect(await findAccessibilityProblems()).toEqual(NO_PROBLEMS);
       };
       await startWithAccounts([
-        { name: "Wallet", type: "cash" },
+        { name: "Wallet", type: "cash", startCentavos: 100_000 },
         { name: "GCash", type: "eWallet" },
         { name: "BPI", type: "bank" },
         { name: "Maya", type: "eWallet" },
@@ -343,10 +348,13 @@ describe("Accessibility", () => {
       await startWithoutEntries();
       await openIncomeExpense();
       await openNewEntry();
+      // It is also empty, which the form says at once
+      await expect($("p*=This account is empty.")).toBeDisplayed();
 
       expect(await findAccessibilityProblems()).toEqual(NO_PROBLEMS);
       await pressEscape();
       await dialog("New entry").waitForExist({ reverse: true });
+      await logEntry({ type: "Income", amount: "20", category: "Gifts" });
       await logEntry({ amount: "12.50", category: "Food", note: "Lunch" });
     });
 
@@ -370,7 +378,7 @@ describe("Accessibility", () => {
 
   describe("With the keyboard alone", () => {
     before(async () => {
-      await startWithoutEntries();
+      await startWithMoney();
       await openIncomeExpense();
     });
 
@@ -412,7 +420,7 @@ describe("Accessibility", () => {
       await browser.keys(Key.Enter);
 
       await expect(confirmation()).toHaveText(/Successfully deleted\s+Expense ₱15\.00/);
-      await expect(entryRows()).toBeElementsArrayOfSize(0);
+      await expect(entryRows()).toBeElementsArrayOfSize(1);
       await expect($('section[aria-label="Entries"]')).toBeFocused();
     });
   });
@@ -470,6 +478,7 @@ describe("Accessibility", () => {
 
     it("switches to a transfer, is told about the same account twice, and logs it", async () => {
       await press("Income/Expense");
+      await logEntry({ type: "Income", amount: "1000", category: "Salary", account: "Wallet" });
       await press("Log entry");
       await tabTo("Amount");
       await browser.keys("500");

@@ -5,14 +5,16 @@
       "name": "Wallet",
       "accountType": "cash",
       "balanceCentavos": 48750,
-      "inUseMessage": "Wallet is used by 1 entry and 1 transfer. Move them to another account or delete them first."
+      "inUseMessage": "Wallet is used by 1 entry and 1 transfer. Move them to another account or delete them first.",
+      "emptyMessage": null
     },
     {
       "id": 2,
       "name": "GCash",
       "accountType": "eWallet",
       "balanceCentavos": 150000,
-      "inUseMessage": null
+      "inUseMessage": null,
+      "emptyMessage": null
     }
   ],
   "entries": [

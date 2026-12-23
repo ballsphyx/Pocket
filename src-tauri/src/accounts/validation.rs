@@ -74,6 +74,7 @@ mod tests {
             account_type: AccountType::Cash,
             balance_centavos: 0,
             in_use_message: None,
+            empty_message: None,
         }
     }
 

@@ -36,12 +36,12 @@ async function timeChange(
   return performance.now() - start;
 }
 
-async function waitForBalance() {
+async function waitForBalance(expected: RegExp) {
   await browser.waitUntil(() => totalBalance().isExisting(), {
     interval: 10,
     timeoutMsg: "The balance never appeared",
   });
-  await expect(totalBalance()).toHaveText(/-₱10,000\.00/);
+  await expect(totalBalance()).toHaveText(expected);
 }
 
 describe("With 10,000 entries, 1,000 transfers, and 20 accounts", () => {
@@ -112,8 +112,8 @@ describe("With 10,000 entries, 1,000 transfers, and 20 accounts", () => {
 
   it("shows an added, edited, and deleted account within a second", async () => {
     await openAccounts();
-    await expect(accountRow(1)).toHaveText(/-₱10,000\.00/);
-    await expect(accountRow(2)).toHaveText(/-₱1,000\.00/);
+    await expect(accountRow(1)).toHaveText(/Account 1\s*₱10,000\.00/);
+    await expect(accountRow(2)).toHaveText(/Account 2\s*₱19,000\.00/);
     await expect(accountRow(3)).toHaveText(/₱1,000\.00/);
 
     await openNewAccount();
@@ -151,7 +151,7 @@ describe("With 10,000 entries, 1,000 transfers, and 20 accounts", () => {
   it("shows the home page within a second of choosing it", async () => {
     const start = performance.now();
     await pocketName().click();
-    await waitForBalance();
+    await waitForBalance(/₱30,000\.00/);
     const opening = performance.now() - start;
 
     console.log("Milliseconds:", { opening });
@@ -162,7 +162,7 @@ describe("With 10,000 entries, 1,000 transfers, and 20 accounts", () => {
   // Most builds for tests are slower than the app that people get, so only a chosen one has a limit
   it(`shows the home page ${isAppChosen ? "within 2 seconds of" : "after"} starting`, async () => {
     const startedAt = await restartApp();
-    await waitForBalance();
+    await waitForBalance(/₱30,000\.00/);
     const starting = performance.now() - startedAt;
 
     console.log("Milliseconds:", { starting });
@@ -184,7 +184,7 @@ describe("The first start with 10,000 entries from before accounts existed", () 
               strftime('%Y-%m-%dT%H:%M', '2026-11-01', '+' || number || ' minutes')
        FROM numbers;`,
     );
-    await waitForBalance();
+    await waitForBalance(/-₱10,000\.00/);
     const starting = performance.now() - startedAt;
 
     console.log("Milliseconds:", { starting });

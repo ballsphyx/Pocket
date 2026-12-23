@@ -82,6 +82,13 @@ export function EntryForm({ categories, accounts, entry, onSave, onCancel, ref }
   });
   const { fieldMessages } = form;
 
+  // What a saved expense or transfer already takes from an account can stay, even when nothing is left
+  const alreadyTakesFrom = entry && entry.entryType !== "income" ? entry.accountId : null;
+  const emptyMessage =
+    values.entryType === "income" || accountId === alreadyTakesFrom
+      ? null
+      : accounts.find(({ id }) => id === accountId)?.emptyMessage;
+
   function changeValues(field: Field, changes: Partial<FormValues>) {
     setValues((current) => ({ ...current, ...changes }));
     form.clearFieldMessages(field);
@@ -97,6 +104,10 @@ export function EntryForm({ categories, accounts, entry, onSave, onCancel, ref }
           ? "Now asks for the accounts the money moves from and to, and no category."
           : "Now asks for a category and one account.",
       );
+    }
+    if (entryType === "income") {
+      // Income needs no money in the account
+      form.clearFieldMessages("balance", ...(accountId === null ? [] : ["account" as const]));
     }
   }
 
@@ -136,9 +147,12 @@ export function EntryForm({ categories, accounts, entry, onSave, onCancel, ref }
         label="Amount"
         required
         value={values.amount}
-        onChange={(amount) => changeValues("amount", { amount })}
+        onChange={(amount) => {
+          changeValues("amount", { amount });
+          form.clearFieldMessages("balance");
+        }}
         onPasteRefused={(message) => form.showFieldMessage("amount", message)}
-        error={fieldMessages.amount}
+        error={fieldMessages.amount ?? fieldMessages.balance}
       />
       {values.entryType !== "transfer" && (
         <SelectField
@@ -157,8 +171,11 @@ export function EntryForm({ categories, accounts, entry, onSave, onCancel, ref }
         required
         options={accountOptions}
         value={writeAccountKey(accountId)}
-        onChange={(key) => changeValues("account", { accountId: readAccountKey(key) })}
-        error={fieldMessages.account}
+        onChange={(key) => {
+          changeValues("account", { accountId: readAccountKey(key) });
+          form.clearFieldMessages("balance");
+        }}
+        error={emptyMessage ?? fieldMessages.account}
       />
       {isTransfer && (
         <SelectField

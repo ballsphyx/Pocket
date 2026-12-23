@@ -28,6 +28,9 @@ signing in.
 - Q: What does the home page offer when there are no accounts? → A: The same "Go to Accounts" button as the Income/Expense page.
 - Q: What color does the amount of a transfer have in a notification? → A: None, because it is neither income nor an expense. The design rules now say so.
 - Q: How do the cards on the home page fill their space when there are fewer than 4? → A: Without a gap, in at most two rows. One account fills all of it, two have a row each, and the third of three fills the second row. This replaces the rule that a card is at most half as wide as the Total Balance's.
+- Q: Can an expense be logged to an account with a balance of ₱0.00 or less? → A: No, whatever its type. The form says that the account is empty as soon as it is chosen, and cannot be saved with it.
+- Q: And an expense that is larger than the balance? → A: It is refused too, with the most that the account has.
+- Q: Does this also hold for the account a transfer comes from? → A: Yes. The account it goes to may be empty.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -168,8 +171,9 @@ expense.
    field to fix, and the entered values are kept.
 5. **Given** exactly one account, **When** the user opens the form, **Then** they cannot choose "Transfer", and the
    form says that two accounts are needed for it.
-6. **Given** "Wallet" with ₱200.00, **When** the user transfers ₱300.00 out of it, **Then** the transfer is
-   saved and "Wallet" has -₱100.00, clearly shown as negative.
+6. **Given** "Wallet" with ₱200.00, **When** the user tries to transfer ₱300.00 out of it, **Then** nothing is
+   saved, a message says that it has only ₱200.00, and the entered values are kept. A transfer of ₱200.00 is saved
+   and leaves ₱0.00, after which "Wallet" can no longer be used as "From" but can be used as "To".
 7. **Given** a saved transfer of ₱1,000.00, **When** the user edits it to ₱100.00, or deletes it and confirms,
    **Then** the balances of both accounts are corrected.
 8. **Given** the form is open with "Expense" selected, an amount of 500, the category "Food", the account "BPI",
@@ -220,8 +224,12 @@ and that no balance has changed. Remove an account that was never used, and conf
 - **More than 4 accounts**: the home page shows the first 4 and "See more". The Accounts page shows all of them,
   and scrolls. The Total Balance still includes every account, so the cards alone may not add up to it.
 - **One of the first 4 accounts deleted**: the next account in order takes its place on the home page.
-- **Expense larger than the account's balance**: accepted, like any expense, and the account's balance is
-  negative.
+- **Expense or transfer larger than the account's balance**: refused, with the most that the account has (FR-041).
+- **Only account is empty**: it is still chosen already, so the form says from the start that it is empty. Switching
+  to "Income" removes that message.
+- **Account that is already negative**, for example "Cash" after the upgrade: its saved expenses and transfers can
+  still be corrected, as long as they do not take more from it than before.
+- **Income deleted, lowered, or moved after it was spent**: accepted, and the account's balance is negative.
 - **Entry edited so that both its account and amount change**: the old amount leaves the old account, and the
   new amount goes to the new one.
 - **Transfer dated in the past**: accepted under the same rules as an entry. Balances always include every
@@ -263,7 +271,7 @@ and that no balance has changed. Remove an account that was never used, and conf
   many entries and transfers use it, and that they have to be moved to another account or deleted first.
 - **FR-006**: The balance of an account MUST be calculated, exact to two decimal places, as its income and
   incoming transfers minus its expenses and outgoing transfers. Users MUST NOT be able to set it directly. It
-  MAY be negative. Balances and the Total Balance MUST be exact up to at least ₱11,000,000,000,000.00 above or
+  MAY be negative, although new expenses and transfers cannot make it so (FR-041). Balances and the Total Balance MUST be exact up to at least ₱11,000,000,000,000.00 above or
   below zero, which covers the 11,000 entries and transfers of SC-007 at the largest amount. A negative balance
   MUST have a minus sign everywhere, including the cards, the Accounts page, and the form, so that color is never
   its only sign.
@@ -340,7 +348,8 @@ and that no balance has changed. Remove an account that was never used, and conf
 - **FR-023**: A transfer MUST lower one balance and raise the other by the same amount, as a single action that
   is either fully applied or not applied. It MUST NOT change the Total Balance or count as income or an
   expense.
-- **FR-024**: A transfer that is larger than the balance of the account it comes from MUST be accepted.
+- **FR-024**: A transfer MUST NOT take more than the account it comes from has (FR-041). The account it goes to MAY have
+  any balance.
 - **FR-025**: With fewer than two accounts, users MUST NOT be able to choose "Transfer", and the form MUST say why.
 - **FR-026**: The list on the Income/Expense page MUST include saved transfers, ordered together with entries by
   date and time, newest first, and by most recently added when these are the same. Each transfer MUST show both
@@ -353,6 +362,18 @@ and that no balance has changed. Remove an account that was never used, and conf
 - **FR-028**: "Recently added" on the home page MUST list the 10 most recently added items, entries and transfers
   together, last added first. Transfers MUST look the same there as on the Income/Expense page, except that long
   notes are shortened as for entries and there are no actions on them.
+
+**Enough money**
+
+- **FR-041**: An expense or transfer MUST NOT be saved when it takes more from an account than its balance. This holds for
+  every type of account, and is checked against the saved data at that moment.
+  - When the chosen account has ₱0.00 or less, the form MUST say so beside the account as soon as it is chosen, and
+    saving MUST be refused.
+  - When the account has less than the amount, saving MUST be refused with a message beside the amount that gives the
+    most that can be entered.
+  - When editing, the limit is what the account would have without the saved entry or transfer. An edit that takes no
+    more from the same account than before MUST always be accepted.
+  - Income, deleting, and the account a transfer goes to have no such limit.
 
 **General**
 
@@ -410,6 +431,7 @@ These replace rules in [Log Income and Expenses](../001-log-income-expenses/spec
 | 001 FR-002 and FR-010: the fields of the form, and all of them start empty | There is also an account field, which is already filled in when there is only one account |
 | 001 FR-005: switching the type clears only the category | Still so between income and expense. Switching to or from "Transfer" also changes the account fields (FR-036). |
 | 001 FR-010: a confirmation shows the entry's type and amount in green or red | Still so for income and expenses. For a transfer or an account, see FR-032. |
+| 001 Story 2 and its edge case: an expense that exceeds the income is accepted, and the Total Balance becomes negative | It is refused when the account has less (FR-041). The Total Balance can still become negative when income is deleted or changed. |
 | 001 FR-013: the list shows entries | It shows entries and transfers together |
 | 001 FR-019 and FR-020: what can be edited, and what is shown before deleting | Both include the account. A transfer cannot become income or an expense, or the other way round (FR-037). |
 | 001 FR-030: the "Log" button is always above the list | Only once it is known that there is an account (FR-014) |
@@ -453,8 +475,8 @@ These replace rules in [Log Income and Expenses](../001-log-income-expenses/spec
 - Pocket only records money. It does not connect to banks or e-wallets, and a transfer does not move real money.
 - The three types are fixed. Creating types is out of scope, as are credit cards, loans, and other debts.
 - Account numbers and other bank details are not asked for or stored.
-- Accounts may go below zero, as the Total Balance already can, so that a missing entry never stops users from
-  recording what happened.
+- Users log income before they spend it. Someone who forgot to do so has to log the missing income first (FR-041).
+- Accounts may still go below zero when saved income is deleted or changed, so that mistakes can always be corrected.
 - Money already in an account is logged as income, as in feature 001, accepting that it counts as income in any
   later reports.
 - Archiving or hiding accounts, and moving all entries of an account at once, are out of scope. Entries are moved

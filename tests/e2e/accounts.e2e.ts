@@ -132,7 +132,7 @@ describe("Accounts on the home page", () => {
   describe("with three", () => {
     before(async () => {
       await startWithAccounts([
-        { name: "Wallet", type: "cash" },
+        { name: "Wallet", type: "cash", startCentavos: 10_000 },
         { name: "GCash", type: "eWallet" },
         { name: "BPI", type: "bank" },
       ]);
@@ -141,7 +141,7 @@ describe("Accounts on the home page", () => {
 
     it("shows each beside the Total Balance, smaller than it", async () => {
       await expect(accountCards()).toBeElementsArrayOfSize(3);
-      await expect(accountCard(1)).toHaveText(/Wallet\s*Cash\s*₱0\.00/);
+      await expect(accountCard(1)).toHaveText(/Wallet\s*Cash\s*₱100\.00/);
       await expect(accountCard(2)).toHaveText(/GCash\s*E-wallet\s*₱0\.00/);
       await expect(accountCard(3)).toHaveText(/BPI\s*Bank\s*₱0\.00/);
 
@@ -156,9 +156,9 @@ describe("Accounts on the home page", () => {
       await openIncomeExpense();
       await logEntry({ amount: "30", category: "Food", account: "Wallet" });
       await openHome();
-      await expect(accountCard(1)).toHaveText(/-₱30\.00/);
+      await expect(accountCard(1)).toHaveText(/₱70\.00/);
       await expect(accountCard(2)).toHaveText(/₱0\.00/);
-      await expect(totalBalance()).toHaveText(/-₱30\.00/);
+      await expect(totalBalance()).toHaveText(/₱70\.00/);
 
       await openIncomeExpense();
       await entryRow(1).$("button=Edit").click();
@@ -166,25 +166,25 @@ describe("Accounts on the home page", () => {
       await dialog("Edit entry").$("button=Save changes").click();
       await dialog("Edit entry").waitForExist({ reverse: true });
       await openHome();
-      await expect(accountCard(1)).toHaveText(/-₱45\.00/);
+      await expect(accountCard(1)).toHaveText(/₱55\.00/);
 
       await openIncomeExpense();
       await entryRow(1).$("button=Delete").click();
       await dialog("Delete this entry?").$("button=Delete entry").click();
       await dialog("Delete this entry?").waitForExist({ reverse: true });
       await openHome();
-      await expect(accountCard(1)).toHaveText(/Wallet\s*Cash\s*₱0\.00/);
+      await expect(accountCard(1)).toHaveText(/Wallet\s*Cash\s*₱100\.00/);
     });
 
     it("shows the new balances of both accounts after a transfer", async () => {
       await openIncomeExpense();
-      await logTransfer({ amount: "20", from: "BPI", to: "GCash" });
+      await logTransfer({ amount: "20", from: "Wallet", to: "GCash" });
 
       await openHome();
 
       await expect(accountCard(2)).toHaveText(/₱20\.00/);
-      await expect(accountCard(3)).toHaveText(/-₱20\.00/);
-      await expect(totalBalance()).toHaveText(/₱0\.00/);
+      await expect(accountCard(1)).toHaveText(/₱80\.00/);
+      await expect(totalBalance()).toHaveText(/₱100\.00/);
     });
 
     for (const { width, isBeside } of [
@@ -288,16 +288,16 @@ describe("Correcting accounts", () => {
   before(async () => {
     await startWithAccounts([
       { name: "Gcsh", type: "cash" },
-      { name: "BPI", type: "bank" },
+      { name: "BPI", type: "bank", startCentavos: 20_000 },
       { name: "Maya", type: "eWallet" },
       { name: "Wallet", type: "cash" },
       { name: "Savings", type: "bank" },
     ]);
     await setWindowSize(1000, 760);
     await openIncomeExpense();
+    await logTransfer({ amount: "50", from: "BPI", to: "Gcsh" });
     await logEntry({ amount: "10", category: "Food", account: "Gcsh" });
     await logEntry({ amount: "20", category: "Food", account: "Gcsh" });
-    await logTransfer({ amount: "50", from: "BPI", to: "Gcsh" });
     await openAccounts();
   });
 
@@ -310,14 +310,14 @@ describe("Correcting accounts", () => {
 
     await expect(confirmation()).toHaveText(/Successfully updated\s*GCash/);
     await expect(accountRow(1)).toHaveText(/GCash\s*₱20\.00\s*Cash/);
-    await expect(accountRow(2)).toHaveText(/BPI\s*-₱50\.00\s*Bank/);
+    await expect(accountRow(2)).toHaveText(/BPI\s*₱150\.00\s*Bank/);
     await openIncomeExpense();
-    await expect(entryRow(1)).toHaveText(/BPI → GCash/);
+    await expect(entryRow(1)).toHaveText(/Food.*GCash/s);
     await expect(entryRow(2)).toHaveText(/Food.*GCash/s);
-    await expect(entryRow(3)).toHaveText(/Food.*GCash/s);
+    await expect(entryRow(3)).toHaveText(/BPI → GCash/);
     await openHome();
     await expect(accountCard(1)).toHaveText(/GCash\s*Cash\s*₱20\.00/);
-    await expect(recentRow(1)).toHaveText(/BPI → GCash/);
+    await expect(recentRow(3)).toHaveText(/BPI → GCash/);
     await openAccounts();
   });
 
@@ -383,7 +383,7 @@ describe("Correcting accounts", () => {
 
   it("deletes an account once its entries and transfers are moved or deleted", async () => {
     await openIncomeExpense();
-    await entryRow(1).$("button=Delete").click();
+    await entryRow(3).$("button=Delete").click();
     await button("Delete transfer").click();
     await dialog("Delete this transfer?").waitForExist({ reverse: true });
     for (const position of [1, 2]) {
@@ -399,10 +399,10 @@ describe("Correcting accounts", () => {
     await dialog("Delete this account?").waitForExist({ reverse: true });
 
     await expect(accountRows()).toBeElementsArrayOfSize(3);
-    await expect(accountRow(1)).toHaveText(/BPI\s*-₱30\.00/);
+    await expect(accountRow(1)).toHaveText(/BPI\s*₱170\.00/);
     await openHome();
     await expect(accountCard(1)).toHaveText(/BPI/);
     await openIncomeExpense();
-    await expect(entryRows()).toBeElementsArrayOfSize(2);
+    await expect(entryRows()).toBeElementsArrayOfSize(3);
   });
 });

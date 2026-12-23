@@ -6,6 +6,7 @@
       "message": "A transfer cannot be changed into income or an expense, or the other way round."
     },
     { "field": "amount", "message": "Enter an amount." },
+    { "field": "balance", "message": "This is more than the account has." },
     { "field": "category", "message": "Choose a category." },
     { "field": "account", "message": "Choose an account." },
     { "field": "toAccount", "message": "Choose the account the money goes to." },

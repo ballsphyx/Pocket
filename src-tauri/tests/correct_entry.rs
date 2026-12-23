@@ -4,7 +4,7 @@ mod common;
 
 use std::path::Path;
 
-use common::{ACCOUNT_ID, TestApp, expense_input, insert_account, insert_expenses};
+use common::{ACCOUNT_ID, TestApp, expense_input, insert_account, insert_expenses, insert_income};
 use rusqlite::Connection;
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -112,7 +112,7 @@ fn an_edit_can_remove_the_note_and_keeps_a_cleared_date_and_time() {
 #[test]
 fn an_edit_accepts_an_unchanged_date_and_time_in_the_future() {
     let folder = TempDir::new().unwrap();
-    let app = TestApp::open_with_account(folder.path());
+    let app = TestApp::open_with_money(folder.path());
     insert_expenses(folder.path(), [(1250, "2999-01-01T09:00".to_owned())]);
     let id = &app.list_entries(1, "id")[0];
 
@@ -240,6 +240,9 @@ fn an_edit_moves_the_right_amounts_between_accounts() {
     let folder = TempDir::new().unwrap();
     let app = TestApp::open_with_account(folder.path());
     let gcash = insert_account(folder.path(), "GCash", "eWallet");
+    for account_id in [ACCOUNT_ID, gcash] {
+        insert_income(folder.path(), account_id, 12_000);
+    }
     let entry = app
         .create_entry(expense_input(json!({ "amount": "120" })))
         .unwrap();
@@ -251,12 +254,12 @@ fn an_edit_moves_the_right_amounts_between_accounts() {
             total,
         )
     };
-    assert_eq!(read_balances(), (-12_000, 0, -12_000));
+    assert_eq!(read_balances(), (0, 12_000, 12_000));
 
     for (account_id, amount, expected) in [
-        (gcash, "120", (0, -12_000, -12_000)),
-        (gcash, "50", (0, -5_000, -5_000)),
-        (ACCOUNT_ID, "70", (-7_000, 0, -7_000)),
+        (gcash, "120", (12_000, 0, 12_000)),
+        (gcash, "50", (12_000, 7_000, 19_000)),
+        (ACCOUNT_ID, "70", (5_000, 12_000, 17_000)),
     ] {
         let edited = app
             .update_entry(
@@ -270,7 +273,49 @@ fn an_edit_moves_the_right_amounts_between_accounts() {
     }
 
     app.delete_entry(&entry["id"]).unwrap();
-    assert_eq!(read_balances(), (0, 0, 0));
+    assert_eq!(read_balances(), (12_000, 12_000, 24_000));
+}
+
+#[test]
+fn an_edit_that_takes_more_than_an_account_has_changes_nothing() {
+    let folder = TempDir::new().unwrap();
+    let app = TestApp::open_with_account(folder.path());
+    let gcash = insert_account(folder.path(), "GCash", "eWallet");
+    insert_income(folder.path(), ACCOUNT_ID, 2_000);
+    let expense = app.create_entry(expense_input(json!({}))).unwrap();
+    let before = app.get_overview(100);
+
+    for (input, field) in [
+        (json!({ "amount": "20.01" }), "balance"),
+        (json!({ "accountId": gcash }), "account"),
+    ] {
+        let error = app
+            .update_entry(&expense["id"], expense_input(input))
+            .unwrap_err();
+
+        assert_eq!(error["fields"].as_array().unwrap().len(), 1);
+        assert_eq!(error["fields"][0]["field"], field);
+        assert_eq!(app.get_overview(100), before);
+    }
+
+    // Everything that it had before the expense
+    app.update_entry(&expense["id"], expense_input(json!({ "amount": "20" })))
+        .unwrap();
+    assert_eq!(app.read_account_balance(ACCOUNT_ID), 0);
+}
+
+#[test]
+fn an_expense_of_a_negative_account_can_still_be_corrected() {
+    let folder = TempDir::new().unwrap();
+    let app = TestApp::open_with_account(folder.path());
+    insert_expenses(folder.path(), [(1250, "2026-12-01T09:00".to_owned())]);
+    let id = &app.list_entries(1, "id")[0];
+
+    for (amount, balance) in [("12.50", -1_250), ("5", -500)] {
+        let input = expense_input(json!({ "amount": amount, "note": "Lunch" }));
+        assert_eq!(app.update_entry(id, input).unwrap()["note"], "Lunch");
+        assert_eq!(app.read_account_balance(ACCOUNT_ID), balance);
+    }
 }
 
 #[test]

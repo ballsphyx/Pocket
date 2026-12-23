@@ -34,13 +34,13 @@ POCKET_DATA_DIR=/path/to/an/empty/folder npm run tauri dev
 | 1 | Open the app | Home shows ₱0.00 and says that there are no accounts yet. "Go to Accounts" opens the Accounts page. The bar has "Income/Expense" and "Accounts". |
 | 2 | Open Income/Expense | There is no Log button. The page says that an account is needed, and "Go to Accounts" opens the Accounts page. |
 | 3 | Add "Wallet" as Cash. Then try to add " wallet " | The first is listed with ₱0.00, and a notification names it. The second is refused, because the name is used. |
-| 4 | Open Income/Expense and press Log | "Wallet" is already chosen. "Transfer" cannot be chosen, and the form says why. |
-| 5 | Log income of 5000 | "Wallet" and the Total Balance are ₱5,000.00. The entry shows "Wallet". |
+| 4 | Open Income/Expense and press Log | "Wallet" is already chosen, and the form says that it is empty. Saving an expense is refused. "Transfer" cannot be chosen, and the form says why. |
+| 5 | Switch to Income and log 5000 | The message about the empty account is gone. "Wallet" and the Total Balance are ₱5,000.00. The entry shows "Wallet". |
 | 6 | Look at the home page. Add "GCash" as E-wallet and look again. Then press Log and save without choosing an account | "Wallet" fills the space beside the Total Balance. With "GCash", each has a row of its own. A message asks for an account. |
 | 7 | Enter 500 and a note, choose "Wallet", then switch to Transfer | The amount and note stay, "From" is "Wallet", and "To" is empty |
 | 8 | Choose "Wallet" on both sides and save, then change "To" to "GCash" and save | The first is refused. The second leaves ₱4,500.00 and ₱500.00, with the same Total Balance. |
 | 9 | Look at the list and at the home page | The transfer is first in both, marked as a transfer, with both accounts and no color |
-| 10 | Transfer 600 from "GCash" to "Wallet" | "GCash" has -₱100.00, in red with a minus sign |
+| 10 | Try to transfer 600 from "GCash" to "Wallet", then transfer 500 | The first is refused, because "GCash" has only ₱500.00. The second leaves it with ₱0.00, and it is now called empty as "From" or for an expense, but not as "To". |
 | 11 | Edit that transfer to 100, then delete the other one | Both balances are corrected each time. There is no type switch while editing. |
 | 12 | Edit the income and change its account to "GCash" | The amount moves to "GCash", and the Total Balance stays the same |
 | 13 | Rename "GCash" to "Maya", then look at every page | The new name is everywhere, and no balance has changed |

@@ -14,7 +14,7 @@ const EARLIEST_YEAR: i32 = 1900;
 /// each invalid field once.
 ///
 /// For an edit, `stored` is the entry as it is saved. Its date and time is kept when the user clears both
-/// fields, and is always accepted when unchanged.
+/// fields, and is always accepted when unchanged. The balances of `accounts` include it.
 pub fn validate_entry_input(
     input: &EntryInput,
     accounts: &[Account],
@@ -28,9 +28,18 @@ pub fn validate_entry_input(
         Field::EntryType,
         check_entry_type(input.entry_type, stored_type),
     );
-    let amount_centavos = keep_valid(&mut errors, Field::Amount, parse_amount(&input.amount));
-    let kind_and_account =
-        entry_type.and_then(|entry_type| parse_kind(&mut errors, entry_type, input, accounts));
+    let limit = match entry_type {
+        Some(EntryType::Expense | EntryType::Transfer) => {
+            find_account(accounts, input.account_id).map(|account| find_limit(account, stored))
+        }
+        Some(EntryType::Income) | None => None,
+    };
+    let amount_centavos = keep_valid(&mut errors, Field::Amount, parse_amount(&input.amount))
+        .and_then(|centavos| {
+            keep_valid(&mut errors, Field::Balance, check_balance(centavos, limit))
+        });
+    let kind_and_account = entry_type
+        .and_then(|entry_type| parse_kind(&mut errors, entry_type, input, accounts, limit));
     let note = keep_valid(&mut errors, Field::Note, parse_note(&input.note));
     let occurred_at = keep_valid(
         &mut errors,
@@ -71,17 +80,63 @@ fn check_entry_type(
     }
 }
 
-/// Reads what depends on the type: the category and account, or both accounts of a transfer.
+/// The most centavos that an expense or transfer can take from an account: what it has without the stored
+/// entry. What that one already takes from it is always accepted again, so that it can still be corrected when
+/// the account is negative.
+fn find_limit(account: &Account, stored: Option<&EntryDetails>) -> i64 {
+    let stored_change = stored.map_or(0, |details| details.change_to(account.id));
+    let already_taken = -stored_change.min(0);
+    (account.balance_centavos - stored_change).max(already_taken)
+}
+
+/// An account without anything to take is reported instead of the amount, because no amount would do.
+fn check_balance(centavos: i64, limit: Option<i64>) -> Result<i64, String> {
+    match limit {
+        Some(limit) if limit > 0 && centavos > limit => Err(format!(
+            "This is more than the account has. Enter {} or less, or choose another account.",
+            format_pesos(limit)
+        )),
+        _ => Ok(centavos),
+    }
+}
+
+/// Returns the ID of the account that the money comes from or goes to. `limit` is the most that can be taken
+/// from it, or none for income.
+fn check_account(account: &Account, limit: Option<i64>) -> Result<i64, String> {
+    match limit {
+        Some(..=0) => Err(account.empty_message.clone().unwrap_or_else(|| {
+            "Without this entry, this account is empty. Choose another one.".to_owned()
+        })),
+        _ => Ok(account.id),
+    }
+}
+
+/// Writes an amount above zero like the frontend does, such as ₱1,250.50.
+fn format_pesos(centavos: i64) -> String {
+    let pesos = (centavos / 100).to_string();
+    let mut text = String::from("₱");
+    for (index, digit) in pesos.chars().enumerate() {
+        if index > 0 && (pesos.len() - index).is_multiple_of(3) {
+            text.push(',');
+        }
+        text.push(digit);
+    }
+    format!("{text}.{:02}", centavos % 100)
+}
+
+/// Reads what depends on the type: the category and account, or both accounts of a transfer. `limit` is the
+/// most that can be taken from the account, or none for income.
 fn parse_kind(
     errors: &mut Vec<FieldError>,
     entry_type: EntryType,
     input: &EntryInput,
     accounts: &[Account],
+    limit: Option<i64>,
 ) -> Option<(EntryKind, i64)> {
     let make_kind: fn(Category) -> EntryKind = match entry_type {
         EntryType::Income => |category| EntryKind::Income { category },
         EntryType::Expense => |category| EntryKind::Expense { category },
-        EntryType::Transfer => return parse_transfer(errors, input, accounts),
+        EntryType::Transfer => return parse_transfer(errors, input, accounts, limit),
     };
     let category = keep_valid(
         errors,
@@ -91,7 +146,9 @@ fn parse_kind(
     let account_id = keep_valid(
         errors,
         Field::Account,
-        find_account(accounts, input.account_id).ok_or("Choose an account."),
+        find_account(accounts, input.account_id)
+            .ok_or_else(|| "Choose an account.".to_owned())
+            .and_then(|account| check_account(account, limit)),
     );
     category.map(make_kind).zip(account_id)
 }
@@ -100,21 +157,24 @@ fn parse_transfer(
     errors: &mut Vec<FieldError>,
     input: &EntryInput,
     accounts: &[Account],
+    limit: Option<i64>,
 ) -> Option<(EntryKind, i64)> {
     let account_id = keep_valid(
         errors,
         Field::Account,
-        find_account(accounts, input.account_id).ok_or("Choose the account the money comes from."),
+        find_account(accounts, input.account_id)
+            .ok_or_else(|| "Choose the account the money comes from.".to_owned())
+            .and_then(|account| check_account(account, limit)),
     );
     let to_account_id = keep_valid(
         errors,
         Field::ToAccount,
         match find_account(accounts, input.to_account_id) {
             None => Err("Choose the account the money goes to."),
-            same if same == account_id => {
+            Some(account) if Some(account.id) == input.account_id => {
                 Err("Choose a different account from the one the money comes from.")
             }
-            Some(id) => Ok(id),
+            Some(account) => Ok(account.id),
         },
     );
     to_account_id
@@ -168,9 +228,9 @@ fn parse_category(entry_type: EntryType, key: Option<&str>) -> Result<Category, 
         .ok_or("Choose a category.")
 }
 
-/// The given ID, if there is an account that has it.
-fn find_account(accounts: &[Account], id: Option<i64>) -> Option<i64> {
-    id.filter(|id| accounts.iter().any(|account| account.id == *id))
+/// The account that has the given ID, if there is one.
+fn find_account(accounts: &[Account], id: Option<i64>) -> Option<&Account> {
+    accounts.iter().find(|account| Some(account.id) == id)
 }
 
 fn parse_note(text: &str) -> Result<Option<&str>, &'static str> {
@@ -220,7 +280,7 @@ mod tests {
     use chrono::NaiveDate;
 
     use super::*;
-    use crate::accounts::model::AccountType;
+    use crate::accounts::model::{AccountType, describe_empty};
 
     /// 6:30 PM and 45.5 seconds on December 23, 2026
     fn now() -> NaiveDateTime {
@@ -254,16 +314,23 @@ mod tests {
         }
     }
 
-    fn accounts() -> Vec<Account> {
-        [(1, "Wallet"), (2, "GCash")]
-            .map(|(id, name)| Account {
+    /// "Wallet" and "GCash" with these balances.
+    fn accounts_with(wallet_centavos: i64, gcash_centavos: i64) -> Vec<Account> {
+        [(1, "Wallet", wallet_centavos), (2, "GCash", gcash_centavos)]
+            .map(|(id, name, balance_centavos)| Account {
                 id,
                 name: name.to_owned(),
                 account_type: AccountType::Cash,
-                balance_centavos: 0,
+                balance_centavos,
                 in_use_message: None,
+                empty_message: describe_empty(balance_centavos),
             })
             .into()
+    }
+
+    /// Both with enough for every amount.
+    fn accounts() -> Vec<Account> {
+        accounts_with(MAX_AMOUNT_CENTAVOS, MAX_AMOUNT_CENTAVOS)
     }
 
     fn validate(input: &EntryInput) -> Result<EntryDetails, CommandError> {
@@ -284,7 +351,11 @@ mod tests {
 
     /// The message for each invalid field, in the order reported.
     fn messages_for(input: &EntryInput) -> Vec<(Field, String)> {
-        match validate(input) {
+        messages_in(validate(input))
+    }
+
+    fn messages_in(result: Result<EntryDetails, CommandError>) -> Vec<(Field, String)> {
+        match result {
             Err(CommandError::Validation { fields }) => fields
                 .into_iter()
                 .map(|error| (error.field, error.message))
@@ -735,6 +806,254 @@ mod tests {
             ("1899-12-31", "23:59"),
         ] {
             assert!(validate_edit(date, time).is_err(), "{date} {time}");
+        }
+    }
+
+    const EMPTY: &str = "This account is empty. Choose another one, or log income to it first.";
+    const EMPTY_WITHOUT_ENTRY: &str =
+        "Without this entry, this account is empty. Choose another one.";
+
+    fn too_much(limit: &str) -> String {
+        format!(
+            "This is more than the account has. Enter {limit} or less, or choose another account."
+        )
+    }
+
+    fn income_input() -> EntryInput {
+        EntryInput {
+            entry_type: EntryType::Income,
+            category: Some("salary".to_owned()),
+            ..expense_input()
+        }
+    }
+
+    fn with_amount(amount: &str, input: EntryInput) -> EntryInput {
+        EntryInput {
+            amount: amount.to_owned(),
+            ..input
+        }
+    }
+
+    #[test]
+    fn an_expense_or_transfer_cannot_take_more_than_the_account_has() {
+        // Both take ₱12.50, the transfer from "GCash"
+        for (balance_centavos, expected) in [
+            (-1, Some((Field::Account, EMPTY.to_owned()))),
+            (0, Some((Field::Account, EMPTY.to_owned()))),
+            (1, Some((Field::Balance, too_much("₱0.01")))),
+            (1249, Some((Field::Balance, too_much("₱12.49")))),
+            (1250, None),
+            (1251, None),
+        ] {
+            let expected: Vec<_> = expected.into_iter().collect();
+            for (input, accounts) in [
+                (expense_input(), accounts_with(balance_centavos, 0)),
+                (transfer_input(), accounts_with(0, balance_centavos)),
+            ] {
+                let result = validate_entry_input(&input, &accounts, None, now());
+                assert_eq!(messages_in(result), expected, "{input:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_limit_is_written_with_commas() {
+        for (balance_centavos, limit) in [
+            (99_999, "₱999.99"),
+            (100_000, "₱1,000.00"),
+            (123_456_705, "₱1,234,567.05"),
+        ] {
+            let result = validate_entry_input(
+                &with_amount("999999999.99", expense_input()),
+                &accounts_with(balance_centavos, 0),
+                None,
+                now(),
+            );
+            assert_eq!(messages_in(result), [(Field::Balance, too_much(limit))]);
+        }
+    }
+
+    #[test]
+    fn money_can_always_be_added_to_an_empty_account() {
+        for balance_centavos in [-3_000, 0] {
+            for (input, accounts) in [
+                (income_input(), accounts_with(balance_centavos, 0)),
+                (transfer_input(), accounts_with(balance_centavos, 1250)),
+            ] {
+                assert!(validate_entry_input(&input, &accounts, None, now()).is_ok());
+            }
+        }
+    }
+
+    #[test]
+    fn an_empty_account_is_reported_with_every_other_invalid_field() {
+        let input = EntryInput {
+            category: None,
+            ..with_amount("", expense_input())
+        };
+        let same_account = EntryInput {
+            to_account_id: Some(2),
+            ..transfer_input()
+        };
+        for (input, expected) in [
+            (input, vec![Field::Amount, Field::Category, Field::Account]),
+            (same_account, vec![Field::Account, Field::ToAccount]),
+        ] {
+            let result = validate_entry_input(&input, &accounts_with(0, 0), None, now());
+            let fields: Vec<Field> = messages_in(result)
+                .iter()
+                .map(|(field, _)| *field)
+                .collect();
+            assert_eq!(fields, expected);
+        }
+    }
+
+    /// The balances are those that include the stored entry.
+    #[test]
+    fn an_edit_can_take_what_the_account_has_without_the_stored_entry() {
+        let from_gcash = || EntryInput {
+            account_id: Some(2),
+            ..expense_input()
+        };
+        let to_gcash = || EntryInput {
+            account_id: Some(1),
+            to_account_id: Some(2),
+            ..transfer_input()
+        };
+        let too_much = |limit| Some((Field::Balance, too_much(limit)));
+        let empty = |message: &str| Some((Field::Account, message.to_owned()));
+        // Every stored amount is ₱12.50
+        for (name, stored, wallet, gcash, input, expected) in [
+            ("same", expense_input(), 0, 0, expense_input(), None),
+            (
+                "less",
+                expense_input(),
+                0,
+                0,
+                with_amount("5", expense_input()),
+                None,
+            ),
+            (
+                "more, still there",
+                expense_input(),
+                100,
+                0,
+                with_amount("13.50", expense_input()),
+                None,
+            ),
+            (
+                "more",
+                expense_input(),
+                100,
+                0,
+                with_amount("13.51", expense_input()),
+                too_much("₱13.50"),
+            ),
+            // The account was negative before this rule, or since its income was deleted
+            (
+                "same, negative",
+                expense_input(),
+                -50_000,
+                0,
+                expense_input(),
+                None,
+            ),
+            (
+                "more, negative",
+                expense_input(),
+                -50_000,
+                0,
+                with_amount("12.51", expense_input()),
+                too_much("₱12.50"),
+            ),
+            ("moved", expense_input(), 0, 1250, from_gcash(), None),
+            (
+                "moved, too much",
+                expense_input(),
+                0,
+                1249,
+                from_gcash(),
+                too_much("₱12.49"),
+            ),
+            (
+                "moved to an empty one",
+                expense_input(),
+                0,
+                0,
+                from_gcash(),
+                empty(EMPTY),
+            ),
+            (
+                "income stays",
+                income_input(),
+                -50_000,
+                0,
+                income_input(),
+                None,
+            ),
+            (
+                "income to expense",
+                income_input(),
+                2500,
+                0,
+                expense_input(),
+                None,
+            ),
+            (
+                "income to expense, too much",
+                income_input(),
+                2499,
+                0,
+                expense_input(),
+                too_much("₱12.49"),
+            ),
+            (
+                "income to expense, nothing else",
+                income_input(),
+                1250,
+                0,
+                expense_input(),
+                empty(EMPTY_WITHOUT_ENTRY),
+            ),
+            (
+                "income to expense, negative",
+                income_input(),
+                -1,
+                0,
+                expense_input(),
+                empty(EMPTY),
+            ),
+            (
+                "same transfer",
+                transfer_input(),
+                1250,
+                -50_000,
+                transfer_input(),
+                None,
+            ),
+            (
+                "transfer turned around",
+                transfer_input(),
+                2500,
+                0,
+                to_gcash(),
+                None,
+            ),
+            (
+                "transfer turned around, nothing else",
+                transfer_input(),
+                1250,
+                0,
+                to_gcash(),
+                empty(EMPTY_WITHOUT_ENTRY),
+            ),
+        ] {
+            let stored = validate(&stored).unwrap();
+
+            let result =
+                validate_entry_input(&input, &accounts_with(wallet, gcash), Some(&stored), now());
+
+            assert_eq!(messages_in(result), Vec::from_iter(expected), "{name}");
         }
     }
 

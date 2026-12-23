@@ -37,7 +37,7 @@ stays the same. No other index is needed for the expected number of rows.
 
 ## Balances
 
-Derived, never stored, in whole centavos. They may be negative.
+Derived, never stored, in whole centavos. They may be negative, but no new expense or transfer makes them so.
 
 ```text
 balance of an account = its income - its expenses + transfers into it - transfers out of it
@@ -70,6 +70,8 @@ Every rule is checked in Rust, and every invalid field is reported at once.
 | Account | Name | Surrounding spaces removed, and each run of spaces or line breaks inside made one space; then 1 to 50 Unicode code points; not the name of another account, ignoring case. An account's own name is accepted when editing it. | FR-002 |
 | Account | Type | One of the three | FR-001 |
 | Entry, transfer | Account | An account that exists | FR-012, FR-022 |
+| Expense, transfer | Account | Has more than ₱0.00 without the stored entry, or is the one that the stored expense or transfer already takes from | FR-041 |
+| Expense, transfer | Amount | At most what the account has without the stored entry, or what the stored one already takes from the same account | FR-041 |
 | Transfer | To account | An account that exists, different from the other one | FR-022 |
 | Income, expense | Category | As before. Ignored for a transfer. | |
 | Any edit | Type | Income and expense can change into each other. A transfer stays a transfer. | FR-037 |
@@ -111,3 +113,4 @@ Switching the type in the Log form (FR-036):
 | Transfer | Income or expense | "To" | "From" becomes the account |
 
 Error messages of the category and account fields are cleared when switching to or from "Transfer". The others stay.
+Messages about too little money are cleared when switching to "Income", which needs none.

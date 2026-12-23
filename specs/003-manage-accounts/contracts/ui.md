@@ -58,6 +58,7 @@ about 928 pixels with the full bar, and of 768 pixels with the strip.
 | Accounts page without accounts | You have no accounts yet. Add one for your cash, each e-wallet, and each bank account. |
 | Income/Expense without accounts | You need an account before you can log an entry. Button: "Go to Accounts" |
 | Log form, account field | Label "Account", with "Choose an account". Each option shows the balance, such as "GCash (₱900.00)". |
+| Log form, below an empty account of an expense or below "From" | This account is empty. Choose another one, or log income to it first. |
 | Log form, transfer fields | Labels "From" and "To", both with "Choose an account" |
 | Log form, fewer than two accounts | To log a transfer, you need at least two accounts. |
 | Log form, only for screen readers, after switching to "Transfer" | Now asks for the accounts the money moves from and to, and no category. |
@@ -78,6 +79,11 @@ The dialogs for transfers are titled "New entry", "Edit transfer", and "Delete t
 ## Behavior
 
 - "Log" opens the form on "Expense". The account is empty, or already chosen when there is only one.
+- An account with ₱0.00 or less can be chosen for an expense or as "From", but its message appears at once, and saving
+  is refused. The message goes away when another account or "Income" is chosen. An edit does not show it for the
+  account that the saved expense or transfer already takes from.
+- The message for an amount that is more than the account has appears below the amount after trying to save. It goes
+  away when the amount or the account changes, or "Income" is chosen.
 - Without accounts, "Go to Accounts" replaces the "Log" button and is the page's main action. It is also the main
   action of the home page then.
 - While accounts are loading or could not be loaded, neither "Log" nor "Go to Accounts" is shown on any page. After

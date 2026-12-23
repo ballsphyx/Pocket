@@ -68,7 +68,12 @@ describe("The home page", () => {
 
     it("shows a negative balance", async () => {
       await openIncomeExpense();
-      await logEntry({ amount: "2017.50", category: "Housing" });
+      await logEntry({ amount: "1987.50", category: "Housing", date: "2026-02-01", time: "08:00" });
+      // The income was less than what is already spent
+      await entryRow(1).$("button=Edit").click();
+      await field("Amount").setValue("1970");
+      await dialog("Edit entry").$("button=Save changes").click();
+      await dialog("Edit entry").waitForExist({ reverse: true });
 
       await openHome();
 
@@ -78,8 +83,9 @@ describe("The home page", () => {
     it("shortens a long note to 2 lines, which Income/Expense shows in full", async () => {
       await openIncomeExpense();
       await logEntry({
+        type: "Income",
         amount: "1",
-        category: "Food",
+        category: "Gifts",
         note: "A long note about dinner. ".repeat(20).slice(0, 499).padEnd(500, "."),
       });
       expect(await countLines('section[aria-label="Entries"] li p.whitespace-pre-line')).toBeGreaterThan(2);
@@ -90,11 +96,11 @@ describe("The home page", () => {
     });
   });
 
-  describe("with 12 entries of ₱1.00", () => {
-    before(() => startWithExpenses(12));
+  describe("with ₱100.00 and then 12 expenses of ₱1.00", () => {
+    before(() => startWithExpenses(12, 100, 10_000));
 
     it("opens with the balance of them all and the 10 added last", async () => {
-      await expect(totalBalance()).toHaveText(/-₱12\.00/);
+      await expect(totalBalance()).toHaveText(/₱88\.00/);
       await expect(recentRows()).toBeElementsArrayOfSize(10);
       await expect(recentRow(1)).toHaveText(
         expect.stringContaining(formatDateTime("2026-11-01T00:11")),
@@ -110,7 +116,7 @@ describe("The home page", () => {
 
       await openHome();
 
-      await expect(totalBalance()).toHaveText(/-₱17\.00/);
+      await expect(totalBalance()).toHaveText(/₱83\.00/);
       await expect(recentRows()).toBeElementsArrayOfSize(10);
       await expect(recentRow(1)).toHaveText(
         expect.stringContaining(formatDateTime("2025-01-31T08:00")),
@@ -130,7 +136,7 @@ describe("The home page", () => {
 
       await openHome();
 
-      await expect(totalBalance()).toHaveText(/-₱19\.00/);
+      await expect(totalBalance()).toHaveText(/₱81\.00/);
       await expect(recentRow(2)).toHaveText(/₱3\.00/);
     });
 
@@ -142,7 +148,7 @@ describe("The home page", () => {
 
       await openHome();
 
-      await expect(totalBalance()).toHaveText(/-₱16\.00/);
+      await expect(totalBalance()).toHaveText(/₱84\.00/);
       await expect(recentRows()).toBeElementsArrayOfSize(10);
       await expect(recentRow(2)).toHaveText(
         expect.stringContaining(formatDateTime("2026-11-01T00:10")),
@@ -155,7 +161,7 @@ describe("The home page", () => {
 
       await restartApp();
 
-      await expect(totalBalance()).toHaveText(/-₱16\.00/);
+      await expect(totalBalance()).toHaveText(/₱84\.00/);
       expect(await readRows()).toEqual(before);
     });
   });
@@ -234,7 +240,7 @@ describe("The home page", () => {
 
     it("shows a notification below the header, without covering it", async () => {
       await openIncomeExpense();
-      await logEntry({ amount: "999999999.99", category: "Entertainment" });
+      await logEntry({ type: "Income", amount: "999999999.99", category: "Investments" });
       await expect(confirmation()).toHaveText(/Successfully logged/);
 
       const [header, notification] = await measure("header", '[role="status"] > *');

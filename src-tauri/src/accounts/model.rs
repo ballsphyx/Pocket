@@ -10,6 +10,14 @@ pub struct Account {
     pub balance_centavos: i64,
     /// Why it cannot be deleted, or none if it can.
     pub in_use_message: Option<String>,
+    /// Why no expense or transfer can take money from it, or none if one can.
+    pub empty_message: Option<String>,
+}
+
+/// Says that there is nothing to take from an account with this balance, or nothing if there is.
+pub fn describe_empty(balance_centavos: i64) -> Option<String> {
+    (balance_centavos <= 0)
+        .then(|| "This account is empty. Choose another one, or log income to it first.".to_owned())
 }
 
 /// Says how many entries and transfers use an account, or nothing if none do.
@@ -118,6 +126,21 @@ mod tests {
     }
 
     #[test]
+    fn an_account_is_empty_without_at_least_a_centavo() {
+        let message = "This account is empty. Choose another one, or log income to it first.";
+        for balance_centavos in [0, -1, -3_000] {
+            assert_eq!(
+                describe_empty(balance_centavos).as_deref(),
+                Some(message),
+                "{balance_centavos}"
+            );
+        }
+        for balance_centavos in [1, 90_000] {
+            assert_eq!(describe_empty(balance_centavos), None, "{balance_centavos}");
+        }
+    }
+
+    #[test]
     fn a_saved_account_matches_the_shared_example() {
         let account = Account {
             id: 1,
@@ -125,6 +148,7 @@ mod tests {
             account_type: AccountType::EWallet,
             balance_centavos: -3_000,
             in_use_message: describe_use("GCash", 3, 1),
+            empty_message: describe_empty(-3_000),
         };
 
         let expected: Value =

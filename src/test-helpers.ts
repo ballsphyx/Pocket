@@ -8,6 +8,7 @@ export const WALLET: Account = {
   accountType: "cash",
   balanceCentavos: 20_000,
   inUseMessage: null,
+  emptyMessage: null,
 };
 export const GCASH: Account = {
   id: 2,
@@ -15,7 +16,17 @@ export const GCASH: Account = {
   accountType: "eWallet",
   balanceCentavos: 90_000,
   inUseMessage: null,
+  emptyMessage: null,
 };
+
+/** The same account without any money, or with less than none. */
+export function makeEmpty(account: Account, balanceCentavos = 0): Account {
+  return {
+    ...account,
+    balanceCentavos,
+    emptyMessage: "This account is empty. Choose another one, or log income to it first.",
+  };
+}
 
 /** Escape as a browser reports it to the dialog on top. jsdom does not do this for key presses. */
 export function pressEscape() {

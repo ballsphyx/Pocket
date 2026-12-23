@@ -12,7 +12,7 @@ use std::process::{Command, Stdio};
 use std::thread;
 use std::time::Duration;
 
-use common::{ACCOUNT_ID, TestApp, expense_input, insert_account};
+use common::{ACCOUNT_ID, TestApp, expense_input, insert_account, insert_income};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
@@ -23,6 +23,8 @@ const REPORT: &str = "finished change ";
 const ROUNDS: u64 = 12;
 /// The account that is added after the one with `ACCOUNT_ID`.
 const OTHER_ACCOUNT_ID: i64 = ACCOUNT_ID + 1;
+/// What both accounts start with, which is more than all changes together can take.
+const START_CENTAVOS: i64 = 99_999_999_999;
 
 /// The input for the entry or transfer that is changed, where every value depends on the version.
 fn input_for(version: u64) -> Value {
@@ -93,10 +95,10 @@ fn expected_entries(finished_changes: u64) -> Vec<Value> {
     })]
 }
 
-/// The balances that these entries and transfers give the two accounts.
+/// The balances that these entries and transfers give the two accounts, with what they started with.
 fn add_up_balances(entries: &[Value]) -> [i64; 2] {
     [ACCOUNT_ID, OTHER_ACCOUNT_ID].map(|account_id| {
-        entries
+        let changes: i64 = entries
             .iter()
             .map(|entry| {
                 let centavos = entry["amountCentavos"].as_i64().unwrap();
@@ -108,7 +110,8 @@ fn add_up_balances(entries: &[Value]) -> [i64; 2] {
                     _ => 0,
                 }
             })
-            .sum()
+            .sum();
+        START_CENTAVOS + changes
     })
 }
 
@@ -145,6 +148,9 @@ fn make_changes_until_stopped() {
     let make_change = if std::env::var_os(ACCOUNTS_VARIABLE).is_some() {
         change_account
     } else {
+        for account_id in [ACCOUNT_ID, OTHER_ACCOUNT_ID] {
+            insert_income(folder, account_id, START_CENTAVOS);
+        }
         make_change
     };
     let mut finished_changes = 0;
@@ -198,15 +204,22 @@ fn a_change_is_fully_applied_or_not_applied_when_the_app_is_stopped() {
 
         let app = TestApp::open(folder.path());
         let mut overview = app.get_overview(100);
-        for entry in overview["entries"].as_array_mut().unwrap() {
+        let entries = overview["entries"].as_array_mut().unwrap();
+        for entry in entries.iter_mut() {
             entry.as_object_mut().unwrap().remove("id");
         }
+        // The last two are what the accounts started with
+        let started_with = entries.split_off(entries.len() - 2);
+        assert!(
+            started_with
+                .iter()
+                .all(|entry| entry["amountCentavos"] == START_CENTAVOS)
+        );
 
         let possible = [expected_entries(finished), expected_entries(finished + 1)];
-        let entries = overview["entries"].as_array().unwrap();
         println!("stopped after {finished} changes");
         assert!(
-            possible.contains(entries),
+            possible.contains(&*entries),
             "after {finished} changes the entries were {entries:?}"
         );
 

@@ -4,7 +4,7 @@ mod common;
 
 use std::path::Path;
 
-use common::{TestApp, expense_input, insert_account};
+use common::{TestApp, expense_input, insert_account, insert_income};
 use rusqlite::Connection;
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -140,6 +140,16 @@ fn log_expense(app: &TestApp, account_id: &Value) -> Value {
         .clone()
 }
 
+fn log_income(app: &TestApp, account_id: &Value) -> Value {
+    app.create_entry(income_input(account_id)).unwrap()["id"].clone()
+}
+
+fn income_input(account_id: &Value) -> Value {
+    expense_input(json!({
+        "entryType": "income", "category": "salary", "accountId": account_id,
+    }))
+}
+
 fn log_transfer(app: &TestApp, from: &Value, to: &Value) -> Value {
     let input = json!({ "entryType": "transfer", "accountId": from, "toAccountId": to });
     app.create_entry(expense_input(input)).unwrap()["id"].clone()
@@ -157,9 +167,10 @@ fn in_use(message: &str) -> Value {
 fn an_edit_changes_only_the_name_and_type() {
     let folder = TempDir::new().unwrap();
     let (app, gcash, bpi) = open_with_two_accounts(folder.path());
+    insert_income(folder.path(), gcash.as_i64().unwrap(), 5_000);
     log_expense(&app, &gcash);
-    log_transfer(&app, &bpi, &gcash);
     log_transfer(&app, &gcash, &bpi);
+    log_transfer(&app, &bpi, &gcash);
     let before = app.get_overview(100);
 
     let edited = app
@@ -172,9 +183,10 @@ fn an_edit_changes_only_the_name_and_type() {
             "id": gcash,
             "name": "Maya Wallet",
             "accountType": "bank",
-            "balanceCentavos": -1_250,
-            "inUseMessage": "Maya Wallet is used by 1 entry and 2 transfers. \
+            "balanceCentavos": 3_750,
+            "inUseMessage": "Maya Wallet is used by 2 entries and 2 transfers. \
                              Move them to another account or delete them first.",
+            "emptyMessage": null,
         })
     );
     let mut expected = before;
@@ -225,9 +237,9 @@ fn an_unused_account_is_deleted_for_good() {
 fn an_account_in_use_is_not_deleted_until_nothing_uses_it() {
     let folder = TempDir::new().unwrap();
     let (app, gcash, bpi) = open_with_two_accounts(folder.path());
-    let entry = log_expense(&app, &gcash);
-    // Together with the expense, this leaves a balance of ₱0.00
-    let transfer = log_transfer(&app, &bpi, &gcash);
+    let entry = log_income(&app, &gcash);
+    // Together with the income, this leaves a balance of ₱0.00
+    let transfer = log_transfer(&app, &gcash, &bpi);
     assert_eq!(app.read_account_balance(gcash.as_i64().unwrap()), 0);
     let before = app.get_overview(100);
 
@@ -251,8 +263,7 @@ fn an_account_in_use_is_not_deleted_until_nothing_uses_it() {
     );
 
     // Moved to another account, and deleted
-    app.update_entry(&entry, expense_input(json!({ "accountId": bpi })))
-        .unwrap();
+    app.update_entry(&entry, income_input(&bpi)).unwrap();
     app.delete_entry(&transfer).unwrap();
     assert_eq!(list_accounts(&app)[0]["inUseMessage"], Value::Null);
     assert_eq!(app.delete_account(&gcash), Ok(Value::Null));
@@ -296,6 +307,7 @@ fn a_change_that_cannot_be_stored_leaves_the_account_as_it_was() {
 fn an_entry_cannot_use_an_account_that_another_window_has_just_deleted() {
     let folder = TempDir::new().unwrap();
     let (app, gcash, bpi) = open_with_two_accounts(folder.path());
+    insert_income(folder.path(), bpi.as_i64().unwrap(), 5_000);
     let saved = log_expense(&app, &bpi);
     let other_window = TestApp::open(folder.path());
     other_window.delete_account(&gcash).unwrap();
@@ -328,7 +340,7 @@ fn an_account_that_another_window_has_just_used_cannot_be_deleted() {
     let (app, gcash, _) = open_with_two_accounts(folder.path());
     assert_eq!(list_accounts(&app)[0]["inUseMessage"], Value::Null);
     let other_window = TestApp::open(folder.path());
-    log_expense(&other_window, &gcash);
+    log_income(&other_window, &gcash);
 
     let error = app.delete_account(&gcash).unwrap_err();
 

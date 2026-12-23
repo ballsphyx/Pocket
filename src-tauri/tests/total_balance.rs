@@ -6,9 +6,10 @@ use common::{TestApp, expense_input, insert_expenses};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
-fn log_income(app: &TestApp, amount: &str) {
+/// Returns the ID of the saved income.
+fn log_income(app: &TestApp, amount: &str) -> Value {
     let input = json!({ "entryType": "income", "amount": amount, "category": "salary" });
-    app.create_entry(expense_input(input)).unwrap();
+    app.create_entry(expense_input(input)).unwrap()["id"].clone()
 }
 
 fn log_expense(app: &TestApp, amount: &str) {
@@ -42,12 +43,13 @@ fn it_is_income_minus_expenses_and_survives_a_restart() {
 }
 
 #[test]
-fn it_is_negative_when_expenses_exceed_income() {
+fn it_is_negative_when_income_is_deleted_after_it_was_spent() {
     let folder = TempDir::new().unwrap();
     let app = TestApp::open_with_account(folder.path());
 
-    log_income(&app, "100");
-    log_expense(&app, "130");
+    let income = log_income(&app, "100");
+    log_expense(&app, "30");
+    app.delete_entry(&income).unwrap();
 
     assert_eq!(read_balance(&app), -3_000);
 }

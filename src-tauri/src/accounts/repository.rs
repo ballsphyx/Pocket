@@ -2,7 +2,7 @@
 
 use rusqlite::{Connection, Row, TransactionBehavior, params};
 
-use super::model::{Account, AccountDetails, AccountType, describe_use};
+use super::model::{Account, AccountDetails, AccountType, describe_empty, describe_use};
 use super::validation::make_name_key;
 use crate::database::read_known_text;
 use crate::error::CommandError;
@@ -27,6 +27,7 @@ pub fn insert_account(
         account_type,
         balance_centavos: 0,
         in_use_message: None,
+        empty_message: describe_empty(0),
     })
 }
 
@@ -105,11 +106,13 @@ pub fn read_accounts(connection: &Connection) -> Result<Vec<Account>, rusqlite::
 
 fn read_account(row: &Row<'_>) -> Result<Account, rusqlite::Error> {
     let name: String = row.get("name")?;
+    let balance_centavos = row.get("balance_centavos")?;
     Ok(Account {
         id: row.get("id")?,
         account_type: read_known_text(row, "account_type", AccountType::from_key)?,
-        balance_centavos: row.get("balance_centavos")?,
+        balance_centavos,
         in_use_message: describe_use(&name, row.get("entry_count")?, row.get("transfer_count")?),
+        empty_message: describe_empty(balance_centavos),
         name,
     })
 }

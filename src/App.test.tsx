@@ -829,6 +829,35 @@ describe("App", () => {
         expect(amount).toHaveValue("5");
       },
     );
+
+    it("shows its new balance when it no longer has enough for the amount", async () => {
+      const message =
+        "This is more than the account has. Enter ₱50.00 or less, or choose another account.";
+      const getOverview = vi
+        .fn()
+        .mockReturnValueOnce(overviewWith([WALLET], []))
+        .mockReturnValueOnce(overviewWith([{ ...WALLET, balanceCentavos: 5_000 }], []));
+      mockCommands({
+        get_overview: getOverview,
+        create_entry: () =>
+          Promise.reject({ kind: "validation", fields: [{ field: "balance", message }] }),
+      });
+      render(<App />);
+      await openIncomeExpense();
+      await openNewEntry();
+      const amount = screen.getByRole("textbox", { name: "Amount" });
+      await userEvent.type(amount, "100");
+
+      await userEvent.click(screen.getByRole("button", { name: "Save expense" }));
+
+      await vi.waitFor(() =>
+        expect(screen.getByRole("combobox", { name: "Account" })).toHaveDisplayValue(
+          "Wallet (₱50.00)",
+        ),
+      );
+      expect(amount).toHaveAccessibleDescription(message);
+      expect(amount).toHaveValue("100");
+    });
   });
 
   describe("the accounts on the home page", () => {

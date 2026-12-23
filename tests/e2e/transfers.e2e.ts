@@ -116,10 +116,43 @@ describe("Transfers between two accounts", () => {
     await closeWithoutSaving();
   });
 
-  it("can take more than an account has", async () => {
-    await logTransfer({ amount: "1300", from: "Wallet", to: "BPI" });
+  it("can take everything that an account has, but no more", async () => {
+    await openNewEntry();
+    await chooseType("Transfer");
+    await field("Amount").setValue("1200.01");
+    await chooseOption("From", "Wallet");
+    await chooseOption("To", "BPI");
+    await button("Save transfer").click();
 
-    await expectBalances("₱5,300.00", "-₱100.00");
+    await expect(
+      $("p=This is more than the account has. Enter ₱1,200.00 or less, or choose another account."),
+    ).toBeDisplayed();
+    await expect(field("Amount")).toBeFocused();
+    await expect(entryRows()).toBeElementsArrayOfSize(5);
+
+    await field("Amount").setValue("1200");
+    await button("Save transfer").click();
+    await dialog("New entry").waitForExist({ reverse: true });
+    await expectBalances("₱5,200.00", "₱0.00");
+  });
+
+  it("cannot come from an empty account, but can go to one", async () => {
+    const message = $("p=This account is empty. Choose another one, or log income to it first.");
+    await openNewEntry();
+    await chooseType("Transfer");
+    await field("Amount").setValue("5");
+    await chooseOption("To", "Wallet");
+    await expect(message).not.toBeExisting();
+
+    await chooseOption("From", "Wallet");
+    await expect(message).toBeDisplayed();
+    await chooseOption("To", "BPI");
+    await button("Save transfer").click();
+
+    await expect(field("From")).toBeFocused();
+    await expect(message).toBeDisplayed();
+    await expect(entryRows()).toBeElementsArrayOfSize(6);
+    await closeWithoutSaving();
   });
 
   it("corrects both balances when it is edited, also after a restart", async () => {
@@ -197,7 +230,7 @@ describe("Transfers between two accounts", () => {
 
 describe("A transfer after 10 entries", () => {
   it("is first on the home page, where the entry added first is no longer listed", async () => {
-    await startWithExpenses(10);
+    await startWithExpenses(10, 100, 10_000);
     await expect(recentRow(10)).toHaveText(/Nov 1, 2026, 12:00 AM/);
     await openAccounts();
     await addAccount({ name: "GCash", type: "E-wallet" });

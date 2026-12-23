@@ -44,12 +44,14 @@ export async function startWithoutAccounts() {
 export interface SavedAccount {
   name: string;
   type: "cash" | "eWallet" | "bank";
+  /** Income that it starts with, so that money can be taken from it. That is an entry too, and the oldest. */
+  startCentavos?: number;
 }
 
 /** The only account of most tests. The form chooses it by itself. */
 const WALLET: SavedAccount = { name: "Wallet", type: "cash" };
 
-/** Opens the app with these accounts and no entries. */
+/** Opens the app with these accounts, and no entries except for the money they start with. */
 export function startWithAccounts(accounts: SavedAccount[]) {
   return startWithDatabase((database) => insertAccounts(database, accounts));
 }
@@ -57,6 +59,11 @@ export function startWithAccounts(accounts: SavedAccount[]) {
 /** Opens the app with one account and no entries. */
 export function startWithoutEntries() {
   return startWithAccounts([WALLET]);
+}
+
+/** Opens the app with one account that has ₱1,000.00, which came from its only entry. */
+export function startWithMoney() {
+  return startWithAccounts([{ ...WALLET, startCentavos: 100_000 }]);
 }
 
 /** Opens the app with a database that the app itself created and `fill` added to. */
@@ -77,8 +84,15 @@ function insertAccounts(database: DatabaseSync, accounts: SavedAccount[]) {
   const insertion = database.prepare(
     "INSERT INTO accounts (name, name_key, account_type) VALUES (?, ?, ?)",
   );
-  for (const { name, type } of accounts) {
-    insertion.run(name, name.toLowerCase(), type);
+  const incomeInsertion = database.prepare(
+    `INSERT INTO entries (entry_type, amount_centavos, account_id, category, occurred_at)
+     VALUES ('income', ?, ?, 'other', '2020-01-01T00:00')`,
+  );
+  for (const { name, type, startCentavos } of accounts) {
+    const { lastInsertRowid } = insertion.run(name, name.toLowerCase(), type);
+    if (startCentavos !== undefined) {
+      incomeInsertion.run(startCentavos, lastInsertRowid);
+    }
   }
 }
 
@@ -115,10 +129,13 @@ export function changeDatabase(sql: string) {
   database.close();
 }
 
-/** Opens the app with many equal expenses, one for each minute since midnight on November 1. */
-export function startWithExpenses(count: number, amountCentavos = 100) {
+/**
+ * Opens the app with many equal expenses, one for each minute since midnight on November 1. The account is negative
+ * unless it starts with enough money, which is then one more entry.
+ */
+export function startWithExpenses(count: number, amountCentavos = 100, startCentavos?: number) {
   return startWithDatabase((database) => {
-    insertAccounts(database, [WALLET]);
+    insertAccounts(database, [{ ...WALLET, startCentavos }]);
     insertExpenses(database, count, amountCentavos);
   });
 }
@@ -128,7 +145,7 @@ export const LARGE_HISTORY = { expenses: 10_000, transfers: 1_000, accounts: 20 
 
 /**
  * Opens the app with `LARGE_HISTORY`. Each expense is ₱1.00 from the first account. The transfers are older,
- * and each moves ₱1.00 from the second account to the third.
+ * and each moves ₱1.00 from the second account to the third. These first two accounts start with ₱20,000.00.
  */
 export function startWithLargeHistory() {
   return startWithDatabase((database) => {
@@ -137,6 +154,7 @@ export function startWithLargeHistory() {
       Array.from({ length: LARGE_HISTORY.accounts }, (_, index) => ({
         name: `Account ${index + 1}`,
         type: "bank" as const,
+        startCentavos: index < 2 ? 2_000_000 : undefined,
       })),
     );
     database

@@ -53,6 +53,8 @@ export interface Account {
   balanceCentavos: number;
   /** Why it cannot be deleted, or null if it can. */
   inUseMessage: string | null;
+  /** Why no expense or transfer can take money from it, or null if one can. */
+  emptyMessage: string | null;
 }
 
 export interface AccountInput {
@@ -82,6 +84,8 @@ export type Categories = Record<IncomeOrExpense["entryType"], CategoryOption[]>;
 export type Field =
   | "entryType"
   | "amount"
+  /** The amount, when the account has less than that. */
+  | "balance"
   | "category"
   | "account"
   | "toAccount"

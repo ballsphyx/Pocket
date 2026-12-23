@@ -25,6 +25,8 @@ pub struct FieldError {
 pub enum Field {
     EntryType,
     Amount,
+    /// The amount, when the account has less than that.
+    Balance,
     Category,
     Account,
     ToAccount,
@@ -82,6 +84,7 @@ mod tests {
                     "A transfer cannot be changed into income or an expense, or the other way round.",
                 ),
                 field_error(Field::Amount, "Enter an amount."),
+                field_error(Field::Balance, "This is more than the account has."),
                 field_error(Field::Category, "Choose a category."),
                 field_error(Field::Account, "Choose an account."),
                 field_error(Field::ToAccount, "Choose the account the money goes to."),

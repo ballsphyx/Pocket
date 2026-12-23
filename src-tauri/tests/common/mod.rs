@@ -18,6 +18,9 @@ use tauri::{App, Manager, WebviewWindow, WebviewWindowBuilder};
 /// The ID of the account that `TestApp::open_with_account` adds.
 pub const ACCOUNT_ID: i64 = 1;
 
+/// What the account that `TestApp::open_with_money` adds starts with.
+pub const OPENING_CENTAVOS: i64 = 100_000;
+
 pub struct TestApp {
     webview: WebviewWindow<MockRuntime>,
     // Commands stop working once the app is dropped
@@ -43,6 +46,14 @@ impl TestApp {
         // The app creates its database the first time it reads it
         app.get_overview(1);
         assert_eq!(insert_account(data_folder, "Wallet", "cash"), ACCOUNT_ID);
+        app
+    }
+
+    /// The same, with ₱1,000.00 of income in the account, so that expenses can be logged. That is an entry
+    /// too, and always the oldest.
+    pub fn open_with_money(data_folder: &Path) -> Self {
+        let app = Self::open_with_account(data_folder);
+        insert_income(data_folder, ACCOUNT_ID, OPENING_CENTAVOS);
         app
     }
 
@@ -154,6 +165,19 @@ pub fn insert_account(data_folder: &Path, name: &str, account_type: &str) -> i64
         )
         .unwrap();
     connection.last_insert_rowid()
+}
+
+/// Adds income straight to the database, dated before every other entry, so that money can be taken from the
+/// account.
+pub fn insert_income(data_folder: &Path, account_id: i64, amount_centavos: i64) {
+    Connection::open(data_folder.join("pocket.db"))
+        .unwrap()
+        .execute(
+            "INSERT INTO entries (entry_type, amount_centavos, account_id, category, occurred_at)
+             VALUES ('income', ?1, ?2, 'other', '1900-01-01T00:00')",
+            params![amount_centavos, account_id],
+        )
+        .unwrap();
 }
 
 /// Adds entries straight to the database, for dates or numbers that the form cannot produce quickly.
