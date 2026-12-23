@@ -236,6 +236,11 @@ Rust already does its part since the foundation (T007, T010).
 - [ ] T092 After pushing with the owner's approval, confirm that `.github/workflows/ci.yml` passes on Windows, macOS, and Linux (depends on T091)
 - [ ] T093 Ask the project owner to arrange the check with at least 10 people who have not used the feature, telling them only the goals (SC-003), with the times for a first account and for a second transfer (SC-001, SC-002), and record the result in `specs/003-manage-accounts/usability-results.md`. This needs real people and cannot be automated
 
+### Change after Story 3: Cards Without a Gap
+
+- [X] T094 [US3] Write failing tests in `src/accounts/AccountCards.test.tsx` and `tests/e2e/accounts.e2e.ts` for the arrangement of 1 to 4 cards at 1000 and 360 pixels: no gap, at most two rows, and the same height (FR-018). A card may now be as wide as the Total Balance's, so this replaces the check for half its width from T047 (FR-019)
+- [X] T095 [US3] Arrange the cards in `src/accounts/AccountCards.tsx`, and look at 1 to 5 accounts in the app at both widths (depends on T094)
+
 ---
 
 ## Dependencies & Execution Order

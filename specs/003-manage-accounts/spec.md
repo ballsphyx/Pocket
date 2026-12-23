@@ -27,6 +27,7 @@ signing in.
 - Q: Does Pocket tell users that it created "Cash"? → A: No. Its card and the entries show it, and the release notes explain it.
 - Q: What does the home page offer when there are no accounts? → A: The same "Go to Accounts" button as the Income/Expense page.
 - Q: What color does the amount of a transfer have in a notification? → A: None, because it is neither income nor an expense. The design rules now say so.
+- Q: How do the cards on the home page fill their space when there are fewer than 4? → A: Without a gap, in at most two rows. One account fills all of it, two have a row each, and the third of three fills the second row. This replaces the rule that a card is at most half as wide as the Total Balance's.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -115,14 +116,14 @@ account.
 seen on the Accounts page.
 
 **Independent Test**: With three accounts, open the app and confirm that each has a card beside the Total
-Balance that is smaller than it, and that the balances add up to the Total Balance. Add two more, and confirm
+Balance, with smaller text, and that the balances add up to the Total Balance. Add two more, and confirm
 that only four have a card and that "See more" opens the Accounts page.
 
 **Acceptance Scenarios**:
 
 1. **Given** three accounts, **When** the user opens the home page in a window 1000 pixels wide, **Then** each
-   account has its own card next to the Total Balance, showing its name, type, and balance. The cards are smaller
-   than the Total Balance's, and so is their text.
+   account has its own card next to the Total Balance, showing its name, type, and balance. The cards fill
+   that space without a gap, and their text is smaller than the Total Balance's.
 2. **Given** three accounts, **When** the user opens the home page in a window 360 pixels wide, **Then** the cards
    are below the Total Balance and above "Recently added".
 3. **Given** there are no accounts, **When** the user opens the home page, **Then** it says that they have no
@@ -315,7 +316,9 @@ and that no balance has changed. Remove an account that was never used, and conf
   about 928 pixels with the full bar, or 768 with the strip. Otherwise, they MUST be directly below it. When there
   are more than 4 accounts, a "See more" button MUST be with the cards and MUST open the Accounts page. Otherwise,
   it MUST NOT be shown. The button is the only sign that the cards are not all of the accounts.
-- **FR-019**: Each account's card MUST be at most half as wide as the Total Balance's, whether it is beside or below
+  The cards MUST fill their space without a gap: one card fills all of it, two have a row each, three have two in
+  the first row and one that fills the second, and four are 2 by 2. Two rows MUST be equally high.
+- **FR-019**: Each account's card MUST NOT be wider than the Total Balance's, whether it is beside or below
   it, and its balance MUST have smaller text, so that the Total Balance stays the most prominent.
 - **FR-020**: When there are no accounts, the home page MUST say so and that they can be added on the Accounts
   page, and MUST offer the same "Go to Accounts" button as the Income/Expense page (FR-014).

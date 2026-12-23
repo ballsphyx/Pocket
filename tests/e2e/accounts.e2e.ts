@@ -206,10 +206,47 @@ describe("Accounts on the home page", () => {
         }
         expect(recent?.top).toBeGreaterThanOrEqual(card?.bottom ?? Number.NaN);
         const widthOf = (box: typeof total) => (box?.right ?? Number.NaN) - (box?.left ?? 0);
-        expect(widthOf(card)).toBeLessThanOrEqual(widthOf(total) / 2);
+        expect(widthOf(card)).toBeLessThanOrEqual(widthOf(total));
       });
     }
   });
+
+  for (const { count, rows } of [
+    { count: 1, rows: [1] },
+    { count: 2, rows: [1, 1] },
+    { count: 3, rows: [2, 1] },
+    { count: 4, rows: [2, 2] },
+  ]) {
+    it(`fills its space without a gap with ${count}`, async () => {
+      await startWithAccounts(accountsUpTo(count));
+
+      for (const width of [1000, 360]) {
+        await setWindowSize(width, 760);
+        const [total, list, ...cards] = await measure(
+          TOTAL,
+          'main ul[aria-label="Accounts"]',
+          ...accountsUpTo(count).map((_, index) => `${CARD}:nth-child(${index + 1})`),
+        );
+        if (!total || !list) {
+          throw new Error("The Total Balance or the list of accounts is missing");
+        }
+
+        const tops = [...new Set(cards.map(({ top }) => top))];
+        const cardsByRow = tops.map((top) => cards.filter((card) => card.top === top));
+        expect({ width, rows: cardsByRow.map((row) => row.length) }).toEqual({ width, rows });
+        for (const row of cardsByRow) {
+          expect(row[0]?.left).toBeCloseTo(list.left, 0);
+          expect(row.at(-1)?.right).toBeCloseTo(list.right, 0);
+        }
+        const heights = cards.map(({ top, bottom }) => bottom - top);
+        expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(1);
+        if (width === 1000) {
+          expect(cards[0]?.top).toBeCloseTo(total.top, 0);
+          expect(cards.at(-1)?.bottom).toBeCloseTo(total.bottom, 0);
+        }
+      }
+    });
+  }
 
   it("invites the user to add one when there are none, and opens the page for it", async () => {
     await startWithoutAccounts();

@@ -107,11 +107,15 @@ three.
 
 - **Decision**: The Total Balance and the account cards are side by side when the page area is at least 42rem (672
   pixels) wide, and below each other otherwise. This uses a container query and Tailwind's own `@2xl` size. The
-  cards are in two columns in both layouts.
+  cards are in two columns in both layouts. With 1 or 2 cards, each takes both columns, and so does the third of 3.
 - **Rationale**: What matters is the space next to the navigation bar, not the window. With the full bar, the cards
   move beside the balance from a window of about 928 pixels, so also in the size in which the app opens (1000).
   With the strip, they do from 768. A 2 by 2 block of 4 cards is about as high as the Total Balance's card.
+- **No gaps**: The user decided that one account fills the space and that two have a row each. With two rows at most,
+  "Recently added" is never lower than with 4 accounts. A card can now be as wide as the Total Balance's, which
+  stays most prominent through its place and its much larger text.
 - **Smooth sidebar**: The page area changes its width only once when the bar is toggled, so the layout can change at
   most once as well.
 - **Alternatives considered**: The window's width (at 768 pixels with the full bar, the cards would be too narrow
-  for large balances); one row of 4 cards (too narrow in almost every window).
+  for large balances); one row of 4 cards (too narrow in almost every window); a row for each account (4 rows would push "Recently
+  added" far down).

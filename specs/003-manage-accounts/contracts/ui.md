@@ -26,7 +26,7 @@ Home, page area from 672 pixels wide         Home, narrower
 |---|---|
 | Navigation bar | Two page buttons: "Income/Expense", then "Accounts", each with an icon. In the strip, both show only their icon and have a tooltip. |
 | Home page | The Total Balance, up to 4 account cards, "See more" if there are more accounts, then "Recently added". Without accounts, a message and "Go to Accounts" take the place of the cards. |
-| Account cards | Beside the Total Balance when the page area is at least 672 pixels wide, otherwise directly below it. In two columns, in the order in which the accounts were added. Each is at most half as wide as the Total Balance's card. |
+| Account cards | Beside the Total Balance when the page area is at least 672 pixels wide, otherwise directly below it. In the order in which the accounts were added, without a gap and in at most two rows of the same height: one card fills all of the space, two have a row each, the third of three fills the second row, and four are 2 by 2. None is wider than the Total Balance's card. |
 | Accounts page | One panel, "Accounts", that fills the page. Only the list scrolls, so "Add account" stays in reach. |
 | Income/Expense page | As before, with transfers in the list |
 
@@ -123,7 +123,7 @@ How this feature meets the rules in [Designs/design.md](../../../Designs/design.
 |---|---|---|
 | Usable at all window sizes | One layout change on the home page. All lists and forms wrap. | `responsive.e2e.ts` at the existing sizes, with 7 accounts, the longest name, and the largest balances |
 | Reuse shared components | `Button`, `Dialog`, `SelectField`, `TextField`, `OverviewSection`, and the row layout are reused. `ChoiceSwitch` replaces a component instead of adding one. | Review |
-| Most important content is most prominent | The Total Balance keeps the largest text. Account balances have the size of a section heading, in smaller cards. | End-to-end check of text and card sizes |
+| Most important content is most prominent | The Total Balance keeps the largest text. Account balances have the size of a section heading, in cards that are never wider. | End-to-end check of text and card sizes |
 | Page headings | **Exception**: no visible page heading, as on the other pages ([reason](../plan.md#complexity-tracking)) | End-to-end check of heading levels |
 | Same element, same look | Transfers look the same in both lists. **Exception**: notes are shortened on the home page, as for entries ([reason](../plan.md#complexity-tracking)). | Integration tests |
 | At most one main action in each group | "Add account" on Accounts. "Log" or "Go to Accounts", never both, on Income/Expense. "Go to Accounts" on the home page without accounts, and otherwise none there. "See more" is quiet. | Integration tests |

@@ -49,6 +49,18 @@ describe("AccountCards", () => {
     expect(onSeeMore).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    { count: 1, areFullWidth: [true] },
+    { count: 2, areFullWidth: [true, true] },
+    { count: 3, areFullWidth: [false, false, true] },
+    { count: 4, areFullWidth: [false, false, false, false] },
+    { count: 5, areFullWidth: [false, false, false, false] },
+  ])("fills at most 2 rows without a gap with $count", ({ count, areFullWidth }) => {
+    const { cards } = renderCards(createAccounts(count));
+
+    expect(cards.map((card) => card.classList.contains("col-span-2"))).toEqual(areFullWidth);
+  });
+
   it("does not offer more when all 4 are shown, and nothing else to do", () => {
     renderCards(createAccounts(4));
 

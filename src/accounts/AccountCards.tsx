@@ -13,13 +13,21 @@ interface AccountCardsProps {
   onSeeMore: () => void;
 }
 
-/** The balances of the accounts that were added first, only to look at. */
+/**
+ * The balances of the accounts that were added first, only to look at. They fill their space without a gap,
+ * in at most two rows.
+ */
 export function AccountCards({ accounts, onSeeMore }: AccountCardsProps) {
+  const shown = accounts.slice(0, CARD_COUNT);
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <ul aria-label="Accounts" className="grid grow grid-cols-2 gap-4">
-        {accounts.slice(0, CARD_COUNT).map((account) => (
-          <AccountCard key={account.id} account={account} />
+      <ul aria-label="Accounts" className="grid grow auto-rows-fr grid-cols-2 gap-4">
+        {shown.map((account, index) => (
+          <AccountCard
+            key={account.id}
+            account={account}
+            isFullWidth={shown.length <= 2 || (shown.length === 3 && index === 2)}
+          />
         ))}
       </ul>
       {accounts.length > CARD_COUNT && (
@@ -33,10 +41,18 @@ export function AccountCards({ accounts, onSeeMore }: AccountCardsProps) {
   );
 }
 
-function AccountCard({ account }: { account: Account }) {
+interface AccountCardProps {
+  account: Account;
+  /** Whether it has a row of its own. */
+  isFullWidth: boolean;
+}
+
+function AccountCard({ account, isFullWidth }: AccountCardProps) {
   const { label, icon } = ACCOUNT_TYPES[account.accountType];
   return (
-    <li className="flex min-w-0 flex-col rounded-panel p-4 glass">
+    <li
+      className={`flex min-w-0 flex-col rounded-panel p-4 glass ${isFullWidth ? "col-span-2" : ""}`}
+    >
       <p className="truncate font-medium">{account.name}</p>
       <p className="flex items-center gap-1.5 text-sm text-faded">
         <LineIcon path={icon} className="size-3.5" />
