@@ -104,9 +104,14 @@ type CommandError =
 | `entryType` | A transfer cannot be changed into income or an expense, or the other way round. |
 | `inUse` | GCash is used by 3 entries and 1 transfer. Move them to another account or delete them first. |
 | `notFound`, account | This account no longer exists. |
+| `notFound`, entry or transfer | This no longer exists. |
+| `storage`, when reading or changing fails | Your saved data could not be read or changed. Please try again. |
 
 The `inUse` message leaves out a count of 0, and says "1 entry" or "1 transfer" for one. An account named "GCash"
 is an example. The taken name is shown as it was saved.
+
+The last two replace today's texts, which say "entry" and "entries". Once a row is gone, Rust cannot know whether it was an
+entry or a transfer, and `storage` can now also be about an account.
 
 ## Guarantees
 

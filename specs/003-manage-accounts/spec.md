@@ -365,7 +365,8 @@ and that no balance has changed. Remove an account that was never used, and conf
   change was saved and offer "Try again", and MUST NOT show old balances.
 - **FR-040**: Two open Pocket windows are not kept in sync. The system MUST check every action against the saved data
   at that moment, so that a window with old information can never save to a deleted account, use a taken name, or
-  delete an account in use. It shows the usual message instead.
+  delete an account in use. It shows the usual message instead, and updates the accounts that the window shows. If the
+  account chosen in the form is gone, that choice MUST be cleared, and all other values MUST be kept.
 - **FR-031**: While accounts or transfers are loading, the system MUST say so. If loading fails, it MUST show an
   error and a way to try again, and MUST NOT show an empty list or a zero balance.
 - **FR-032**: Finished actions MUST be confirmed by a notification that names the account, or shows the amount

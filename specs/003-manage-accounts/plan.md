@@ -94,7 +94,7 @@ src-tauri/
     ├── accounts.rs              # New: adding, editing, deleting, and refusing
     ├── transfers.rs             # New: balances, both lists, and refused changes
     ├── migration.rs             # New: databases from before this feature
-    ├── interruption.rs          # Changed: also stops during transfers
+    ├── interruption.rs          # Changed: also stops during transfers and changes to accounts
     └── *.rs                     # Changed: entries have an account; 10,000-entry checks cover all of it
 
 tests/fixtures/                  # Changed: accounts and transfers, shared by Rust and TypeScript tests
@@ -144,7 +144,8 @@ React.
 Every step writes failing tests first, then the code. The app works after each step.
 
 1. **Foundation**: The migration, the account columns in Rust, and `accounts` in the overview. Existing tests get one
-   account. Until Story 2, the form saves to the first account without showing it.
+   account. Until Story 2, the form saves to the first account without showing it. Until Story 1, a new
+   installation has no account, so nothing can be logged in it.
 2. **Story 1, adding accounts**: The commands to add accounts, `ChoiceSwitch`, the Accounts page, its form, and its
    button in the navigation bar.
 3. **Story 2, entries with an account**: The account field, the account in every row and in the delete question, and the

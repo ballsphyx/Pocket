@@ -63,6 +63,9 @@ about 928 pixels with the full bar, and of 768 pixels with the strip.
 | Log form, only for screen readers, after switching to "Transfer" | Now asks for the accounts the money moves from and to, and no category. |
 | Log form, only for screen readers, after switching back | Now asks for a category and one account. |
 | Save button for a transfer | Save transfer |
+| Save button for an account | "Save account" for a new one, and "Save changes" when editing |
+| Buttons of the delete question for a transfer | "Keep transfer" and "Delete transfer" |
+| Buttons of the delete question for an account | "Keep account" and "Delete account" |
 | Account form, below the name of a new account | A new account starts at ₱0.00. To add money you already have, log it as income. |
 | Transfer in a list | BPI → Wallet. For screen readers: "From BPI to Wallet" |
 | Delete question for an account | Delete this account? Then its name and type, and "This cannot be undone." |
@@ -88,6 +91,8 @@ The dialogs for transfers are titled "New entry", "Edit transfer", and "Delete t
 - The amount of a transfer has no plus or minus sign and no color, because it is neither income nor an expense.
 - "See more" and "Go to Accounts" work like the button in the navigation bar: they open the page and move focus to
   its start.
+- When saving is refused because of an account, or deleting because the account is in use, the accounts on screen are
+  updated. An account in the Log form that is gone is no longer chosen. Its error message and all other values stay.
 - Deleting asks first, as for entries. An account in use never gets as far as the question.
 - After an account is deleted, focus moves to the "Accounts" panel, as after deleting an entry. The panel stays when
   the last account is deleted.

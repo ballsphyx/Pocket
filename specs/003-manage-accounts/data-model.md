@@ -58,7 +58,7 @@ Migration step 2, in one transaction, the first time that the new version opens 
 Step 1 of the migrations, which has been released, is not changed. An older version of the app cannot open the
 database afterwards. It says so and leaves the file as it is. No copy is made first.
 
-If this step fails, the database does not open: every command returns the same `storage` error as for a damaged
+If this step fails, the database does not open: every command that uses it returns the same `storage` error as for a damaged
 file, nothing has changed, and the next call tries again.
 
 ## Validation
