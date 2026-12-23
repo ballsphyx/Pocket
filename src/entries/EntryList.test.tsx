@@ -22,6 +22,7 @@ function renderList(props: Partial<Parameters<typeof EntryList>[0]>) {
       entries={[]}
       hasMore={false}
       categories={categories}
+      emptyMessage="There are no entries."
       onShowMore={() => {}}
       onEdit={() => {}}
       onDelete={() => {}}
@@ -40,10 +41,10 @@ describe("EntryList", () => {
     expect(rows[1]).toHaveTextContent("First");
   });
 
-  it("invites the user to log a first entry when there are none", () => {
-    renderList({ entries: [] });
+  it("shows the message of its page when there are no entries", () => {
+    renderList({ entries: [], emptyMessage: "Log your first entry." });
 
-    expect(screen.getByText(/log your first entry/i)).toBeVisible();
+    expect(screen.getByText("Log your first entry.")).toBeVisible();
     expect(screen.queryByRole("list")).not.toBeInTheDocument();
   });
 
@@ -60,5 +61,29 @@ describe("EntryList", () => {
     renderList({ entries: [createExpense(1, "")], hasMore: false });
 
     expect(screen.queryByRole("button", { name: "Show more" })).not.toBeInTheDocument();
+  });
+
+  it("only shows entries when it is given no actions", () => {
+    render(
+      <EntryList
+        entries={[createExpense(1, "Lunch")]}
+        categories={categories}
+        emptyMessage="There are no entries."
+      />,
+    );
+
+    expect(screen.getByText("Lunch")).toBeVisible();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("shortens every note when it is told to", () => {
+    renderList({
+      entries: [createExpense(2, "Second"), createExpense(1, "First")],
+      areNotesShortened: true,
+    });
+
+    for (const note of ["First", "Second"]) {
+      expect(screen.getByText(note)).toHaveClass("line-clamp-2");
+    }
   });
 });

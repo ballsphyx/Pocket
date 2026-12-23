@@ -4,27 +4,29 @@ import { EntryRow } from "./EntryRow";
 
 interface EntryListProps {
   entries: Entry[];
-  hasMore: boolean;
   categories: Categories;
-  onShowMore: () => void;
-  onEdit: (entry: Entry) => void;
-  onDelete: (entry: Entry) => void;
+  /** Shown instead of the list when there are no entries. */
+  emptyMessage: string;
+  areNotesShortened?: boolean;
+  /** Whether to offer more entries than those given. */
+  hasMore?: boolean;
+  onShowMore?: () => void;
+  onEdit?: (entry: Entry) => void;
+  onDelete?: (entry: Entry) => void;
 }
 
 export function EntryList({
   entries,
-  hasMore,
   categories,
+  emptyMessage,
+  areNotesShortened = false,
+  hasMore = false,
   onShowMore,
   onEdit,
   onDelete,
 }: EntryListProps) {
   if (entries.length === 0) {
-    return (
-      <p className="py-4 text-faded">
-        Nothing here yet. Use the Log button to log your first entry.
-      </p>
-    );
+    return <p className="py-4 text-faded">{emptyMessage}</p>;
   }
 
   return (
@@ -35,6 +37,7 @@ export function EntryList({
             key={entry.id}
             entry={entry}
             categories={categories}
+            isNoteShortened={areNotesShortened}
             onEdit={onEdit}
             onDelete={onDelete}
           />

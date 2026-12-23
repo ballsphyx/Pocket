@@ -6,7 +6,7 @@ export function BalanceCard({ balanceCentavos }: { balanceCentavos: number }) {
       aria-label="Total Balance"
       className="min-w-0 rounded-panel p-5 glass md:p-6"
     >
-      <h2 className="text-faded">Total Balance</h2>
+      <p className="text-faded">Total Balance</p>
       <p
         className={`text-total font-semibold tracking-tight wrap-anywhere tabular-nums ${balanceCentavos < 0 ? "text-danger" : ""}`}
       >

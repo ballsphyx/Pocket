@@ -1,5 +1,6 @@
 import { browser, expect } from "@wdio/globals";
-import { startWithExpenses } from "./support/app";
+import { restartApp, startWithExpenses } from "./support/app";
+import { isAppChosen } from "./support/paths";
 import {
   button,
   dialog,
@@ -7,7 +8,11 @@ import {
   entryRows,
   field,
   fillInEntry,
+  openIncomeExpense,
   openNewEntry,
+  pocketName,
+  recentRows,
+  totalBalance,
 } from "./support/screen";
 
 /** Clicks a button, and returns how long the entries take to show the change. */
@@ -24,8 +29,19 @@ async function timeChange(
   return performance.now() - start;
 }
 
+async function waitForBalance() {
+  await browser.waitUntil(() => totalBalance().isExisting(), {
+    interval: 10,
+    timeoutMsg: "The balance never appeared",
+  });
+  await expect(totalBalance()).toHaveText(/-₱10,000\.00/);
+}
+
 describe("With 10,000 saved entries", () => {
-  before(() => startWithExpenses(10_000));
+  before(async () => {
+    await startWithExpenses(10_000);
+    await openIncomeExpense();
+  });
 
   it("shows the newest 100", async () => {
     await expect(entryRows()).toBeElementsArrayOfSize(100);
@@ -62,5 +78,29 @@ describe("With 10,000 saved entries", () => {
     await button("Show more").click();
 
     await expect(entryRows()).toBeElementsArrayOfSize(200);
+  });
+
+  it("shows the home page within a second of choosing it", async () => {
+    const start = performance.now();
+    await pocketName().click();
+    await waitForBalance();
+    const opening = performance.now() - start;
+
+    console.log("Milliseconds:", { opening });
+    expect(opening).toBeLessThan(1_000);
+    await expect(recentRows()).toBeElementsArrayOfSize(10);
+  });
+
+  // Most builds for tests are slower than the app that people get, so only a chosen one has a limit
+  it(`shows the home page ${isAppChosen ? "within 2 seconds of" : "after"} starting`, async () => {
+    const startedAt = await restartApp();
+    await waitForBalance();
+    const starting = performance.now() - startedAt;
+
+    console.log("Milliseconds:", { starting });
+    if (isAppChosen) {
+      expect(starting).toBeLessThan(2_000);
+    }
+    await expect(recentRows()).toBeElementsArrayOfSize(10);
   });
 });

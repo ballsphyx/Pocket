@@ -52,4 +52,63 @@ describe("Button", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(onSubmit).toHaveBeenCalledOnce();
   });
+
+  it.each(["page", "brand"] as const)("is quiet as a %s button", (variant) => {
+    render(<Button variant={variant}>Income/Expense</Button>);
+
+    const button = screen.getByRole("button", { name: "Income/Expense" });
+    expect(button).not.toHaveClass("bg-ink");
+    expect(button).not.toHaveClass("glass-control");
+  });
+
+  it("is solid white and marked when it is for the current page", () => {
+    render(
+      <Button variant="page" isCurrentPage>
+        Income/Expense
+      </Button>,
+    );
+
+    const button = screen.getByRole("button", { name: "Income/Expense" });
+    expect(button).toHaveClass("bg-ink", "text-canvas");
+    expect(button).toHaveAttribute("aria-current", "page");
+  });
+
+  it("marks the current page without filling in the app's name", () => {
+    render(
+      <Button variant="brand" isCurrentPage>
+        Pocket
+      </Button>,
+    );
+
+    const button = screen.getByRole("button", { name: "Pocket" });
+    expect(button).toHaveAttribute("aria-current", "page");
+    expect(button).not.toHaveClass("bg-ink");
+  });
+
+  it("is not marked when it is for another page", () => {
+    render(<Button variant="page">Income/Expense</Button>);
+
+    expect(screen.getByRole("button")).not.toHaveAttribute("aria-current");
+  });
+
+  it("is a piece of glass with a name when it shows only an icon", () => {
+    render(
+      <Button variant="icon" accessibleName="Navigation bar">
+        <svg />
+      </Button>,
+    );
+
+    expect(screen.getByRole("button", { name: "Navigation bar" })).toHaveClass("glass-control");
+  });
+
+  it("says whether what it controls is expanded, if it controls anything", () => {
+    const { rerender } = render(<Button isExpanded>Bar</Button>);
+    expect(screen.getByRole("button")).toHaveAttribute("aria-expanded", "true");
+
+    rerender(<Button isExpanded={false}>Bar</Button>);
+    expect(screen.getByRole("button")).toHaveAttribute("aria-expanded", "false");
+
+    rerender(<Button>Bar</Button>);
+    expect(screen.getByRole("button")).not.toHaveAttribute("aria-expanded");
+  });
 });

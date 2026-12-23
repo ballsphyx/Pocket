@@ -14,4 +14,11 @@ describe("BalanceCard", () => {
     expect(card).toHaveTextContent("Total Balance");
     expect(screen.getByText(expected)).toBeVisible();
   });
+
+  it("is labelled, without a heading", () => {
+    render(<BalanceCard balanceCentavos={0} />);
+
+    expect(screen.getByText("Total Balance")).toBeVisible();
+    expect(screen.queryByRole("heading")).not.toBeInTheDocument();
+  });
 });

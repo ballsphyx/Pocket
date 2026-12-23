@@ -7,8 +7,34 @@
       "category": "food",
       "note": null,
       "occurredAt": "2026-12-23T18:30"
+    },
+    {
+      "id": 8,
+      "entryType": "income",
+      "amountCentavos": 200000,
+      "category": "salary",
+      "note": null,
+      "occurredAt": "2026-12-01T09:05"
     }
   ],
   "hasMore": true,
+  "recentlyAdded": [
+    {
+      "id": 8,
+      "entryType": "income",
+      "amountCentavos": 200000,
+      "category": "salary",
+      "note": null,
+      "occurredAt": "2026-12-01T09:05"
+    },
+    {
+      "id": 7,
+      "entryType": "expense",
+      "amountCentavos": 1250,
+      "category": "food",
+      "note": null,
+      "occurredAt": "2026-12-23T18:30"
+    }
+  ],
   "balanceCentavos": 198750
 }

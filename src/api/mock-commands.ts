@@ -7,7 +7,7 @@ type CommandHandler = (args: Record<string, unknown>) => unknown;
 export function mockCommands(handlers: Record<string, CommandHandler> = {}) {
   const allHandlers: Record<string, CommandHandler> = {
     list_categories: () => categories,
-    get_overview: () => ({ entries: [], hasMore: false, balanceCentavos: 0 }),
+    get_overview: () => ({ entries: [], hasMore: false, recentlyAdded: [], balanceCentavos: 0 }),
     ...handlers,
   };
   mockIPC((command, args) => {

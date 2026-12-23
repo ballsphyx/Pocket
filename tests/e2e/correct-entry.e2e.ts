@@ -8,12 +8,14 @@ import {
   entryRows,
   field,
   logEntry,
+  openIncomeExpense,
   pressEscape,
 } from "./support/screen";
 
 describe("Correcting an entry", () => {
   before(async () => {
     await startWithoutEntries();
+    await openIncomeExpense();
     await logEntry({ type: "Income", amount: "225", category: "Salary" });
     await logEntry({ amount: "125", category: "Food", note: "Lunch" });
   });
@@ -101,6 +103,7 @@ describe("Correcting an entry", () => {
 
   it("still shows the corrections after a restart", async () => {
     await restartApp();
+    await openIncomeExpense();
 
     await expect(entryRow(1)).toHaveText(/Gifts.*Income.*₱12\.50.*Lunch/s);
   });
@@ -125,6 +128,7 @@ describe("Correcting an entry", () => {
     await expect(entryRows()).toBeElementsArrayOfSize(1);
 
     await restartApp();
+    await openIncomeExpense();
     await expect(entryRows()).toBeElementsArrayOfSize(1);
   });
 });

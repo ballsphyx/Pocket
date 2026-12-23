@@ -83,7 +83,8 @@ Rationale: see-through surfaces are readable only when their worst case is check
 ## Notifications
 
 - Every message that confirms a finished action MUST be a notification: a small pop-up in the middle of
-  the top of the window. It MUST look and behave the same on every screen.
+  the top of the window, just below the app's header, so that navigation stays visible. It MUST look and
+  behave the same on every screen.
 - It MUST say what happened, such as "Successfully logged". When it is about an entry, it MUST also show
   the entry's type and amount, with the amount in green for income and red for an expense.
 - It MUST float over the page without moving it or blocking what is behind it. It MUST disappear

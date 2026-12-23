@@ -55,12 +55,15 @@ const WHITE: Color = [255, 255, 255, 1];
 /** The lightest that each background can become, wherever it is on screen. */
 const page = () => stack("canvas", "glow");
 const panel = () => stack(page(), "glass-bright");
-/** A dialog can open above the solid white main button. */
+const bar = () => stack(page(), "side", "glass-bright");
+/** A dialog can open above the solid white main button, and so can the bar in a narrow window. */
 const dialog = () => stack(WHITE, "backdrop", "floating", "glass-bright");
-/** A notification can appear above the solid white main button, with nothing darkened in between. */
+/** A notification or tooltip can appear above the solid white main button, with nothing darkened in between. */
 const notification = () => stack(WHITE, "notification", "glass-bright");
 const SURFACES: [string, () => Color][] = [
+  ["the page", page],
   ["a panel", panel],
+  ["the navigation bar", bar],
   ["a dialog", dialog],
   ["a notification", notification],
 ];
@@ -114,5 +117,16 @@ describe("the theme", () => {
     for (const fill of ["danger-solid", "danger-solid-hover"]) {
       expect(calculateContrast(WHITE, readColor(fill))).toBeGreaterThanOrEqual(4.5);
     }
+  });
+
+  it("moves things for 200 milliseconds, or not at all when less motion is asked for", () => {
+    const [, sliding = ""] = css.match(/@utility sliding \{(.*?)\n\}/s) ?? [];
+
+    expect(sliding.match(/[\d.]+m?s\b/g)).toEqual(["200ms"]);
+    expect(sliding).toMatch(
+      /@media \(prefers-reduced-motion: reduce\) \{\s*transition: none;\s*\}/,
+    );
+    // There is only one transition for the whole app
+    expect(css.match(/transition(-duration)?: [^;]*\d/g)).toHaveLength(1);
   });
 });

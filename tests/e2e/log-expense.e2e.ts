@@ -8,12 +8,16 @@ import {
   entryRows,
   field,
   fillInEntry,
+  openIncomeExpense,
   openNewEntry,
   pressEscape,
 } from "./support/screen";
 
 describe("Logging an expense", () => {
-  before(startWithoutEntries);
+  before(async () => {
+    await startWithoutEntries();
+    await openIncomeExpense();
+  });
 
   it("invites the user to log a first entry", async () => {
     await expect($("p*=log your first entry")).toBeDisplayed();
@@ -58,6 +62,7 @@ describe("Logging an expense", () => {
     const textBefore = await entryRow(1).getText();
 
     await restartApp();
+    await openIncomeExpense();
 
     await expect(entryRows()).toBeElementsArrayOfSize(1);
     await expect(entryRow(1)).toHaveText(textBefore);

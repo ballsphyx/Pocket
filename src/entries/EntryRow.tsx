@@ -1,3 +1,4 @@
+import { memo } from "react";
 import type { Categories, Entry, EntryType } from "../api/types";
 import { Button } from "../components/Button";
 import { formatDateTime } from "../format/date-time";
@@ -18,11 +19,21 @@ const TYPE_ARROWS: Record<EntryType, string> = {
 interface EntryRowProps {
   entry: Entry;
   categories: Categories;
-  onEdit: (entry: Entry) => void;
-  onDelete: (entry: Entry) => void;
+  /** Shows at most 2 lines of the note. Screen readers still get all of it. */
+  isNoteShortened?: boolean;
+  /** Without an action, its button is not shown. */
+  onEdit?: (entry: Entry) => void;
+  onDelete?: (entry: Entry) => void;
 }
 
-export function EntryRow({ entry, categories, onEdit, onDelete }: EntryRowProps) {
+/** Only drawn again when its entry changes, because there can be hundreds of them. */
+export const EntryRow = memo(function EntryRow({
+  entry,
+  categories,
+  isNoteShortened = false,
+  onEdit,
+  onDelete,
+}: EntryRowProps) {
   const category = findCategoryLabel(categories, entry);
   const occurredAt = formatDateTime(entry.occurredAt);
   // Every row has the same two buttons, so their names say which entry they are for
@@ -53,26 +64,38 @@ export function EntryRow({ entry, categories, onEdit, onDelete }: EntryRowProps)
           </p>
         </div>
         {entry.note !== null && (
-          <p className="wrap-anywhere whitespace-pre-line">{entry.note}</p>
+          <p
+            className={`wrap-anywhere whitespace-pre-line ${isNoteShortened ? "line-clamp-2" : ""}`}
+          >
+            {entry.note}
+          </p>
         )}
         <div className="flex flex-wrap items-center justify-between gap-x-4">
           <p className="text-sm text-faded">
             <time dateTime={entry.occurredAt}>{occurredAt}</time>
           </p>
           <div className="-mx-3 flex">
-            <Button variant="quiet" accessibleName={`Edit ${details}`} onClick={() => onEdit(entry)}>
-              Edit
-            </Button>
-            <Button
-              variant="quiet"
-              accessibleName={`Delete ${details}`}
-              onClick={() => onDelete(entry)}
-            >
-              Delete
-            </Button>
+            {onEdit && (
+              <Button
+                variant="quiet"
+                accessibleName={`Edit ${details}`}
+                onClick={() => onEdit(entry)}
+              >
+                Edit
+              </Button>
+            )}
+            {onDelete && (
+              <Button
+                variant="quiet"
+                accessibleName={`Delete ${details}`}
+                onClick={() => onDelete(entry)}
+              >
+                Delete
+              </Button>
+            )}
           </div>
         </div>
       </div>
     </li>
   );
-}
+});

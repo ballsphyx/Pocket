@@ -17,8 +17,10 @@ interface NotificationProps {
 }
 
 /**
- * Confirms a finished action for a while, at the top of the window and to screen readers. It floats
- * over the page without moving it, and lets clicks through to what is behind it.
+ * Confirms a finished action for a while, on screen and to screen readers. It appears in the middle of
+ * the top of the window, clear of the navigation: below the Pocket name in a narrow window, and between
+ * margins wider than the bar in a wide one. It floats over the page without moving it, and lets clicks
+ * through to what is behind it.
  */
 export function Notification({ notification }: NotificationProps) {
   const [expiredId, setExpiredId] = useState<number | null>(null);
@@ -36,7 +38,7 @@ export function Notification({ notification }: NotificationProps) {
   return (
     <div
       role="status"
-      className="pointer-events-none fixed inset-x-0 top-0 z-10 flex justify-center px-4 pt-3"
+      className="pointer-events-none absolute inset-x-0 top-17 z-20 flex justify-center px-4 pt-5 md:top-0 md:px-60"
     >
       {notification !== null && notification.id !== expiredId && (
         <p

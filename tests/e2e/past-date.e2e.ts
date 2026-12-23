@@ -8,6 +8,7 @@ import {
   field,
   fillInEntry,
   logEntry,
+  openIncomeExpense,
   openNewEntry,
 } from "./support/screen";
 
@@ -20,7 +21,10 @@ function dateFromToday(days: number) {
 }
 
 describe("Logging an entry for a past date and time", () => {
-  before(startWithoutEntries);
+  before(async () => {
+    await startWithoutEntries();
+    await openIncomeExpense();
+  });
 
   it("records the given date and time", async () => {
     await logEntry({ amount: "10", category: "Food", date: dateFromToday(-1), time: "18:30" });

@@ -3,6 +3,11 @@
 A desktop app for logging your income and expenses in Philippine pesos. It keeps every entry on your
 own computer.
 
+Pocket opens on a home page with your Total Balance and the 10 entries you added last. To log, edit,
+or delete entries, choose "Income/Expense" in the navigation bar on the left. The Pocket name at its top
+takes you back home, and the button beside it collapses the bar to icons. In a narrow window, the same
+button opens the bar over the page.
+
 Pocket runs on Windows, macOS, and Linux. It is built with Tauri, Rust, React, and SQLite.
 
 ## Set up
@@ -54,6 +59,9 @@ The end-to-end tests open the app's window on your screen, one at a time, and cl
 opening the next. Leave the window alone while they run. They keep their entries in
 `tests/e2e/.data`, never in your own data folder.
 
+To test another build, such as an optimized one, set `POCKET_E2E_APP` to its path. The start time then has
+to stay under 2 seconds. The [home page quickstart](specs/002-home-page/quickstart.md#start-time) shows how.
+
 On Linux without a screen, use a virtual one: `xvfb-run --auto-servernum npm run test:e2e`.
 
 GitHub Actions runs every check on all three systems. It also confirms that a release build does not
@@ -63,8 +71,8 @@ contain the test driver.
 
 | Folder | Contents |
 |---|---|
-| `src/` | The React screen. It shows data and collects input, and leaves every rule to Rust |
-| `src-tauri/src/` | The rules for entries, the database, and the commands that the screen calls |
+| `src/` | The React pages. They show data and collect input, and leave every rule to Rust |
+| `src-tauri/src/` | The rules for entries, the database, and the commands that the pages call |
 | `src-tauri/tests/` | Rust tests that call the commands |
 | `tests/e2e/` | End-to-end tests |
 | `tests/fixtures/` | Examples that keep the Rust and TypeScript types the same |

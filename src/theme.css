@@ -22,6 +22,8 @@
   --color-floating-solid: #1c1c1c; /* instead of glass, when it cannot be see-through */
   --color-backdrop: rgb(0 0 0 / 60%); /* over the page while a dialog is open */
 
+  --color-side: rgb(0 0 0 / 70%); /* darkens the navigation bar, so that the page stands out */
+
   --color-control: rgb(255 255 255 / 7%);
   --color-control-hover: rgb(255 255 255 / 14%);
   --color-field: rgb(0 0 0 / 35%);
@@ -90,6 +92,19 @@
   --floating-fill: var(--color-notification);
 }
 
+/* The navigation bar beside the page. It ends at the window's edges, so it has only one edge itself */
+@utility glass-side {
+  @apply glass;
+  border-width: 0 1px 0 0;
+  background-color: var(--color-side);
+}
+
+/* The same bar over the page */
+@utility glass-side-floating {
+  @apply glass-floating;
+  border-width: 0 1px 0 0;
+}
+
 /* A small piece of glass to press */
 @utility glass-control {
   border: 1px solid var(--color-glass-edge);
@@ -105,6 +120,27 @@
 @utility glass-field {
   border: 1px solid var(--color-outline);
   background-color: var(--color-field);
+}
+
+/*
+ * The only movement in the app: something slides. Only small things may also change their width, because
+ * everything inside is then laid out and drawn again for every frame, which stutters for a whole page.
+ */
+@utility sliding {
+  transition: 200ms ease-out;
+  transition-property: width, translate, visibility;
+  will-change: translate;
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+/* Slides like the rest, and only then gives up the space at its side. So it is laid out just once */
+@utility sliding-before-shrinking {
+  @apply sliding;
+  transition-property: translate, margin-right;
+  transition-timing-function: ease-out, step-end;
 }
 
 @layer base {
