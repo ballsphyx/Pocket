@@ -1,3 +1,4 @@
+import { memo } from "react";
 import type { Categories, Entry, EntryType } from "../api/types";
 import { Button } from "../components/Button";
 import { formatDateTime } from "../format/date-time";
@@ -25,7 +26,8 @@ interface EntryRowProps {
   onDelete?: (entry: Entry) => void;
 }
 
-export function EntryRow({
+/** Only drawn again when its entry changes, because there can be hundreds of them. */
+export const EntryRow = memo(function EntryRow({
   entry,
   categories,
   isNoteShortened = false,
@@ -96,4 +98,4 @@ export function EntryRow({
       </div>
     </li>
   );
-}
+});

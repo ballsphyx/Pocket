@@ -39,10 +39,10 @@ export function barButton() {
   return $('header button[aria-label="Navigation bar"]');
 }
 
-/** Waits until the navigation bar has finished moving. */
+/** Waits until the navigation bar, what is in it, and the page beside it have finished moving. */
 export async function waitUntilBarStops() {
   await browser.waitUntil(
-    () => browser.execute(() => document.querySelector("nav")?.getAnimations().length === 0),
+    () => browser.execute(() => document.getAnimations().length === 0),
     { interval: 20, timeoutMsg: "The navigation bar never stopped moving" },
   );
 }
@@ -167,8 +167,9 @@ export async function setWindowSize(width: number, height: number) {
     () =>
       browser.execute(
         (expectedWidth, expectedHeight) => {
-          const bar = document.querySelector("nav");
-          const isBarOverPage = bar !== null && getComputedStyle(bar).position === "absolute";
+          const page = document.querySelector("main");
+          // The page only leaves space for a bar that is beside it
+          const isBarOverPage = page !== null && getComputedStyle(page).marginRight === "0px";
           return (
             window.innerWidth === expectedWidth &&
             window.innerHeight === expectedHeight &&

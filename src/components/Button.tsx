@@ -9,8 +9,8 @@ const VARIANT_CLASSES = {
     "px-3 text-sm underline decoration-outline underline-offset-4 hover:bg-control-hover",
   /** Shows only an icon, so it needs an accessible name. */
   icon: "flex w-10 items-center justify-center glass-control",
-  /** Opens a page from the navigation bar. */
-  page: "flex w-full items-center gap-3 px-2.5 text-left",
+  /** Opens a page from the navigation bar. Its text never sticks out while the bar expands. */
+  page: "flex w-full items-center gap-3 overflow-clip px-2.5 text-left",
   /** The app's name, which is also a way to the home page. */
   brand:
     "flex items-center gap-2 px-2 hover:bg-control-hover focus-visible:bg-control-hover",

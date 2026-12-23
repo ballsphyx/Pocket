@@ -3,6 +3,7 @@ import { type FocusEvent, type ReactNode, useEffect, useState } from "react";
 /** The padding fills the gap, so that the pointer can move onto the tooltip without leaving it. */
 const SIDE_CLASSES = {
   below: "top-full left-0 pt-1",
+  belowFromRight: "top-full right-0 pt-1",
   right: "top-1/2 left-full -translate-y-1/2 pl-4",
 };
 

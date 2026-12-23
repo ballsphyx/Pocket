@@ -43,7 +43,8 @@ No technical unknowns remain. These are the design choices, checked against the 
 ## 4. The navigation bar in wide and narrow windows
 
 - **Decision**: One `<nav>` element in three forms.
-  - **Full bar, wide windows** (from 48rem, 768 pixels): a glass panel beside the page, 14rem wide.
+  - **Full bar, wide windows** (from 48rem, 768 pixels): a glass panel beside the page, 14rem wide and as
+    high as the window.
   - **Icon strip, wide windows**: the same panel at 4rem, showing only icons with tooltips.
   - **Narrow windows**: nothing until opened. Then the full bar slides in as floating glass over the page.
     The page behind it is darkened with the backdrop color that dialogs use, and is `inert`.
@@ -57,12 +58,18 @@ No technical unknowns remain. These are the design choices, checked against the 
 
 ## 5. Animation
 
-- **Decision**: One shared CSS transition of 200 milliseconds in `src/theme.css`: the width in wide windows,
-  and the position in narrow ones. It is off when the system asks for less motion.
+- **Decision**: One shared CSS transition of 200 milliseconds in `src/theme.css`. The bar and the page
+  slide, in wide and in narrow windows. It is off when the system asks for less motion.
+- **In wide windows**: The bar always has its full width, and the strip is the part that is still in the
+  window. The page slides with it, and keeps the larger of its two widths until it stops. It is therefore
+  laid out at most once each time, and not at all while the bar is toggled faster than it moves. Until it
+  stops, its right edge can be outside the window.
 - **Closing in narrow windows**: The bar becomes `inert` at once, so that it is out of reach of the keyboard
   and screen readers. It then slides out, and becomes `invisible` when the slide ends.
 - **Rationale**: No library is needed, and a wrong or missing animation never affects the final state.
-- **Alternatives considered**: An animation library (a dependency for one effect); `hidden` for the closed
+- **Alternatives considered**: Changing the width of the bar and the page in every frame (the first version;
+  the whole page was laid out and drawn again each time, which took 50 to 500 milliseconds a frame in
+  WebKitGTK and stuttered); an animation library (a dependency for one effect); `hidden` for the closed
   bar (it disappears at once, so the slide would not be seen).
 
 ## 6. Tooltips
@@ -76,14 +83,17 @@ No technical unknowns remain. These are the design choices, checked against the 
   behavior. The dark glass is already tested over the lightest content.
 - **Alternatives considered**: `title` attributes; a tooltip library (a dependency for one small part).
 
-## 7. The header and its button
+## 7. The top of the bar
 
-- **Decision**: A header above both the bar and the page, outside the scrolling area, holds the button
-  and then the Pocket name. The button is called "Navigation bar" for screen readers and reports its
+- **Decision**: `NavigationBar` also holds the Pocket name and the button that collapses the bar, at its
+  top, as in `Theme_Sample.jpeg`. The button is called "Navigation bar" for screen readers and reports its
   state with `aria-expanded`. Its tooltip says what it will do.
-- **Rationale**: The button stays in the same place in every state (FR-016). A screen reader name that
-  also changed would announce the state twice.
-- **Alternatives considered**: The button inside the bar (it would move or disappear with the bar).
+- **How**: Both are in a `<header>` that lies on the `<nav>` instead of inside it. In a narrow window, the
+  bar slides away from under them, so they stay in reach and keep their place and focus.
+- **Rationale**: The owner chose this after trying a separate header above the bar and the page. A screen
+  reader name that also changed would announce the state twice.
+- **Alternatives considered**: A header above both (the first version; the bar and page did not fill the
+  window); a second name and button for narrow windows (focus would have to jump between the two).
 
 ## 8. Showing the current page
 

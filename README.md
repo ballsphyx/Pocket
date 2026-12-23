@@ -4,7 +4,7 @@ A desktop app for logging your income and expenses in Philippine pesos. It keeps
 own computer.
 
 Pocket opens on a home page with your Total Balance and the 10 entries you added last. To log, edit,
-or delete entries, choose "Income/Expense" in the navigation bar on the left. The Pocket name at the top
+or delete entries, choose "Income/Expense" in the navigation bar on the left. The Pocket name at its top
 takes you back home, and the button beside it collapses the bar to icons. In a narrow window, the same
 button opens the bar over the page.
 

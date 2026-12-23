@@ -29,7 +29,7 @@ export function IncomeExpensePage({
   onDelete,
 }: IncomeExpensePageProps) {
   return (
-    <div className="mx-auto flex h-full max-w-5xl flex-col">
+    <div className="flex h-full flex-col">
       <EntriesSection
         heading="Entries"
         action={

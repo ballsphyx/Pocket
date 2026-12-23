@@ -16,7 +16,7 @@ interface HomePageProps {
 /** The Total Balance and the entries added last, only to look at. */
 export function HomePage({ categories, state, section, onTryAgain }: HomePageProps) {
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-4 md:gap-6">
+    <div className="flex min-h-full flex-col gap-4">
       {state.status === "ready" && (
         <BalanceCard balanceCentavos={state.overview.balanceCentavos} />
       )}

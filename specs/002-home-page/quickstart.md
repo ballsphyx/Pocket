@@ -38,15 +38,15 @@ POCKET_DATA_DIR=/path/to/an/empty/folder npm run tauri dev
 
 | # | Action | Expected |
 |---|---|---|
-| 1 | Open the app | Home page with ₱0.00 and an invitation to open Income/Expense. The full bar is on the left with one button. |
+| 1 | Open the app | Home page with ₱0.00 and an invitation to open Income/Expense. The full bar fills the left side, from the Pocket name down, and the page fills the rest. |
 | 2 | Choose "Income/Expense" | The list and Log button open, and the page button turns solid white with a black icon and text |
 | 3 | Log income of 2000, then an expense of 12.50 with a note, and choose the Pocket name | Home shows ₱1,987.50 above both entries under "Recently added", the expense first, without Edit or Delete |
 | 4 | Log 10 more entries, then return home | Only the last 10 added are listed; the balance covers all 12 |
 | 5 | Log an entry dated last year, then return home at once | It is first in the list with last year's date, and the balance changes. The notification stays for its 5 seconds. On Income/Expense the entry is last. |
 | 6 | Press Log, then try to choose the Pocket name | Not possible until the form is closed |
 | 7 | Edit one listed entry, delete another, and return home | Both changes are shown, and the edited entry has kept its place |
-| 8 | Point at the button beside the Pocket name, then press it twice | A tooltip says what it will do. The bar shrinks smoothly to an icon and the page widens, then the bar returns. The button does not move. |
-| 9 | Collapse the bar, point at its icon, and choose it | A tooltip says "Income/Expense". The page opens, the icon turns solid white, and the bar stays collapsed. |
+| 8 | Point at the button beside the Pocket name, then press it twice | A tooltip says what it will do. The bar shrinks smoothly to an icon and the page widens, then the bar returns. The button moves below the Pocket symbol and back. |
+| 9 | Collapse the bar, point at the Income/Expense icon, and choose it | A tooltip says "Income/Expense". The page opens, the icon turns solid white, and the bar stays collapsed. |
 | 10 | Point at the Pocket name | It gets a soft highlight and a tooltip that says "Go to home page" |
 | 11 | Narrow the window to 360 pixels | No bar or strip is shown, everything fits, and nothing scrolls sideways |
 | 12 | Open the bar, then close it with Escape, by pressing outside it, and with its button | The full bar slides over a dimmed page and closes each time |
@@ -59,7 +59,7 @@ POCKET_DATA_DIR=/path/to/an/empty/folder npm run tauri dev
 | 19 | Log an expense with a note of about 500 characters, then return home | The note takes up 2 lines and ends with "…". On Income/Expense it is in full. |
 | 20 | With more than 100 entries, press "Show more" on Income/Expense, go home, and come back | The older entries are still listed, and the list starts at the top |
 | 21 | Make the window as small as possible | It stops at 360 by 480 pixels, and everything can still be read and reached |
-| 22 | In a window 360 pixels wide, log an entry and look at the header | The notification appears just below the header. The Pocket name and the bar's button stay visible and can be pressed. |
+| 22 | In a window 360 pixels wide, log an entry and look at the top of the window | The notification appears just below the Pocket name. The Pocket name and the bar's button stay visible and can be pressed. |
 
 See the [UI contract](./contracts/ui.md) for the exact behavior and the design rules to compare against, and
 the [command contract](./contracts/tauri-commands.md) for the data.

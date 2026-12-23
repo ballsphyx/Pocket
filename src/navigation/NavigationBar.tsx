@@ -1,51 +1,129 @@
 import type { Ref } from "react";
 import { Button } from "../components/Button";
+import { PocketMark } from "../components/PocketMark";
 import { Tooltip } from "../components/Tooltip";
 import { PAGE_NAMES, type Page } from "./pages";
 import type { NavigationBarForm } from "./use-navigation-bar";
 
-const OVER_PAGE = "absolute inset-y-0 left-0 w-56 glass-floating";
-
+/** The bar always has its full width. The strip is what is left when the rest is outside the window. */
 const FORM_CLASSES: Record<NavigationBarForm, string> = {
-  full: "relative w-56 glass",
-  strip: "relative w-16 glass",
-  overPage: OVER_PAGE,
+  full: "glass-side",
+  strip: "-translate-x-40 glass-side",
+  overPage: "glass-side-floating",
   // It only becomes invisible once it has moved out of the window
-  hidden: `${OVER_PAGE} invisible -translate-x-full`,
+  hidden: "invisible -translate-x-full glass-side-floating",
 };
 
 interface NavigationBarProps {
   form: NavigationBarForm;
   /** The page that is open. */
   page: Page;
+  /** Collapses or expands the bar. */
+  onToggle: () => void;
   onChoosePage: (page: Page) => void;
+  /** Receives the part of the bar that is out of reach while it is hidden. */
   ref?: Ref<HTMLElement>;
+  /** Receives the button that collapses and expands the bar. */
+  button?: Ref<HTMLButtonElement>;
 }
 
-/** The way to every page except the home page. */
-export function NavigationBar({ form, page, onChoosePage, ref }: NavigationBarProps) {
+/**
+ * The way to every page. It fills the left side of the window, from the Pocket name down.
+ *
+ * The Pocket name and the bar's button lie on the bar instead of inside it, because in a narrow window
+ * they stay on screen, in the same place, when the bar slides away.
+ */
+export function NavigationBar({
+  form,
+  page,
+  onToggle,
+  onChoosePage,
+  ref,
+  button,
+}: NavigationBarProps) {
   const isStrip = form === "strip";
+  const isExpanded = form === "full" || form === "overPage";
   const name = PAGE_NAMES.incomeExpense;
 
   return (
-    <nav
-      ref={ref}
-      aria-label="Main"
-      inert={form === "hidden"}
-      // It lies above the page, because its tooltips reach over it
-      className={`z-10 shrink-0 px-3 pt-5 pb-3 sliding ${FORM_CLASSES[form]}`}
-    >
-      <Tooltip text={isStrip ? name : null} side="right">
-        <Button
-          variant="page"
-          isCurrentPage={page === "incomeExpense"}
-          onClick={() => onChoosePage("incomeExpense")}
+    <>
+      <header
+        // Beside the strip it lies over the page, which has to stay in reach
+        className={`absolute top-0 left-0 z-20 flex h-17 w-56 items-center justify-between px-3 ${isStrip ? "pointer-events-none *:pointer-events-auto" : ""}`}
+      >
+        <Tooltip text="Go to home page" side={isStrip ? "right" : "below"}>
+          <Button
+            variant="brand"
+            accessibleName="Pocket, go to home page"
+            isCurrentPage={page === "home"}
+            onClick={() => onChoosePage("home")}
+          >
+            <PocketMark />
+            <span className={isStrip ? "sr-only" : "text-lg font-semibold tracking-tight"}>
+              Pocket
+            </span>
+          </Button>
+        </Tooltip>
+        {/* In the strip, it is below the Pocket name */}
+        <div className={`sliding ${isStrip ? "-translate-x-40 translate-y-12" : ""}`}>
+          <Tooltip
+            text={isExpanded ? "Collapse navigation bar" : "Expand navigation bar"}
+            side={isStrip ? "right" : "belowFromRight"}
+          >
+            <Button
+              ref={button}
+              variant="icon"
+              accessibleName="Navigation bar"
+              isExpanded={isExpanded}
+              onClick={onToggle}
+            >
+              <BarIcon />
+            </Button>
+          </Tooltip>
+        </div>
+      </header>
+      <nav
+        ref={ref}
+        aria-label="Main"
+        inert={form === "hidden"}
+        // It lies above the page, because its tooltips reach over it
+        className={`absolute inset-y-0 left-0 z-10 w-56 sliding ${FORM_CLASSES[form]}`}
+      >
+        {/* Moves against the bar, so that the icon stays in the window, and down to make room for the
+            button above it */}
+        <div
+          className={`px-3 pt-22 pb-3 sliding ${isStrip ? "w-16 translate-x-40 translate-y-8" : "w-56"}`}
         >
-          <IncomeExpenseIcon />
-          <span className={isStrip ? "sr-only" : "whitespace-nowrap"}>{name}</span>
-        </Button>
-      </Tooltip>
-    </nav>
+          <Tooltip text={isStrip ? name : null} side="right">
+            <Button
+              variant="page"
+              isCurrentPage={page === "incomeExpense"}
+              onClick={() => onChoosePage("incomeExpense")}
+            >
+              <IncomeExpenseIcon />
+              <span className={isStrip ? "sr-only" : "whitespace-nowrap"}>{name}</span>
+            </Button>
+          </Tooltip>
+        </div>
+      </nav>
+    </>
+  );
+}
+
+/** A window with a bar on its left side. */
+function BarIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 16 16"
+      className="size-4.5 fill-none stroke-current"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2.5" />
+      <path d="M5.75 5.5v5" />
+    </svg>
   );
 }
 

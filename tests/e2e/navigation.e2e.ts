@@ -25,6 +25,7 @@ import {
   tabTo,
   tooltip,
   totalBalance,
+  waitUntilBarStops,
 } from "./support/screen";
 
 const BAR_BUTTON = 'header button[aria-label="Navigation bar"]';
@@ -153,13 +154,20 @@ describe("Moving between pages", () => {
 /** What a user sees of the navigation bar and the page beside it, in pixels. */
 function readBar() {
   return browser.execute(() => {
-    const [bar, page, barButton] = ["nav", "main", "header button"].map((selector) =>
-      document.querySelector<HTMLElement>(selector),
-    );
-    if (!bar || !page || !barButton) {
-      throw new Error("The bar, the page, or the bar's button is missing");
+    const [bar, page, barButton, name] = [
+      "nav",
+      "main",
+      'header button[aria-label="Navigation bar"]',
+      'header button[aria-label^="Pocket"]',
+    ].map((selector) => document.querySelector<HTMLElement>(selector));
+    if (!bar || !page || !barButton || !name) {
+      throw new Error("The bar, the page, or one of the bar's buttons is missing");
     }
-    const { left, right, width } = bar.getBoundingClientRect();
+    const { left, right, top, bottom, width } = bar.getBoundingClientRect();
+    const isInside = (element: HTMLElement) => {
+      const box = element.getBoundingClientRect();
+      return box.left >= left && box.right <= right && box.top >= top && box.bottom <= bottom;
+    };
     const pageBox = page.getBoundingClientRect();
     const buttonBox = barButton.getBoundingClientRect();
     return {
@@ -167,12 +175,15 @@ function readBar() {
       page: { left: pageBox.left, width: pageBox.width },
       button: { left: buttonBox.left, top: buttonBox.top },
       isExpanded: barButton.getAttribute("aria-expanded"),
+      fillsHeight: top === 0 && bottom === window.innerHeight,
+      holdsNameAndButton: isInside(name) && isInside(barButton),
     };
   });
 }
 
 const FULL = { left: 0, right: 224, width: 224, visibility: "visible" };
-const STRIP = { left: 0, right: 64, width: 64, visibility: "visible" };
+/** The rest of the bar is outside the window. */
+const STRIP = { left: -160, right: 64, width: 224, visibility: "visible" };
 const HIDDEN = { left: -224, right: 0, width: 224, visibility: "hidden" };
 
 /** Waits until the bar has stopped moving, and returns what is on screen then. */
@@ -181,7 +192,47 @@ async function waitForBar(expected: typeof FULL) {
     async () => isDeepStrictEqual((await readBar()).form, expected),
     { interval: 20, timeoutMsg: `The bar never became ${JSON.stringify(expected)}` },
   );
+  await waitUntilBarStops();
   return readBar();
+}
+
+/** Presses the bar's button again and again, faster than the bar moves, and watches each frame. */
+async function toggleRepeatedly(times: number) {
+  await browser.execute((count: number) => {
+    const page = document.querySelector<HTMLElement>("main");
+    const button = document.querySelector<HTMLElement>('header button[aria-label="Navigation bar"]');
+    const result = { widths: [] as number[], positions: [] as number[], isDone: false };
+    Object.assign(window, { toggling: result });
+    let presses = 0;
+    let nextPress = 0;
+    function watchFrame(now: number) {
+      if (!page || !button) {
+        return;
+      }
+      result.widths.push(page.offsetWidth);
+      result.positions.push(page.getBoundingClientRect().left);
+      if (presses === count) {
+        result.isDone = true;
+        return;
+      }
+      if (now >= nextPress) {
+        button.click();
+        presses += 1;
+        nextPress = now + 100;
+      }
+      requestAnimationFrame(watchFrame);
+    }
+    requestAnimationFrame(watchFrame);
+  }, times);
+  const read = () =>
+    browser.execute(
+      () =>
+        (window as unknown as { toggling: { widths: number[]; positions: number[]; isDone: boolean } })
+          .toggling,
+    );
+  await browser.waitUntil(async () => (await read()).isDone);
+  const { widths, positions } = await read();
+  return { widths: [...new Set(widths)], positions: new Set(positions).size };
 }
 
 describe("Collapsing and expanding the navigation bar", () => {
@@ -195,14 +246,26 @@ describe("Collapsing and expanding the navigation bar", () => {
       const full = await waitForBar(FULL);
       expect(full.isExpanded).toBe("true");
       expect(full.page).toEqual({ left: 224, width: 776 });
+      expect(full).toMatchObject({ fillsHeight: true, holdsNameAndButton: true });
 
       await barButton().click();
       const strip = await waitForBar(STRIP);
       expect(strip.isExpanded).toBe("false");
       expect(strip.page).toEqual({ left: 64, width: 936 });
-      expect(strip.button).toEqual(full.button);
+      expect(strip).toMatchObject({ fillsHeight: true, holdsNameAndButton: true });
 
       await barButton().click();
+      expect(await waitForBar(FULL)).toEqual(full);
+    });
+
+    it("lays the page out only once, however often it is toggled, so that it never stutters", async () => {
+      const full = await waitForBar(FULL);
+
+      const { widths, positions } = await toggleRepeatedly(8);
+
+      // It makes room by sliding. A new width in every frame is what stutters
+      expect(widths).toEqual([776, 936]);
+      expect(positions).toBeGreaterThan(4);
       expect(await waitForBar(FULL)).toEqual(full);
     });
 
@@ -294,9 +357,10 @@ describe("Collapsing and expanding the navigation bar", () => {
     });
 
     it("opens over the page, which cannot be used behind it", async () => {
-      const { page, button: narrowButton, isExpanded } = await openBar();
+      const { page, button: narrowButton, isExpanded, ...bar } = await openBar();
 
       expect(page).toEqual({ left: 0, width: 360 });
+      expect(bar).toMatchObject({ fillsHeight: true, holdsNameAndButton: true });
       expect(narrowButton).toEqual(wideButton);
       expect(isExpanded).toBe("true");
       expect(await isInReach(PAGE_BUTTON)).toEqual(IN_REACH);

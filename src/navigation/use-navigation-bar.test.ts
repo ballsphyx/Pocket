@@ -10,9 +10,6 @@ function startIn(width: number) {
     get form() {
       return result.current.form;
     },
-    get isExpanded() {
-      return result.current.isExpanded;
-    },
     toggle: () => act(() => result.current.toggle()),
     close: () => act(() => result.current.close()),
   };
@@ -24,7 +21,6 @@ describe("useNavigationBar", () => {
       const bar = startIn(768);
 
       expect(bar.form).toBe("full");
-      expect(bar.isExpanded).toBe(true);
     });
 
     it("changes between the full bar and the icon strip", () => {
@@ -32,7 +28,6 @@ describe("useNavigationBar", () => {
 
       bar.toggle();
       expect(bar.form).toBe("strip");
-      expect(bar.isExpanded).toBe(false);
 
       bar.toggle();
       expect(bar.form).toBe("full");
@@ -55,7 +50,6 @@ describe("useNavigationBar", () => {
       const bar = startIn(767);
 
       expect(bar.form).toBe("hidden");
-      expect(bar.isExpanded).toBe(false);
     });
 
     it("opens over the page, and closes with the button", () => {
@@ -63,7 +57,6 @@ describe("useNavigationBar", () => {
 
       bar.toggle();
       expect(bar.form).toBe("overPage");
-      expect(bar.isExpanded).toBe(true);
 
       bar.toggle();
       expect(bar.form).toBe("hidden");

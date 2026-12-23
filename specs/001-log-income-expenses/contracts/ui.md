@@ -1,11 +1,11 @@
 # Contract: User Interface
 
-One page, Income/Expense, holds the list of entries. The form opens over it. The home page, the header,
-and the navigation bar are in the [002 UI contract](../../002-home-page/contracts/ui.md).
+One page, Income/Expense, holds the list of entries. The form opens over it. The home page and the
+navigation bar are in the [002 UI contract](../../002-home-page/contracts/ui.md).
 
 ## Layout
 
-At every width, the list fills the page below the header. Only the entries scroll, so the "Log"
+At every width, the list fills the page. Only the entries scroll, so the "Log"
 button above them stays in reach. The form for a new entry opens in the middle of the window.
 
 The window cannot be made narrower than 360 pixels. Long notes wrap, and nothing scrolls sideways.
@@ -17,7 +17,7 @@ The window cannot be made narrower than 360 pixels. Long notes wrap, and nothing
 | `BalanceCard` | Shows the Total Balance. Negative values have a minus sign as well as a color. Shown only on the home page. |
 | `AmountField` | Always shows ₱ and adds commas while typing, keeping the cursor beside the same digit. |
 | `EntryForm` | Used for both new entries and editing. Starts on "Expense" for new entries. |
-| `Notification` | A pop-up just below the header that confirms a finished action. |
+| `Notification` | A pop-up at the top of the window that confirms a finished action. |
 | `EntryFormDialog` | Holds the form, titled "New entry" or "Edit entry". Asks before closing would lose changes. |
 | `EntryList` | On this page, shows entries newest first, "Show more" when more exist, and an invitation when empty. |
 | `EntryRow` | On this page, shows type as text, amount, category, date and time, note, and Edit and Delete buttons. |

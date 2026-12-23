@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { createEntry, deleteEntry, updateEntry } from "./api/commands";
 import type { CommandError, Entry, EntryInput } from "./api/types";
@@ -9,12 +9,22 @@ import { IncomeExpensePage } from "./entries/IncomeExpensePage";
 import { NotifiedAmount } from "./entries/NotifiedAmount";
 import { useOverview } from "./entries/use-overview";
 import { HomePage } from "./home/HomePage";
-import { AppHeader } from "./navigation/AppHeader";
 import { NavigationBar } from "./navigation/NavigationBar";
 import { PAGE_NAMES, type Page } from "./navigation/pages";
-import { useNavigationBar } from "./navigation/use-navigation-bar";
+import { type NavigationBarForm, useNavigationBar } from "./navigation/use-navigation-bar";
 
 type OpenDialog = { action: "log" } | { action: "edit" | "delete"; entry: Entry };
+
+/**
+ * The page makes room for the bar by sliding, and leaves the same space free at its other side. While it
+ * moves it keeps the larger of its two widths, so that toggling the bar again and again stays smooth.
+ */
+const PAGE_CLASSES: Record<NavigationBarForm, string> = {
+  full: "mr-56 translate-x-56 sliding-before-shrinking",
+  strip: "mr-16 translate-x-16 sliding",
+  overPage: "",
+  hidden: "",
+};
 
 export function App() {
   const { categories, state, section, tryAgain, showMore, refresh, refreshAfterChange } =
@@ -27,6 +37,10 @@ export function App() {
   const isBarOverPage = navigationBar.form === "overPage";
   const headingId = useId();
   const pageArea = useRef<HTMLElement>(null);
+
+  // These stay the same, so that the rows of the list are not drawn again when the bar moves
+  const askToEdit = useCallback((entry: Entry) => setOpenDialog({ action: "edit", entry }), []);
+  const askToDelete = useCallback((entry: Entry) => setOpenDialog({ action: "delete", entry }), []);
 
   function choosePage(chosen: Page) {
     if (chosen === page) {
@@ -92,21 +106,16 @@ export function App() {
   }
 
   return (
-    <div className="flex h-dvh flex-col">
-      <AppHeader
-        page={page}
-        isBarExpanded={navigationBar.isExpanded}
-        onToggleBar={navigationBar.toggle}
-        onChoosePage={choosePage}
-        barButton={navigationBar.button}
-      />
-      {/* Notifications appear at the top of this area, so they never cover the header */}
-      <div className="relative isolate flex min-h-0 flex-1">
+    <>
+      {/* In a narrow window, the space at the top is for the Pocket name and the bar's button */}
+      <div className="relative isolate h-dvh overflow-x-clip pt-17 md:pt-0">
         {isBarOverPage && <div className="absolute inset-0 z-10 bg-backdrop" />}
         <NavigationBar
           ref={navigationBar.bar}
+          button={navigationBar.button}
           form={navigationBar.form}
           page={page}
+          onToggle={navigationBar.toggle}
           onChoosePage={choosePage}
         />
         {/* A new element for each page starts at the top. The home page has no controls of its own, so
@@ -117,7 +126,7 @@ export function App() {
           aria-labelledby={headingId}
           inert={isBarOverPage}
           tabIndex={page === "home" ? 0 : -1}
-          className="min-h-0 min-w-0 flex-1 overflow-y-auto p-4 -outline-offset-2 md:p-8"
+          className={`h-full overflow-y-auto p-4 -outline-offset-2 ${PAGE_CLASSES[navigationBar.form]}`}
         >
           <h1 id={headingId} className="sr-only">
             {PAGE_NAMES[page]}
@@ -137,8 +146,8 @@ export function App() {
               onTryAgain={tryAgain}
               onShowMore={showMore}
               onLog={() => setOpenDialog({ action: "log" })}
-              onEdit={(entry) => setOpenDialog({ action: "edit", entry })}
-              onDelete={(entry) => setOpenDialog({ action: "delete", entry })}
+              onEdit={askToEdit}
+              onDelete={askToDelete}
             />
           )}
         </main>
@@ -170,6 +179,6 @@ export function App() {
           fallbackFocus={section}
         />
       )}
-    </div>
+    </>
   );
 }

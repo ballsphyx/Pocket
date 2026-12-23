@@ -83,23 +83,23 @@ New and changed files only. Unit tests sit beside the files they cover.
 
 ```text
 src/
-├── App.tsx                      # Changed: header, navigation bar, current page; keeps dialogs and
+├── App.tsx                      # Changed: navigation bar, current page; keeps dialogs and
 │                                # notifications
 ├── App.test.tsx                 # Changed: existing tests open Income/Expense first; new ones added
 ├── test-setup.ts                # Changed: a stand-in for matchMedia, which jsdom lacks
 ├── test-helpers.ts              # Changed: sets the window width in tests
-├── theme.css                    # Changed: the shared transition
+├── theme.css                    # Changed: the shared transition, and glass for the bar
 ├── theme.test.ts                # Changed: checks for the transition and new color pairs
 ├── api/
 │   ├── types.ts                 # Changed: `recentlyAdded` in `Overview`
 │   └── mock-commands.ts         # Changed: the same field in the default answer
 ├── components/
-│   ├── Notification.tsx         # Changed: appears just below the header
+│   ├── Notification.tsx         # Changed: appears clear of the navigation
 │   ├── Button.tsx               # Changed: variants for an icon, a page button, and the app name
 │   └── Tooltip.tsx              # New: shown on pointing and on keyboard focus
 ├── navigation/
-│   ├── AppHeader.tsx            # New: collapse button and the Pocket name
-│   ├── NavigationBar.tsx        # New: full bar and icon strip, with one page button
+│   ├── NavigationBar.tsx        # New: full bar and icon strip, with the Pocket name, its own
+│   │                            # button, and one page button
 │   └── use-navigation-bar.ts    # New: which form of the bar is shown
 ├── home/
 │   └── HomePage.tsx             # New: balance and recently added entries
@@ -130,8 +130,9 @@ README.md                        # Changed: describes the home page and the bar
 specs/001-log-income-expenses/   # Changed: contracts/ui.md and quickstart.md, where they no longer hold
 ```
 
-`Designs/design.md` and the constitution (1.6.0) already say that notifications appear below the header.
-Story 1 brings the code into line.
+`Designs/design.md` and the constitution (1.6.0) say that notifications appear just below the header, so
+that navigation stays visible. In narrow windows, that is below the Pocket name. In wide ones, the bar is
+beside the page, so they appear at the top, beside the bar.
 
 **Structure Decision**: Keep the existing layout. Navigation and the home page get their own folders
 beside `entries/`.

@@ -4,7 +4,15 @@ import { describe, expect, it, vi } from "vitest";
 import { NavigationBar } from "./NavigationBar";
 
 function createBar(props: Partial<Parameters<typeof NavigationBar>[0]> = {}) {
-  return <NavigationBar form="full" page="home" onChoosePage={() => {}} {...props} />;
+  return (
+    <NavigationBar
+      form="full"
+      page="home"
+      onToggle={() => {}}
+      onChoosePage={() => {}}
+      {...props}
+    />
+  );
 }
 
 function pageButton() {
@@ -79,11 +87,97 @@ describe("NavigationBar", () => {
   it("is glass that blurs what is behind it only over the page", () => {
     const { rerender } = render(createBar({ form: "overPage" }));
     const bar = screen.getByRole("navigation");
-    expect(bar).toHaveClass("glass-floating");
+    expect(bar).toHaveClass("glass-side-floating");
 
-    rerender(createBar({ form: "full" }));
+    for (const form of ["full", "strip"] as const) {
+      rerender(createBar({ form }));
+      expect(bar).toHaveClass("glass-side");
+      expect(bar).not.toHaveClass("glass-side-floating");
+    }
+  });
+});
 
-    expect(bar).toHaveClass("glass");
-    expect(bar).not.toHaveClass("glass-floating");
+describe("the top of the NavigationBar", () => {
+  it("shows the Pocket name, which opens the home page", async () => {
+    const onChoosePage = vi.fn();
+    render(createBar({ onChoosePage }));
+    const name = screen.getByRole("button", { name: /^Pocket/ });
+
+    expect(name).toHaveTextContent("Pocket");
+    expect(screen.queryByRole("heading")).not.toBeInTheDocument();
+    await userEvent.click(name);
+
+    expect(onChoosePage).toHaveBeenCalledExactlyOnceWith("home");
+  });
+
+  it("says what the Pocket name does, for screen readers and in a tooltip", async () => {
+    render(createBar());
+    const name = screen.getByRole("button", { name: "Pocket, go to home page" });
+
+    await userEvent.hover(name);
+
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Go to home page");
+  });
+
+  it("highlights the Pocket name softly when it is pointed at or has keyboard focus", () => {
+    render(createBar());
+
+    expect(screen.getByRole("button", { name: /^Pocket/ })).toHaveClass(
+      "hover:bg-control-hover",
+      "focus-visible:bg-control-hover",
+    );
+  });
+
+  it("marks the Pocket name on the home page, but never fills it in", () => {
+    render(createBar({ page: "home" }));
+
+    const name = screen.getByRole("button", { name: /^Pocket/ });
+    expect(name).toHaveAttribute("aria-current", "page");
+    expect(name).not.toHaveClass("bg-ink");
+  });
+
+  it("does not mark the Pocket name on another page", () => {
+    render(createBar({ page: "incomeExpense" }));
+
+    expect(screen.getByRole("button", { name: /^Pocket/ })).not.toHaveAttribute("aria-current");
+  });
+
+  it("starts with the Pocket name, then the button that collapses the bar", async () => {
+    const onToggle = vi.fn();
+    render(createBar({ onToggle }));
+
+    const [first, second] = screen.getAllByRole("button") as [HTMLElement, HTMLElement];
+    expect(first).toHaveAccessibleName("Pocket, go to home page");
+    expect(second).toHaveAccessibleName("Navigation bar");
+    await userEvent.click(second);
+
+    expect(onToggle).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["full", true, "Collapse navigation bar"],
+    ["overPage", true, "Collapse navigation bar"],
+    ["strip", false, "Expand navigation bar"],
+    ["hidden", false, "Expand navigation bar"],
+  ] as const)("says what the button will do when %s", async (form, isExpanded, text) => {
+    render(createBar({ form }));
+    const button = screen.getByRole("button", { name: "Navigation bar" });
+    expect(button).toHaveAttribute("aria-expanded", String(isExpanded));
+
+    await userEvent.hover(button);
+
+    expect(screen.getByRole("tooltip")).toHaveTextContent(text);
+    expect(button).toHaveAccessibleName("Navigation bar");
+  });
+
+  it("shows only the symbol of the Pocket name in the strip, with the same name", () => {
+    const { rerender } = render(createBar({ form: "strip" }));
+    const name = screen.getByRole("button", { name: "Pocket, go to home page" });
+    expect(within(name).getByText("Pocket")).toHaveClass("sr-only");
+
+    for (const form of ["full", "overPage", "hidden"] as const) {
+      rerender(createBar({ form }));
+      expect(within(name).getByText("Pocket")).not.toHaveClass("sr-only");
+    }
   });
 });

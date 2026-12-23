@@ -96,20 +96,23 @@ function findLayoutProblems() {
   });
 }
 
-/** Whether the list takes up all of the page, which is below the header. */
+/** Whether the list takes up all of the page, without touching the navigation. */
 function readPageLayout() {
   return browser.execute(() => {
-    const [main, header, entries] = ["main", "header", '[aria-label="Entries"]'].map((selector) =>
-      document.querySelector(selector),
+    const [main, header, bar, entries] = ["main", "header", "nav", '[aria-label="Entries"]'].map(
+      (selector) => document.querySelector(selector),
     );
-    if (!main || !header || !entries) {
-      throw new Error("The page, the header, or the entries are missing");
+    if (!main || !header || !bar || !entries) {
+      throw new Error("The page, the header, the bar, or the entries are missing");
     }
     const { paddingLeft, paddingBottom } = getComputedStyle(main);
     const page = main.getBoundingClientRect();
     const list = entries.getBoundingClientRect();
     return {
-      isBelowHeader: list.top >= header.getBoundingClientRect().bottom,
+      isClearOfNavigation:
+        list.left >= bar.getBoundingClientRect().right &&
+        (list.left >= header.getBoundingClientRect().right ||
+          list.top >= header.getBoundingClientRect().bottom),
       fillsWidth: Math.abs(page.width - 2 * Number.parseFloat(paddingLeft) - list.width) <= 1,
       reachesBottom: Math.abs(page.bottom - Number.parseFloat(paddingBottom) - list.bottom) <= 1,
     };
@@ -140,7 +143,7 @@ async function forEachBarForm(check: (form: string) => Promise<void>) {
   }
 }
 
-/** Lists tooltips that are cut off by the window, or that touch the notification. */
+/** Lists tooltips and notifications that are cut off, or that cover each other or the navigation. */
 function findTooltipProblems() {
   return browser.execute(() => {
     const tooltip = document.querySelector('[role="tooltip"]');
@@ -151,6 +154,14 @@ function findTooltipProblems() {
     const box = tooltip.getBoundingClientRect();
     const other = notification.getBoundingClientRect();
     const problems: string[] = [];
+    const bar = document.querySelector("nav");
+    const page = document.querySelector("main");
+    // The page only leaves space for a bar that is beside it
+    if (bar && page && getComputedStyle(page).marginRight !== "0px") {
+      if (other.left < bar.getBoundingClientRect().right) {
+        problems.push("The notification covers the navigation bar");
+      }
+    }
     if (box.left < 0 || box.right > window.innerWidth || box.bottom > window.innerHeight) {
       problems.push(`"${tooltip.textContent}" is cut off`);
     }
@@ -209,7 +220,7 @@ describe("Both pages, with every form of the navigation bar", () => {
       await expect(confirmation()).toHaveText(/Successfully logged/);
 
       await forEachBarForm(async () => {
-        const isStrip = await browser.execute(() => document.querySelector("nav")?.offsetWidth === 64);
+        const isStrip = await browser.execute(() => document.querySelector("nav")?.getBoundingClientRect().right === 64);
         const controls = [
           'header button[aria-label="Navigation bar"]',
           'header button[aria-label^="Pocket"]',
@@ -238,7 +249,7 @@ for (const width of [360, 768]) {
     it("fits the empty screen", async () => {
       expect(await findLayoutProblems()).toEqual([]);
       expect(await readPageLayout()).toEqual({
-        isBelowHeader: true,
+        isClearOfNavigation: true,
         fillsWidth: true,
         reachesBottom: true,
       });

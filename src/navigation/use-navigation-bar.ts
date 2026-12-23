@@ -88,7 +88,6 @@ export function useNavigationBar() {
 
   return {
     form,
-    isExpanded: form === "full" || form === "overPage",
     bar,
     button,
     toggle() {

@@ -33,7 +33,8 @@
 - Q: What is the smallest supported window height? → A: 480 pixels.
 - Q: How do long notes appear on the home page? → A: Shortened to 2 lines, ending with "…".
 - Q: Are the details in the UI contract requirements? → A: Yes, all of them.
-- Q: Where do notifications appear? → A: Just below the header, at every window size, so that the Pocket name and the bar's button stay visible.
+- Q: Where do notifications appear? → A: In the middle of the top of the window, clear of the navigation, so that the Pocket name and the bar's button stay visible.
+- Q: Where are the Pocket name and the bar's button, and how large are the bar and the page? → A: Changed after trying the app, to match `Theme_Sample.jpeg`: both are part of the bar, which is as high as the window, and the page fills the rest of the window. This replaces the header above both, and the button may move when the bar collapses.
 - Q: On which computer and build is the 2-second start measured? → A: An optimized build on the project owner's computer. Automatic tests only report their time.
 
 ## User Scenarios & Testing *(mandatory)*
@@ -119,7 +120,7 @@ the page widens. Press it again and confirm that the full bar returns.
 **Acceptance Scenarios**:
 
 1. **Given** the full bar is shown in a wide window, **When** the user presses the button, **Then** the
-   bar shrinks to a strip with only the "Income/Expense" icon, and the page uses the freed space.
+   bar shrinks to a strip with only icons, and the page uses the freed space.
 2. **Given** the strip is shown, **When** the user points at its icon or moves keyboard focus to it,
    **Then** a tooltip shows "Income/Expense".
 3. **Given** the strip is shown, **When** the user chooses its icon, **Then** the Income/Expense page
@@ -194,7 +195,8 @@ the page widens. Press it again and confirm that the full bar returns.
 
 **Navigation**
 
-- **FR-009**: The app MUST have a navigation bar on the left side, available from every page. It is shown
+- **FR-009**: The app MUST have a navigation bar on the left side, available from every page. It MUST be as high as
+  the window, and hold the Pocket name and the button that collapses it at its top. It is shown
   as a full bar or an icon strip in wide windows (FR-018), and only when opened in narrow ones (FR-019).
 - **FR-010**: The navigation bar MUST contain exactly one page button, with an icon and the label
   "Income/Expense", which opens the page for logging, viewing, editing, and deleting entries.
@@ -207,13 +209,14 @@ the page widens. Press it again and confirm that the full bar returns.
 - **FR-013**: Everything users could do on the Income/Expense page before this feature MUST still be
   possible there, with the same layout, rules, and results.
 - **FR-014**: While the form or the delete question is open, users MUST NOT be able to change page.
-- **FR-015**: A notification MUST stay for its full time when the user changes page. It MUST appear just
-  below the header, without covering the Pocket name or the bar's button.
+- **FR-015**: A notification MUST stay for its full time when the user changes page. It MUST appear in
+  the middle of the top of the window, without covering the Pocket name or the bar's button.
 
 **Collapsing and expanding the navigation bar**
 
 - **FR-016**: A button that is visible on every page MUST collapse and expand the navigation bar. It MUST
-  stay in the same place in every state. It MUST be an icon with a tooltip that says "Collapse
+  be beside the Pocket name, or below it in the strip. In narrow windows, both MUST stay in the same place
+  when the bar opens and closes. It MUST be an icon with a tooltip that says "Collapse
   navigation bar" or "Expand navigation bar", whichever it will do.
 - **FR-017**: Tooltips MUST appear when a control is pointed at or has keyboard focus, and MUST NOT be the
   only way for screen readers to get the control's name.
@@ -225,6 +228,7 @@ the page widens. Press it again and confirm that the full bar returns.
   with the button. The full bar MUST then open over the page. It MUST close when the user chooses any
   page, including the one already open, presses Escape, presses outside it, or presses its button.
   While closed, it MUST also be out of reach of the keyboard and screen readers.
+- **FR-028**: Both pages MUST fill the space that the navigation bar leaves, at every window size.
 - **FR-025**: The bar MUST expand, collapse, open, and close with an animation of about 0.2 seconds, or
   instantly for users whose system asks for less motion.
 
@@ -243,7 +247,7 @@ the page widens. Press it again and confirm that the full bar returns.
   - the Total Balance has the largest text on the home page;
   - section headings are larger than main text;
   - secondary text is smaller or dimmer than main text;
-  - in the header and the navigation bar, only the open page's button is solid white.
+  - in the navigation bar, only the open page's button is solid white.
 - **FR-024**: The feature MUST work on Windows, macOS, and Linux desktops.
 - **FR-026**: All text that users see MUST say "entry" or "entries", not "transaction".
 - **FR-027**: The exact texts, sizes, and behavior in the [UI contract](./contracts/ui.md) are part of these

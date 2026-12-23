@@ -55,14 +55,15 @@ const WHITE: Color = [255, 255, 255, 1];
 /** The lightest that each background can become, wherever it is on screen. */
 const page = () => stack("canvas", "glow");
 const panel = () => stack(page(), "glass-bright");
+const bar = () => stack(page(), "side", "glass-bright");
 /** A dialog can open above the solid white main button, and so can the bar in a narrow window. */
 const dialog = () => stack(WHITE, "backdrop", "floating", "glass-bright");
 /** A notification or tooltip can appear above the solid white main button, with nothing darkened in between. */
 const notification = () => stack(WHITE, "notification", "glass-bright");
 const SURFACES: [string, () => Color][] = [
-  // The header lies on the page itself
   ["the page", page],
   ["a panel", panel],
+  ["the navigation bar", bar],
   ["a dialog", dialog],
   ["a notification", notification],
 ];

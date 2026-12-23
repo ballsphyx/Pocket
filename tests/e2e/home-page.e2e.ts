@@ -178,13 +178,42 @@ describe("The home page", () => {
   describe("at every window size", () => {
     before(() => startWithExpenses(12));
 
-    it("has the navigation bar on the left in a wide window", async () => {
-      await setWindowSize(1000, 760);
-      const [bar, page] = await measure("nav", "main");
+    for (const [width, height] of [
+      [1000, 760],
+      [1700, 900],
+    ] as const) {
+      it(`fills a window of ${width} by ${height} pixels with the bar and the page`, async () => {
+        await setWindowSize(width, height);
+        await openHome();
+        const [bar, page, balance] = await measure(
+          "nav",
+          "main",
+          'section[aria-label="Total Balance"]',
+        );
 
-      expect(bar?.left).toBe(0);
-      expect(page?.left).toBeGreaterThanOrEqual(bar?.right ?? Number.NaN);
-      expect(page?.top).toBe(bar?.top);
+        expect(bar).toMatchObject({ left: 0, top: 0, bottom: height });
+        expect(page).toMatchObject({ left: bar?.right, right: width, top: 0, bottom: height });
+        // Only the page's own margin is around its panels
+        expect(balance).toMatchObject({ left: (bar?.right ?? 0) + 16, right: width - 16, top: 16 });
+
+        await openIncomeExpense();
+        const [entries] = await measure('section[aria-label="Entries"]');
+        expect(entries).toMatchObject({
+          left: (bar?.right ?? 0) + 16,
+          right: width - 16,
+          top: 16,
+          bottom: height - 16,
+        });
+        await openHome();
+      });
+    }
+
+    it("fills the page with the list, also when there are few entries", async () => {
+      await startWithExpenses(1);
+      await setWindowSize(1000, 760);
+      const [list] = await measure('section[aria-label="Recently added"]');
+      expect(list?.bottom).toBe(760 - 16);
+      await startWithExpenses(12);
     });
 
     it("can be scrolled to its end in the smallest window, under a header that stays", async () => {

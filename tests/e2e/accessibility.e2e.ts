@@ -132,7 +132,7 @@ describe("Accessibility", () => {
     }
 
     it("are reached with Tab in the order of the header, the bar, and the page", async () => {
-      const header = ["Navigation bar", "Pocket, go to home page"];
+      const header = ["Pocket, go to home page", "Navigation bar"];
       await setWindowSize(1000, 760);
       await openHome();
       expect(await listTabStops()).toEqual([...header, "Income/Expense", "Home"]);
