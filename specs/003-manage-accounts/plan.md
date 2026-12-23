@@ -132,6 +132,7 @@ tests/e2e/
                                  # also cover the new page and forms
 
 README.md                        # Changed: describes accounts and transfers
+CHANGELOG.md                     # New: the release notes that FR-017 requires
 specs/001-*, specs/002-*         # Changed: a note in the contracts that no longer hold, pointing here
 ```
 
