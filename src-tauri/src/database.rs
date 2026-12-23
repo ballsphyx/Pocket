@@ -2,7 +2,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
-use rusqlite::Connection;
+use rusqlite::types::FromSqlError;
+use rusqlite::{Connection, Row};
 use rusqlite_migration::{M, Migrations};
 
 use crate::error::CommandError;
@@ -10,8 +11,9 @@ use crate::error::CommandError;
 const FILE_NAME: &str = "pocket.db";
 
 /// The schema's history. Add to the end, and never change a step that has been released.
-const MIGRATION_STEPS: &[M<'_>] = &[M::up(
-    "CREATE TABLE entries (
+const MIGRATION_STEPS: &[M<'_>] = &[
+    M::up(
+        "CREATE TABLE entries (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         entry_type TEXT NOT NULL CHECK (entry_type IN ('income', 'expense')),
         amount_centavos INTEGER NOT NULL CHECK (amount_centavos BETWEEN 1 AND 99999999999),
@@ -20,10 +22,53 @@ const MIGRATION_STEPS: &[M<'_>] = &[M::up(
         occurred_at TEXT NOT NULL
     ) STRICT;
     CREATE INDEX entries_newest_first ON entries (occurred_at DESC, id DESC);",
-)];
+    ),
+    // Accounts and transfers. Entries from before go into an account named "Cash". SQLite cannot add
+    // these rules to an existing table, so the entries move to a new one, which also takes over the
+    // counter that keeps an ID from being used again
+    M::up(
+        "CREATE TABLE accounts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        name_key TEXT NOT NULL UNIQUE,
+        account_type TEXT NOT NULL CHECK (account_type IN ('cash', 'eWallet', 'bank'))
+    ) STRICT;
+    INSERT INTO accounts (name, name_key, account_type)
+        SELECT 'Cash', 'cash', 'cash' WHERE EXISTS (SELECT 1 FROM entries);
+
+    CREATE TABLE new_entries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        entry_type TEXT NOT NULL CHECK (entry_type IN ('income', 'expense', 'transfer')),
+        amount_centavos INTEGER NOT NULL CHECK (amount_centavos BETWEEN 1 AND 99999999999),
+        account_id INTEGER NOT NULL REFERENCES accounts (id),
+        to_account_id INTEGER REFERENCES accounts (id),
+        category TEXT,
+        note TEXT,
+        occurred_at TEXT NOT NULL,
+        CHECK (
+            CASE entry_type
+                WHEN 'transfer' THEN
+                    to_account_id IS NOT NULL AND to_account_id <> account_id AND category IS NULL
+                ELSE to_account_id IS NULL AND category IS NOT NULL
+            END
+        )
+    ) STRICT;
+    INSERT INTO new_entries
+        (id, entry_type, amount_centavos, account_id, category, note, occurred_at)
+        SELECT entries.id, entry_type, amount_centavos, accounts.id, category, note, occurred_at
+        FROM entries CROSS JOIN accounts;
+
+    DELETE FROM sqlite_sequence WHERE name = 'new_entries';
+    INSERT INTO sqlite_sequence (name, seq)
+        SELECT 'new_entries', seq FROM sqlite_sequence WHERE name = 'entries';
+    DROP TABLE entries;
+    ALTER TABLE new_entries RENAME TO entries;
+    CREATE INDEX entries_newest_first ON entries (occurred_at DESC, id DESC);",
+    ),
+];
 const MIGRATIONS: Migrations<'_> = Migrations::from_slice(MIGRATION_STEPS);
 
-/// The saved entries' database, opened when it is first needed.
+/// The database with everything the user has saved, opened when it is first needed.
 pub struct Database {
     file: PathBuf,
     connection: Mutex<Option<Connection>>,
@@ -73,6 +118,10 @@ fn open_database(file: &Path) -> Result<Connection, CommandError> {
     if !is_intact(&connection).map_err(|_| cannot_open())? {
         return Err(cannot_open());
     }
+    // Refuses entries without an account, and the deletion of an account in use
+    connection
+        .pragma_update(None, "foreign_keys", true)
+        .map_err(|_| cannot_open())?;
     MIGRATIONS
         .to_latest(&mut connection)
         .map_err(|_| cannot_open())?;
@@ -83,6 +132,16 @@ fn is_intact(connection: &Connection) -> Result<bool, rusqlite::Error> {
     connection.query_row("PRAGMA quick_check(1)", [], |row| {
         Ok(row.get_ref(0)?.as_str()? == "ok")
     })
+}
+
+/// Reads a text column, which must hold a value that `parse` knows.
+pub(crate) fn read_known_text<T>(
+    row: &Row<'_>,
+    column: &str,
+    parse: impl FnOnce(&str) -> Option<T>,
+) -> Result<T, rusqlite::Error> {
+    let text = row.get_ref(column)?.as_str()?;
+    Ok(parse(text).ok_or(FromSqlError::InvalidType)?)
 }
 
 /// Picks the folder that holds the database. The override keeps tests away from real entries, so

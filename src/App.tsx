@@ -1,7 +1,17 @@
-import { useCallback, useId, useRef, useState } from "react";
+import { type ReactNode, useCallback, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { createEntry, deleteEntry, updateEntry } from "./api/commands";
-import type { CommandError, Entry, EntryInput } from "./api/types";
+import { AccountFormDialog } from "./accounts/AccountFormDialog";
+import { AccountsPage } from "./accounts/AccountsPage";
+import { DeleteAccountDialog } from "./accounts/DeleteAccountDialog";
+import {
+  createAccount,
+  createEntry,
+  deleteAccount,
+  deleteEntry,
+  updateAccount,
+  updateEntry,
+} from "./api/commands";
+import type { Account, CommandError, CommandResult, Entry, Field } from "./api/types";
 import { Notification, type NotificationContent } from "./components/Notification";
 import { DeleteEntryDialog } from "./entries/DeleteEntryDialog";
 import { EntryFormDialog } from "./entries/EntryFormDialog";
@@ -13,7 +23,11 @@ import { NavigationBar } from "./navigation/NavigationBar";
 import { PAGE_NAMES, type Page } from "./navigation/pages";
 import { type NavigationBarForm, useNavigationBar } from "./navigation/use-navigation-bar";
 
-type OpenDialog = { action: "log" } | { action: "edit" | "delete"; entry: Entry };
+type OpenDialog =
+  | { action: "addAccount" }
+  | { action: "editAccount" | "deleteAccount"; account: Account }
+  | { action: "log" }
+  | { action: "edit" | "delete"; entry: Entry };
 
 /**
  * The page makes room for the bar by sliding, and leaves the same space free at its other side. While it
@@ -26,8 +40,18 @@ const PAGE_CLASSES: Record<NavigationBarForm, string> = {
   hidden: "",
 };
 
+/** Whether the page may still show something that is gone, or not yet show what is new. */
+function isAboutOutdatedPage(error: CommandError): boolean {
+  const outdatedFields: Field[] = ["account", "toAccount", "balance", "name"];
+  return (
+    error.kind === "notFound" ||
+    error.kind === "inUse" ||
+    (error.kind === "validation" && error.fields.some(({ field }) => outdatedFields.includes(field)))
+  );
+}
+
 export function App() {
-  const { categories, state, section, tryAgain, showMore, refresh, refreshAfterChange } =
+  const { categories, accounts, state, section, tryAgain, showMore, refresh, refreshAfterChange } =
     useOverview();
   const [page, setPage] = useState<Page>("home");
   const [openDialog, setOpenDialog] = useState<OpenDialog | null>(null);
@@ -55,55 +79,35 @@ export function App() {
     pageArea.current?.focus({ preventScroll: true });
   }
 
-  function notify(title: string, entry: Entry) {
-    setNotification((previous) => ({
-      id: (previous?.id ?? 0) + 1,
-      title,
-      details: <NotifiedAmount entry={entry} />,
-    }));
+  function notify(title: string, details: ReactNode) {
+    setNotification((previous) => ({ id: (previous?.id ?? 0) + 1, title, details }));
   }
 
-  async function saveNewEntry(input: EntryInput): Promise<CommandError | null> {
-    const result = await createEntry(input);
+  /**
+   * Shows and confirms a change, or returns why it failed. The dialog closes once the page is up to date,
+   * so that focus returns to what is still there.
+   */
+  async function finishChange<Value>(
+    result: CommandResult<Value>,
+    title: string,
+    describe: (value: Value) => ReactNode,
+  ): Promise<CommandError | null> {
     if (!result.ok) {
+      if (isAboutOutdatedPage(result.error)) {
+        void refresh();
+      }
       return result.error;
     }
-    await finishChange("Successfully logged", result.value);
-    return null;
-  }
-
-  async function saveEdit(entry: Entry, input: EntryInput): Promise<CommandError | null> {
-    const result = await updateEntry(entry.id, input);
-    if (!result.ok) {
-      return handleFailedChange(result.error);
-    }
-    await finishChange("Successfully updated", result.value);
-    return null;
-  }
-
-  async function confirmDeletion(entry: Entry): Promise<CommandError | null> {
-    const result = await deleteEntry(entry.id);
-    if (!result.ok) {
-      return handleFailedChange(result.error);
-    }
-    await finishChange("Successfully deleted", entry);
-    return null;
-  }
-
-  function handleFailedChange(error: CommandError): CommandError {
-    if (error.kind === "notFound") {
-      // The list still shows an entry that is gone
-      void refresh();
-    }
-    return error;
-  }
-
-  /** Closes the dialog once the list is up to date, so that focus returns to what is still there. */
-  async function finishChange(title: string, entry: Entry) {
     await refreshAfterChange();
     flushSync(() => setOpenDialog(null));
-    notify(title, entry);
+    notify(title, describe(result.value));
+    return null;
   }
+
+  const describeChangedEntry = (entry: Entry) => <NotifiedAmount entry={entry} accounts={accounts} />;
+  const describeChangedAccount = ({ name }: Account) => (
+    <span className="font-semibold">{name}</span>
+  );
 
   return (
     <>
@@ -118,8 +122,8 @@ export function App() {
           onToggle={navigationBar.toggle}
           onChoosePage={choosePage}
         />
-        {/* A new element for each page starts at the top. The home page has no controls of its own, so
-            it has to be reachable with Tab for the arrow keys to scroll it */}
+        {/* A new element for each page starts at the top. The home page may have no controls of its own,
+            so it has to be reachable with Tab for the arrow keys to scroll it */}
         <main
           key={page}
           ref={pageArea}
@@ -131,14 +135,16 @@ export function App() {
           <h1 id={headingId} className="sr-only">
             {PAGE_NAMES[page]}
           </h1>
-          {page === "home" ? (
+          {page === "home" && (
             <HomePage
               categories={categories}
               state={state}
               section={section}
               onTryAgain={tryAgain}
+              onGoToAccounts={() => choosePage("accounts")}
             />
-          ) : (
+          )}
+          {page === "incomeExpense" && (
             <IncomeExpensePage
               categories={categories}
               state={state}
@@ -146,17 +152,66 @@ export function App() {
               onTryAgain={tryAgain}
               onShowMore={showMore}
               onLog={() => setOpenDialog({ action: "log" })}
+              onGoToAccounts={() => choosePage("accounts")}
               onEdit={askToEdit}
               onDelete={askToDelete}
+            />
+          )}
+          {page === "accounts" && (
+            <AccountsPage
+              state={state}
+              section={section}
+              onTryAgain={tryAgain}
+              onAdd={() => setOpenDialog({ action: "addAccount" })}
+              onEdit={(account) => setOpenDialog({ action: "editAccount", account })}
+              onDelete={(account) => setOpenDialog({ action: "deleteAccount", account })}
             />
           )}
         </main>
         <Notification notification={notification} />
       </div>
+      {openDialog?.action === "addAccount" && (
+        <AccountFormDialog
+          onSave={async (input) =>
+            finishChange(await createAccount(input), "Successfully added", describeChangedAccount)
+          }
+          onClose={() => setOpenDialog(null)}
+          fallbackFocus={section}
+        />
+      )}
+      {openDialog?.action === "editAccount" && (
+        <AccountFormDialog
+          account={openDialog.account}
+          onSave={async (input) =>
+            finishChange(
+              await updateAccount(openDialog.account.id, input),
+              "Successfully updated",
+              describeChangedAccount,
+            )
+          }
+          onClose={() => setOpenDialog(null)}
+          fallbackFocus={section}
+        />
+      )}
+      {openDialog?.action === "deleteAccount" && (
+        <DeleteAccountDialog
+          account={openDialog.account}
+          onDelete={async () =>
+            finishChange(await deleteAccount(openDialog.account.id), "Successfully deleted", () =>
+              describeChangedAccount(openDialog.account),
+            )
+          }
+          onClose={() => setOpenDialog(null)}
+          fallbackFocus={section}
+        />
+      )}
       {openDialog?.action === "log" && categories && (
         <EntryFormDialog
           categories={categories}
-          onSave={saveNewEntry}
+          accounts={accounts}
+          onSave={async (input) =>
+            finishChange(await createEntry(input), "Successfully logged", describeChangedEntry)
+          }
           onClose={() => setOpenDialog(null)}
           fallbackFocus={section}
         />
@@ -165,7 +220,14 @@ export function App() {
         <EntryFormDialog
           entry={openDialog.entry}
           categories={categories}
-          onSave={(input) => saveEdit(openDialog.entry, input)}
+          accounts={accounts}
+          onSave={async (input) =>
+            finishChange(
+              await updateEntry(openDialog.entry.id, input),
+              "Successfully updated",
+              describeChangedEntry,
+            )
+          }
           onClose={() => setOpenDialog(null)}
           fallbackFocus={section}
         />
@@ -174,7 +236,12 @@ export function App() {
         <DeleteEntryDialog
           entry={openDialog.entry}
           categories={categories}
-          onDelete={() => confirmDeletion(openDialog.entry)}
+          accounts={accounts}
+          onDelete={async () =>
+            finishChange(await deleteEntry(openDialog.entry.id), "Successfully deleted", () =>
+              describeChangedEntry(openDialog.entry),
+            )
+          }
           onClose={() => setOpenDialog(null)}
           fallbackFocus={section}
         />

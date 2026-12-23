@@ -1,5 +1,8 @@
 # Contract: Tauri Commands
 
+> **Changed by [Accounts and Transfers](../../003-manage-accounts/contracts/tauri-commands.md) (003):** `Overview` also
+> has the accounts, `entries` and `recentlyAdded` also hold transfers, and there are three more commands.
+
 This adds one field to `Overview` in the
 [001 command contract](../../001-log-income-expenses/contracts/tauri-commands.md). Everything else there,
 including all five commands and their guarantees, still applies.

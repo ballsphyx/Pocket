@@ -20,19 +20,35 @@ function pageButton() {
 }
 
 describe("NavigationBar", () => {
-  it("has one page button, with an icon, that opens Income/Expense", async () => {
+  it("has a button with an icon for Income/Expense, and then one for Accounts", async () => {
     const onChoosePage = vi.fn();
     render(createBar({ onChoosePage }));
 
     const bar = screen.getByRole("navigation", { name: "Main" });
     const buttons = within(bar).getAllByRole("button");
-    expect(buttons).toHaveLength(1);
-    const [button] = buttons as [HTMLElement];
-    expect(button).toHaveAccessibleName("Income/Expense");
-    expect(button.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
-    await userEvent.click(button);
+    expect(buttons).toHaveLength(2);
+    const [incomeExpense, accounts] = buttons as [HTMLElement, HTMLElement];
+    expect(incomeExpense).toHaveAccessibleName("Income/Expense");
+    expect(accounts).toHaveAccessibleName("Accounts");
+    for (const button of [incomeExpense, accounts]) {
+      expect(button.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    }
 
-    expect(onChoosePage).toHaveBeenCalledExactlyOnceWith("incomeExpense");
+    await userEvent.click(incomeExpense);
+    expect(onChoosePage).toHaveBeenLastCalledWith("incomeExpense");
+    await userEvent.click(accounts);
+    expect(onChoosePage).toHaveBeenLastCalledWith("accounts");
+    expect(onChoosePage).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["full", "strip"] as const)("marks only the open page when %s", (form) => {
+    render(createBar({ form, page: "accounts" }));
+
+    const accounts = screen.getByRole("button", { name: "Accounts" });
+    expect(accounts).toHaveAttribute("aria-current", "page");
+    expect(accounts).toHaveClass("bg-ink", "text-canvas");
+    expect(pageButton()).not.toHaveAttribute("aria-current");
+    expect(pageButton()).not.toHaveClass("bg-ink");
   });
 
   it("marks Income/Expense, in solid white, only while it is open", () => {
@@ -60,6 +76,11 @@ describe("NavigationBar", () => {
     await userEvent.hover(pageButton());
 
     expect(screen.getByRole("tooltip")).toHaveTextContent("Income/Expense");
+    await userEvent.unhover(pageButton());
+
+    await userEvent.hover(screen.getByRole("button", { name: "Accounts" }));
+
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Accounts");
   });
 
   it.each(["full", "overPage"] as const)("has no tooltip beside the label when %s", async (form) => {

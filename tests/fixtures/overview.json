@@ -1,18 +1,50 @@
 {
+  "accounts": [
+    {
+      "id": 1,
+      "name": "Wallet",
+      "accountType": "cash",
+      "balanceCentavos": 48750,
+      "inUseMessage": "Wallet is used by 1 entry and 1 transfer. Move them to another account or delete them first.",
+      "emptyMessage": null
+    },
+    {
+      "id": 2,
+      "name": "GCash",
+      "accountType": "eWallet",
+      "balanceCentavos": 150000,
+      "inUseMessage": null,
+      "emptyMessage": null
+    }
+  ],
   "entries": [
     {
       "id": 7,
       "entryType": "expense",
       "amountCentavos": 1250,
       "category": "food",
+      "accountId": 1,
+      "toAccountId": null,
       "note": null,
       "occurredAt": "2026-12-23T18:30"
+    },
+    {
+      "id": 9,
+      "entryType": "transfer",
+      "amountCentavos": 50000,
+      "category": null,
+      "accountId": 2,
+      "toAccountId": 1,
+      "note": null,
+      "occurredAt": "2026-12-02T10:00"
     },
     {
       "id": 8,
       "entryType": "income",
       "amountCentavos": 200000,
       "category": "salary",
+      "accountId": 2,
+      "toAccountId": null,
       "note": null,
       "occurredAt": "2026-12-01T09:05"
     }
@@ -20,10 +52,22 @@
   "hasMore": true,
   "recentlyAdded": [
     {
+      "id": 9,
+      "entryType": "transfer",
+      "amountCentavos": 50000,
+      "category": null,
+      "accountId": 2,
+      "toAccountId": 1,
+      "note": null,
+      "occurredAt": "2026-12-02T10:00"
+    },
+    {
       "id": 8,
       "entryType": "income",
       "amountCentavos": 200000,
       "category": "salary",
+      "accountId": 2,
+      "toAccountId": null,
       "note": null,
       "occurredAt": "2026-12-01T09:05"
     },
@@ -32,6 +76,8 @@
       "entryType": "expense",
       "amountCentavos": 1250,
       "category": "food",
+      "accountId": 1,
+      "toAccountId": null,
       "note": null,
       "occurredAt": "2026-12-23T18:30"
     }

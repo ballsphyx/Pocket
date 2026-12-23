@@ -4,6 +4,7 @@ use tauri::{Builder, Manager, Runtime};
 
 use crate::database::{Database, choose_data_folder};
 
+pub mod accounts;
 mod commands;
 pub mod database;
 pub mod entries;
@@ -34,6 +35,9 @@ pub fn register_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
     builder.invoke_handler(tauri::generate_handler![
         commands::list_categories,
         commands::get_overview,
+        commands::create_account,
+        commands::update_account,
+        commands::delete_account,
         commands::create_entry,
         commands::update_entry,
         commands::delete_entry,

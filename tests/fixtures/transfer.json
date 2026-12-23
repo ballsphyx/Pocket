@@ -1,0 +1,10 @@
+{
+  "id": 9,
+  "entryType": "transfer",
+  "amountCentavos": 100000,
+  "category": null,
+  "accountId": 2,
+  "toAccountId": 1,
+  "note": "For the week",
+  "occurredAt": "2026-12-02T10:00"
+}

@@ -1,6 +1,8 @@
 import { expect } from "@wdio/globals";
-import { startWithoutEntries } from "./support/app";
+import { startWithoutAccounts, startWithoutEntries } from "./support/app";
 import {
+  accountRow,
+  addAccount,
   button,
   chooseOption,
   chooseType,
@@ -10,8 +12,11 @@ import {
   entryRows,
   field,
   logEntry,
+  openAccounts,
+  openHome,
   openIncomeExpense,
   openNewEntry,
+  totalBalance,
 } from "./support/screen";
 
 describe("Logging income", () => {
@@ -47,5 +52,33 @@ describe("Logging income", () => {
 
     await expect(entryRows()).toBeElementsArrayOfSize(2);
     await expect(entryRow(1)).toHaveText(/Expense/);
+  });
+});
+
+describe("Logging the money that a new account already holds", () => {
+  before(async () => {
+    await startWithoutAccounts();
+    await openAccounts();
+    await addAccount({ name: "BPI", type: "Bank" });
+    await openIncomeExpense();
+  });
+
+  it("starts with the only account chosen, which is not a change", async () => {
+    await openNewEntry();
+    await expect(field("Account")).toHaveText(expect.stringContaining("BPI (₱0.00)"));
+
+    await dialog("New entry").$("button=Cancel").click();
+
+    await expect(dialog("New entry")).not.toBeExisting();
+    await expect(dialog("Discard your changes?")).not.toBeExisting();
+  });
+
+  it("gives the account and the Total Balance that money", async () => {
+    await logEntry({ type: "Income", amount: "5000", category: "Other" });
+
+    await openAccounts();
+    await expect(accountRow(1)).toHaveText(/BPI.*₱5,000\.00/s);
+    await openHome();
+    await expect(totalBalance()).toHaveText(/₱5,000\.00/);
   });
 });

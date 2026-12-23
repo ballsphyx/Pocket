@@ -3,6 +3,8 @@
   "entryType": "income",
   "amountCentavos": 200000,
   "category": "salary",
+  "accountId": 2,
+  "toAccountId": null,
   "note": null,
   "occurredAt": "2026-12-01T09:05"
 }

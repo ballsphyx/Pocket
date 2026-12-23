@@ -4,7 +4,7 @@ import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 import categories from "../../tests/fixtures/categories.json";
 import type { CommandError, Entry } from "../api/types";
-import { pressEscape } from "../test-helpers";
+import { GCASH, pressEscape, WALLET } from "../test-helpers";
 import { DeleteEntryDialog } from "./DeleteEntryDialog";
 
 const lunch: Entry = {
@@ -12,6 +12,8 @@ const lunch: Entry = {
   entryType: "expense",
   amountCentavos: 125_050,
   category: "food",
+  accountId: 1,
+  toAccountId: null,
   note: "Lunch with Sam",
   occurredAt: "2026-12-22T18:30",
 };
@@ -22,6 +24,7 @@ function renderDialog(props: Partial<Parameters<typeof DeleteEntryDialog>[0]> = 
     <DeleteEntryDialog
       entry={lunch}
       categories={categories}
+      accounts={[WALLET, GCASH]}
       onDelete={async () => null}
       onClose={onClose}
       fallbackFocus={createRef()}
@@ -40,11 +43,41 @@ describe("DeleteEntryDialog", () => {
   it("shows which entry it is about and that deletion is permanent", () => {
     const { dialog } = renderDialog();
 
-    for (const text of ["Expense of ₱1,250.50", "Food", "Dec 22, 2026, 6:30 PM"]) {
+    for (const text of ["Expense of ₱1,250.50", "Food", "Wallet", "Dec 22, 2026, 6:30 PM"]) {
       expect(dialog).toHaveTextContent(text);
     }
     expect(dialog).toHaveTextContent(/cannot be undone/i);
     expect(dialog).toHaveAccessibleDescription(/Expense of ₱1,250\.50/);
+  });
+
+  it("calls a transfer a transfer, and shows both accounts", () => {
+    render(
+      <DeleteEntryDialog
+        entry={{
+          id: 9,
+          entryType: "transfer",
+          amountCentavos: 100_000,
+          category: null,
+          accountId: 2,
+          toAccountId: 1,
+          note: null,
+          occurredAt: "2026-12-22T18:30",
+        }}
+        categories={categories}
+        accounts={[WALLET, GCASH]}
+        onDelete={async () => null}
+        onClose={() => {}}
+        fallbackFocus={createRef()}
+      />,
+    );
+
+    const dialog = screen.getByRole("dialog", { name: "Delete this transfer?" });
+    for (const text of ["Transfer of ₱1,000.00", "GCash → Wallet", "Dec 22, 2026, 6:30 PM"]) {
+      expect(dialog).toHaveTextContent(text);
+    }
+    expect(dialog).toHaveAccessibleDescription(/Transfer of ₱1,000\.00 From GCash to Wallet/);
+    expect(screen.getByRole("button", { name: "Keep transfer" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Delete transfer" })).toBeVisible();
   });
 
   it("starts on the button that keeps the entry", () => {

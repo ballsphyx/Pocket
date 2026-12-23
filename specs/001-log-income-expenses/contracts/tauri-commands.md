@@ -1,5 +1,9 @@
 # Contract: Tauri Commands
 
+> **Changed by [Accounts and Transfers](../../003-manage-accounts/contracts/tauri-commands.md) (003):** there are
+> three more commands, for accounts. `EntryType`, `EntryInput`, `Entry`, `Overview`, `Field`, and `CommandError`
+> have more values or fields, and some messages are different.
+
 The frontend reaches application logic only through these five commands. JSON uses camelCase.
 
 ## Types

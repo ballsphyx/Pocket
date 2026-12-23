@@ -75,6 +75,12 @@ describe("SelectField", () => {
     expect(screen.getByRole("combobox", { name: "Category" })).toBeDisabled();
   });
 
+  it("ends with … when the chosen text is too long for the closed field", () => {
+    renderSelectField({ value: "food" });
+
+    expect(screen.getByRole("combobox", { name: "Category" })).toHaveClass("truncate");
+  });
+
   it("can be reached with the keyboard", async () => {
     renderSelectField();
 

@@ -24,9 +24,9 @@ export function confirmation() {
   return $('[role="status"]');
 }
 
-/** The page's button in the navigation bar. */
-export function pageButton() {
-  return $('//nav//button[contains(normalize-space(.), "Income/Expense")]');
+/** A page's button in the navigation bar. */
+export function pageButton(page: "Income/Expense" | "Accounts" = "Income/Expense") {
+  return $(`//nav//button[contains(normalize-space(.), "${page}")]`);
 }
 
 /** The Pocket name in the header. */
@@ -47,13 +47,80 @@ export async function waitUntilBarStops() {
   );
 }
 
-/** Opens the page as a user would, which in a narrow window means opening the bar first. */
-export async function openIncomeExpense() {
+/** Chooses a page as a user would, which in a narrow window means opening the bar first. */
+async function choosePage(page: "Income/Expense" | "Accounts") {
   if (await browser.execute(() => document.querySelector("nav")?.inert)) {
     await barButton().click();
   }
-  await pageButton().click();
+  await pageButton(page).click();
+}
+
+export async function openIncomeExpense() {
+  await choosePage("Income/Expense");
   await $('section[aria-label="Entries"]').waitForDisplayed();
+}
+
+export async function openAccounts() {
+  await choosePage("Accounts");
+  await accountsPanel().waitForDisplayed();
+}
+
+export function accountsPanel() {
+  return $('section[aria-label="Accounts"]');
+}
+
+export function accountRows() {
+  return $$('section[aria-label="Accounts"] li');
+}
+
+/** The accounts on the home page. */
+export function accountCards() {
+  return $$('main ul[aria-label="Accounts"] > li');
+}
+
+/** Finds an account on the home page, counting from 1 for the one added first. */
+export function accountCard(position: number) {
+  return $(`main ul[aria-label="Accounts"] > li:nth-child(${position})`);
+}
+
+/** Where elements are in the window, in pixels. */
+export function measure(...selectors: string[]) {
+  return browser.execute(
+    (queries: string[]) =>
+      queries.map((query) => {
+        const element = document.querySelector(query);
+        if (!element) {
+          throw new Error(`There is no ${query}`);
+        }
+        const { left, right, top, bottom } = element.getBoundingClientRect();
+        return { left, right, top, bottom };
+      }),
+    selectors,
+  );
+}
+
+/** Finds a listed account, counting from 1 for the one added first. */
+export function accountRow(position: number) {
+  return $(`section[aria-label="Accounts"] li:nth-child(${position})`);
+}
+
+interface AccountValues {
+  name: string;
+  type: "Cash" | "E-wallet" | "Bank";
+}
+
+export async function openNewAccount() {
+  await button("Add account").click();
+  await dialog("New account").waitForDisplayed();
+}
+
+/** Opens the form for a new account, fills it in, saves it, and waits until the form is gone. */
+export async function addAccount({ name, type }: AccountValues) {
+  await openNewAccount();
+  await field("Name").setValue(name);
+  await dialog("New account").$(`label=${type}`).click();
+  await button("Save account").click();
+  await dialog("New account").waitForExist({ reverse: true });
 }
 
 export async function openHome() {
@@ -192,11 +259,16 @@ export function entryRow(position: number) {
   return $(`section[aria-label="Entries"] li:nth-child(${position})`);
 }
 
-/** Chooses an option as a user would. The embedded driver can click an option, but not choose it. */
+/**
+ * Chooses an option as a user would. The embedded driver can click an option, but not choose it. An
+ * account is found by its name alone, without its balance.
+ */
 export async function chooseOption(label: string, optionText: string) {
   await browser.execute(
     (select: HTMLSelectElement, text: string) => {
-      const option = [...select.options].find((candidate) => candidate.text === text);
+      const option = [...select.options].find(
+        (candidate) => candidate.text === text || candidate.text.startsWith(`${text} (`),
+      );
       if (!option) {
         throw new Error(`There is no option named ${text}`);
       }
@@ -213,12 +285,14 @@ interface EntryValues {
   type?: "Expense" | "Income";
   amount: string;
   category: string;
+  /** Not needed when there is only one, which the form chooses by itself. */
+  account?: string;
   note?: string;
   date?: string;
   time?: string;
 }
 
-export async function chooseType(type: "Expense" | "Income") {
+export async function chooseType(type: "Expense" | "Income" | "Transfer") {
   await $(`label=${type}`).click();
 }
 
@@ -235,11 +309,39 @@ export async function logEntry(values: EntryValues) {
   await dialog("New entry").waitForExist({ reverse: true });
 }
 
+interface TransferValues {
+  amount: string;
+  from: string;
+  to: string;
+  note?: string;
+  date?: string;
+  time?: string;
+}
+
+/** Opens the form, logs a transfer, and waits until the form is gone. */
+export async function logTransfer({ amount, from, to, note, date, time }: TransferValues) {
+  await openNewEntry();
+  await chooseType("Transfer");
+  await field("Amount").setValue(amount);
+  await chooseOption("From", from);
+  await chooseOption("To", to);
+  if (note !== undefined) {
+    await field("Note").setValue(note);
+  }
+  if (date !== undefined && time !== undefined) {
+    await field("Date").setValue(date);
+    await field("Time").setValue(time);
+  }
+  await button("Save transfer").click();
+  await dialog("New entry").waitForExist({ reverse: true });
+}
+
 /** Fills in the open form. */
 export async function fillInEntry({
   type = "Expense",
   amount,
   category,
+  account,
   note,
   date,
   time,
@@ -247,6 +349,9 @@ export async function fillInEntry({
   await chooseType(type);
   await field("Amount").setValue(amount);
   await chooseOption("Category", category);
+  if (account !== undefined) {
+    await chooseOption("Account", account);
+  }
   if (note !== undefined) {
     await field("Note").setValue(note);
   }

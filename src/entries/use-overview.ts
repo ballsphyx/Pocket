@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { getOverview, listCategories } from "../api/commands";
-import type { Categories, Overview } from "../api/types";
-import { getErrorMessage } from "./describe-entry";
+import { getErrorMessage } from "../api/error-message";
+import type { Account, Categories, Overview } from "../api/types";
 
 const PAGE_SIZE = 100;
 
@@ -12,7 +12,7 @@ export type OverviewState =
   | { status: "ready"; overview: Overview };
 
 /**
- * Loads the categories and the saved entries, and loads the entries again after each change.
+ * Loads the categories and what is saved, and loads the latter again after each change.
  *
  * Attach `section` to the element that shows the entries. When an update removes the control that
  * has focus, such as "Try again", focus moves to that element, so that keyboard users keep their
@@ -20,6 +20,7 @@ export type OverviewState =
  */
 export function useOverview() {
   const [categories, setCategories] = useState<Categories | null>(null);
+  const [accounts, setAccounts] = useState<Account[]>([]);
   const [state, setState] = useState<OverviewState>({ status: "loading" });
   const section = useRef<HTMLElement>(null);
   const areCategoriesLoaded = useRef(false);
@@ -28,7 +29,12 @@ export function useOverview() {
 
   const showState = useCallback((newState: OverviewState) => {
     const hadFocus = section.current?.contains(document.activeElement);
-    flushSync(() => setState(newState));
+    flushSync(() => {
+      setState(newState);
+      if (newState.status === "ready") {
+        setAccounts(newState.overview.accounts);
+      }
+    });
     if (hadFocus && !section.current?.contains(document.activeElement)) {
       section.current?.focus({ preventScroll: true });
     }
@@ -69,6 +75,8 @@ export function useOverview() {
 
   return {
     categories,
+    /** Those that were read last, for a dialog that is open while they are read again. */
+    accounts,
     state,
     section,
     tryAgain() {

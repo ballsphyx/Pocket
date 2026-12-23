@@ -110,6 +110,21 @@ describe("the theme", () => {
     });
   });
 
+  it("keeps the icons of entries and accounts visible on their own glass", () => {
+    const icon = stack(panel(), "glass-bright");
+    for (const color of ["ink", "income", "danger"]) {
+      expect(calculateContrast(readColor(color), icon), color).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("keeps a choice that cannot be used recognizable", () => {
+    const field = stack(dialog(), "field");
+    const [red, green, blue] = readColor("faded");
+    // ChoiceSwitch shows it at 60% opacity. WCAG has no limit for it, so this uses the one for controls
+    const disabled = stack(field, [red, green, blue, 0.6]);
+    expect(calculateContrast(disabled, field)).toBeGreaterThanOrEqual(3);
+  });
+
   it("keeps text readable on solid buttons", () => {
     for (const fill of ["ink", "ink-hover"]) {
       expect(calculateContrast(readColor("canvas"), readColor(fill))).toBeGreaterThanOrEqual(4.5);

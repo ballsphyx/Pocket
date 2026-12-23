@@ -1,6 +1,6 @@
 import { $, expect } from "@wdio/globals";
 import { formatDateTime } from "../../src/format/date-time";
-import { startWithoutEntries } from "./support/app";
+import { startWithMoney } from "./support/app";
 import {
   button,
   entryRow,
@@ -22,7 +22,7 @@ function dateFromToday(days: number) {
 
 describe("Logging an entry for a past date and time", () => {
   before(async () => {
-    await startWithoutEntries();
+    await startWithMoney();
     await openIncomeExpense();
   });
 
@@ -36,10 +36,10 @@ describe("Logging an entry for a past date and time", () => {
 
   it("lists entries by when they happened, not by when they were saved", async () => {
     await logEntry({ amount: "20", category: "Food" });
-    await expect(entryRows()).toBeElementsArrayOfSize(2);
+    await expect(entryRows()).toBeElementsArrayOfSize(3);
     await logEntry({ amount: "30", category: "Food", date: dateFromToday(-2), time: "08:00" });
 
-    await expect(entryRows()).toBeElementsArrayOfSize(3);
+    await expect(entryRows()).toBeElementsArrayOfSize(4);
     await expect(entryRow(1)).toHaveText(/₱20\.00/);
     await expect(entryRow(2)).toHaveText(/₱10\.00/);
     await expect(entryRow(3)).toHaveText(/₱30\.00/);
@@ -55,7 +55,7 @@ describe("Logging an entry for a past date and time", () => {
     await expect(field("Date")).toBeFocused();
     await expect(field("Date")).toHaveValue(dateFromToday(1));
     await expect(field("Amount")).toHaveValue("40");
-    await expect(entryRows()).toBeElementsArrayOfSize(3);
+    await expect(entryRows()).toBeElementsArrayOfSize(4);
   });
 
   it("asks for both when only the date is given", async () => {
@@ -72,7 +72,7 @@ describe("Logging an entry for a past date and time", () => {
 
     await button("Save expense").click();
 
-    await expect(entryRows()).toBeElementsArrayOfSize(4);
+    await expect(entryRows()).toBeElementsArrayOfSize(5);
     await expect(entryRow(1)).toHaveText(/₱40\.00/);
   });
 });

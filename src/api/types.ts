@@ -1,13 +1,17 @@
 /** The shapes shared with Rust, described in contracts/tauri-commands.md. */
 
-export type EntryType = "income" | "expense";
+export type EntryType = "income" | "expense" | "transfer";
 
 export interface EntryInput {
   entryType: EntryType;
   /** As shown in the form, without ₱, such as "2,000.50". */
   amount: string;
-  /** A category key, or null for none. */
+  /** A category key, or null for none. Ignored for a transfer. */
   category: string | null;
+  /** For a transfer, the account the money comes from. */
+  accountId: number | null;
+  /** The account a transfer goes to. Ignored for income and expenses. */
+  toAccountId: number | null;
   note: string;
   /** `YYYY-MM-DD`, or "" for none. */
   date: string;
@@ -15,23 +19,58 @@ export interface EntryInput {
   time: string;
 }
 
-export interface Entry {
+interface SavedEntry {
   id: number;
-  entryType: EntryType;
   amountCentavos: number;
-  category: string;
+  /** For a transfer, the account the money comes from. */
+  accountId: number;
   note: string | null;
   /** Local time as `YYYY-MM-DDTHH:MM`. */
   occurredAt: string;
 }
 
+export interface IncomeOrExpense extends SavedEntry {
+  entryType: "income" | "expense";
+  category: string;
+  toAccountId: null;
+}
+
+/** Money that moved between two accounts, which is neither income nor an expense. */
+export interface Transfer extends SavedEntry {
+  entryType: "transfer";
+  category: null;
+  toAccountId: number;
+}
+
+export type Entry = IncomeOrExpense | Transfer;
+
+export type AccountType = "cash" | "eWallet" | "bank";
+
+export interface Account {
+  id: number;
+  name: string;
+  accountType: AccountType;
+  balanceCentavos: number;
+  /** Why it cannot be deleted, or null if it can. */
+  inUseMessage: string | null;
+  /** Why no expense or transfer can take money from it, or null if one can. */
+  emptyMessage: string | null;
+}
+
+export interface AccountInput {
+  name: string;
+  accountType: AccountType | null;
+}
+
 export interface Overview {
+  /** In the order in which they were added. */
+  accounts: Account[];
   /** Newest first. */
   entries: Entry[];
   hasMore: boolean;
   /** The last 10 that were added, last added first, whatever their date and time. */
   recentlyAdded: Entry[];
-  /** Covers every entry, not only those listed. */
+  /** The sum of the balances of all accounts. */
   balanceCentavos: number;
 }
 
@@ -40,9 +79,20 @@ export interface CategoryOption {
   label: string;
 }
 
-export type Categories = Record<EntryType, CategoryOption[]>;
+export type Categories = Record<IncomeOrExpense["entryType"], CategoryOption[]>;
 
-export type Field = "amount" | "category" | "note" | "dateTime";
+export type Field =
+  | "entryType"
+  | "amount"
+  /** The amount, when the account has less than that. */
+  | "balance"
+  | "category"
+  | "account"
+  | "toAccount"
+  | "note"
+  | "dateTime"
+  | "name"
+  | "accountType";
 
 export interface FieldError {
   field: Field;
@@ -52,6 +102,7 @@ export interface FieldError {
 export type CommandError =
   | { kind: "validation"; fields: FieldError[] }
   | { kind: "notFound"; message: string }
+  | { kind: "inUse"; message: string }
   | { kind: "storage"; message: string };
 
 export type CommandResult<Value> =

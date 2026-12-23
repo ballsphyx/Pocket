@@ -86,7 +86,9 @@ Rationale: see-through surfaces are readable only when their worst case is check
   the top of the window, just below the app's header, so that navigation stays visible. It MUST look and
   behave the same on every screen.
 - It MUST say what happened, such as "Successfully logged". When it is about an entry, it MUST also show
-  the entry's type and amount, with the amount in green for income and red for an expense.
+  the entry's type and amount, with the amount in green for income and red for an expense. When it is about
+  a transfer between accounts, it MUST show the amount in the normal text color, and both accounts. When it is
+  about an account, it MUST show the account's name.
 - It MUST float over the page without moving it or blocking what is behind it. It MUST disappear
   on its own after 5 seconds, or when the next one replaces it. Clicking MUST NOT close it.
 - Screen readers MUST announce it, and it MUST NOT take focus.

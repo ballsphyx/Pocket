@@ -62,14 +62,18 @@ export function FieldLabel({ htmlFor, text, required = false }: FieldLabelProps)
   return (
     <label htmlFor={htmlFor} className="font-medium">
       {text}
-      {required && (
-        // Screen readers already announce the control as required
-        <span aria-hidden="true" className="text-sm font-normal text-faded">
-          {" "}
-          (required)
-        </span>
-      )}
+      {required && <RequiredMark />}
     </label>
+  );
+}
+
+/** Screen readers already announce the control as required. */
+export function RequiredMark() {
+  return (
+    <span aria-hidden="true" className="text-sm font-normal text-faded">
+      {" "}
+      (required)
+    </span>
   );
 }
 
@@ -87,7 +91,7 @@ export function useFieldNotes({ hint, error }: { hint?: string; error?: string }
         </p>
       )}
       {error && (
-        <p id={errorId} role="alert" className="text-sm text-danger">
+        <p id={errorId} role="alert" className="text-sm wrap-anywhere text-danger">
           {error}
         </p>
       )}

@@ -1,5 +1,9 @@
 # Data Model: Log Income and Expenses
 
+> **Changed by [Accounts and Transfers](../003-manage-accounts/data-model.md) (003):** `entries` also
+> holds transfers and the account of each entry, so `category` can be empty. There is a new table, `accounts`.
+> Transfers do not count toward the Total Balance.
+
 ## Entry
 
 SQLite table `entries`:

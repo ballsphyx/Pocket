@@ -1,6 +1,7 @@
 import { $, expect } from "@wdio/globals";
-import { restartApp, startWithoutEntries } from "./support/app";
+import { restartApp, startWithAccounts, startWithoutEntries } from "./support/app";
 import {
+  accountRow,
   chooseOption,
   confirmation,
   dialog,
@@ -8,8 +9,11 @@ import {
   entryRows,
   field,
   logEntry,
+  openAccounts,
+  openHome,
   openIncomeExpense,
   pressEscape,
+  totalBalance,
 } from "./support/screen";
 
 describe("Correcting an entry", () => {
@@ -130,5 +134,45 @@ describe("Correcting an entry", () => {
     await restartApp();
     await openIncomeExpense();
     await expect(entryRows()).toBeElementsArrayOfSize(1);
+  });
+});
+
+describe("Correcting the account of an entry", () => {
+  async function expectBalances(wallet: RegExp, gcash: RegExp, total: RegExp) {
+    await openAccounts();
+    await expect(accountRow(1)).toHaveText(wallet);
+    await expect(accountRow(2)).toHaveText(gcash);
+    await openHome();
+    await expect(totalBalance()).toHaveText(total);
+    await openIncomeExpense();
+  }
+
+  before(async () => {
+    await startWithAccounts([
+      { name: "Wallet", type: "cash", startCentavos: 20_000 },
+      { name: "GCash", type: "eWallet", startCentavos: 20_000 },
+    ]);
+    await openIncomeExpense();
+    await logEntry({ amount: "120", category: "Food", account: "Wallet" });
+    await expectBalances(/Wallet\s*₱80\.00/, /GCash\s*₱200\.00/, /₱280\.00/);
+  });
+
+  it("moves the amount to the other account, with the same Total Balance", async () => {
+    await entryRow(1).$("button=Edit").click();
+    await chooseOption("Account", "GCash");
+    await dialog("Edit entry").$("button=Save changes").click();
+    await dialog("Edit entry").waitForExist({ reverse: true });
+
+    await expect(entryRow(1)).toHaveText(/GCash/);
+    await expectBalances(/Wallet\s*₱200\.00/, /GCash\s*₱80\.00/, /₱280\.00/);
+  });
+
+  it("no longer counts a deleted entry, after a question that names the account", async () => {
+    await entryRow(1).$("button=Delete").click();
+    await expect(dialog("Delete this entry?")).toHaveText(/Expense of ₱120\.00.*Food.*GCash/s);
+    await dialog("Delete this entry?").$("button=Delete entry").click();
+    await dialog("Delete this entry?").waitForExist({ reverse: true });
+
+    await expectBalances(/Wallet\s*₱200\.00/, /GCash\s*₱200\.00/, /₱400\.00/);
   });
 });

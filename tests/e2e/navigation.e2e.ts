@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { $, $$, browser, expect } from "@wdio/globals";
 import { Key } from "webdriverio";
-import { restartApp, startWithExpenses, startWithoutEntries } from "./support/app";
+import { restartApp, startWithAccounts, startWithExpenses, startWithoutEntries } from "./support/app";
 import {
   barButton,
   button,
@@ -54,8 +54,8 @@ describe("Moving between pages", () => {
     await setWindowSize(1000, 760);
   });
 
-  it("opens Income/Expense, the only page button, and marks it", async () => {
-    await expect($$(PAGE_BUTTON)).toBeElementsArrayOfSize(1);
+  it("opens Income/Expense, the first of two page buttons, and marks it", async () => {
+    await expect($$(PAGE_BUTTON)).toBeElementsArrayOfSize(2);
     await expect(pageButton()).not.toHaveAttribute("aria-current");
 
     await openIncomeExpense();
@@ -201,7 +201,13 @@ async function toggleRepeatedly(times: number) {
   await browser.execute((count: number) => {
     const page = document.querySelector<HTMLElement>("main");
     const button = document.querySelector<HTMLElement>('header button[aria-label="Navigation bar"]');
-    const result = { widths: [] as number[], positions: [] as number[], isDone: false };
+    const cards = document.querySelector<HTMLElement>('main ul[aria-label="Accounts"]');
+    const result = {
+      widths: [] as number[],
+      positions: [] as number[],
+      cardTops: [] as number[],
+      isDone: false,
+    };
     Object.assign(window, { toggling: result });
     let presses = 0;
     let nextPress = 0;
@@ -211,6 +217,7 @@ async function toggleRepeatedly(times: number) {
       }
       result.widths.push(page.offsetWidth);
       result.positions.push(page.getBoundingClientRect().left);
+      result.cardTops.push(cards?.offsetTop ?? Number.NaN);
       if (presses === count) {
         result.isDone = true;
         return;
@@ -227,12 +234,25 @@ async function toggleRepeatedly(times: number) {
   const read = () =>
     browser.execute(
       () =>
-        (window as unknown as { toggling: { widths: number[]; positions: number[]; isDone: boolean } })
-          .toggling,
+        (
+          window as unknown as {
+            toggling: {
+              widths: number[];
+              positions: number[];
+              cardTops: number[];
+              isDone: boolean;
+            };
+          }
+        ).toggling,
     );
   await browser.waitUntil(async () => (await read()).isDone);
-  const { widths, positions } = await read();
-  return { widths: [...new Set(widths)], positions: new Set(positions).size };
+  const { widths, positions, cardTops } = await read();
+  return {
+    widths: [...new Set(widths)],
+    positions: new Set(positions).size,
+    /** Where the accounts of the home page were, from the top of the page. */
+    cardTops: [...new Set(cardTops)],
+  };
 }
 
 describe("Collapsing and expanding the navigation bar", () => {
@@ -334,6 +354,31 @@ describe("Collapsing and expanding the navigation bar", () => {
 
       await waitForBar(FULL);
     });
+  });
+
+  describe("on the home page with 5 accounts", () => {
+    before(() =>
+      startWithAccounts(
+        [1, 2, 3, 4, 5].map((number) => ({ name: `Account ${number}`, type: "bank" as const })),
+      ),
+    );
+
+    for (const { width, places, widths } of [
+      { width: 1000, places: 1, widths: [776, 936] },
+      // Here the accounts are beside the Total Balance only while the bar is a strip
+      { width: 800, places: 2, widths: [576, 736] },
+    ]) {
+      it(`lays the page out only once in a window ${width} pixels wide`, async () => {
+        await setWindowSize(width, 760);
+        await waitForBar(FULL);
+
+        const toggled = await toggleRepeatedly(8);
+
+        expect(toggled.widths).toEqual(widths);
+        expect(toggled.cardTops).toHaveLength(places);
+        await waitForBar(FULL);
+      });
+    }
   });
 
   describe("in a narrow window", () => {

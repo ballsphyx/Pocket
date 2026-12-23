@@ -1,5 +1,6 @@
 import type { Ref } from "react";
 import { Button } from "../components/Button";
+import { LineIcon } from "../components/LineIcon";
 import { PocketMark } from "../components/PocketMark";
 import { Tooltip } from "../components/Tooltip";
 import { PAGE_NAMES, type Page } from "./pages";
@@ -13,6 +14,17 @@ const FORM_CLASSES: Record<NavigationBarForm, string> = {
   // It only becomes invisible once it has moved out of the window
   hidden: "invisible -translate-x-full glass-side-floating",
 };
+
+/** The home page has the Pocket name instead. */
+const PAGE_BUTTONS: { page: Page; icon: string }[] = [
+  // One arrow into the pocket and one out of it, like those that mark entries
+  { page: "incomeExpense", icon: "M7.5 3.5l-5 5M2.5 4.5v4h4M8.5 12.5l5-5M9.5 7.5h4v4" },
+  // A wallet
+  {
+    page: "accounts",
+    icon: "M2.25 4.75v7.5a1.25 1.25 0 0 0 1.25 1.25h9a1.25 1.25 0 0 0 1.25-1.25V7a1.25 1.25 0 0 0-1.25-1.25H3.25a1 1 0 0 1-1-1 1.75 1.75 0 0 1 1.75-1.75h7.5v2.75M11 9.6h.01",
+  },
+];
 
 interface NavigationBarProps {
   form: NavigationBarForm;
@@ -43,7 +55,6 @@ export function NavigationBar({
 }: NavigationBarProps) {
   const isStrip = form === "strip";
   const isExpanded = form === "full" || form === "overPage";
-  const name = PAGE_NAMES.incomeExpense;
 
   return (
     <>
@@ -92,18 +103,22 @@ export function NavigationBar({
         {/* Moves against the bar, so that the icon stays in the window, and down to make room for the
             button above it */}
         <div
-          className={`px-3 pt-22 pb-3 sliding ${isStrip ? "w-16 translate-x-40 translate-y-8" : "w-56"}`}
+          className={`flex flex-col gap-1 px-3 pt-22 pb-3 sliding ${isStrip ? "w-16 translate-x-40 translate-y-8" : "w-56"}`}
         >
-          <Tooltip text={isStrip ? name : null} side="right">
-            <Button
-              variant="page"
-              isCurrentPage={page === "incomeExpense"}
-              onClick={() => onChoosePage("incomeExpense")}
-            >
-              <IncomeExpenseIcon />
-              <span className={isStrip ? "sr-only" : "whitespace-nowrap"}>{name}</span>
-            </Button>
-          </Tooltip>
+          {PAGE_BUTTONS.map(({ page: buttonPage, icon }) => (
+            <Tooltip key={buttonPage} text={isStrip ? PAGE_NAMES[buttonPage] : null} side="right">
+              <Button
+                variant="page"
+                isCurrentPage={page === buttonPage}
+                onClick={() => onChoosePage(buttonPage)}
+              >
+                <LineIcon path={icon} className="size-4.5" />
+                <span className={isStrip ? "sr-only" : "whitespace-nowrap"}>
+                  {PAGE_NAMES[buttonPage]}
+                </span>
+              </Button>
+            </Tooltip>
+          ))}
         </div>
       </nav>
     </>
@@ -123,23 +138,6 @@ function BarIcon() {
     >
       <rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2.5" />
       <path d="M5.75 5.5v5" />
-    </svg>
-  );
-}
-
-/** One arrow into the pocket and one out of it, like those that mark entries. */
-function IncomeExpenseIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 16 16"
-      className="size-4.5 shrink-0 fill-none stroke-current"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M7.5 3.5l-5 5M2.5 4.5v4h4" />
-      <path d="M8.5 12.5l5-5M9.5 7.5h4v4" />
     </svg>
   );
 }

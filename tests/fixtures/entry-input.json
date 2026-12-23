@@ -2,6 +2,8 @@
   "entryType": "income",
   "amount": "2,000.50",
   "category": "salary",
+  "accountId": 2,
+  "toAccountId": null,
   "note": "December pay",
   "date": "2026-12-23",
   "time": "18:30"

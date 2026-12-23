@@ -1,5 +1,9 @@
 # Contract: User Interface
 
+> **Changed by [Accounts and Transfers](../../003-manage-accounts/contracts/ui.md) (003):** the form also
+> has an account and can log a transfer, the list also shows transfers, and the "Log" button needs an account.
+> The delete question and the notifications for transfers, and what switching the type clears, are described there.
+
 One page, Income/Expense, holds the list of entries. The form opens over it. The home page and the
 navigation bar are in the [002 UI contract](../../002-home-page/contracts/ui.md).
 

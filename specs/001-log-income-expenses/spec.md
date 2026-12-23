@@ -98,7 +98,8 @@ confirm that the Total Balance shows ₱1,987.50, including after a restart.
 2. **Given** a Total Balance of ₱100.00, **When** the user logs income of ₱50.00, **Then** it becomes
    ₱150.00.
 3. **Given** a Total Balance of ₱100.00, **When** the user logs an expense of ₱130.00, **Then** the
-   expense is saved and the balance becomes -₱30.00, clearly shown as negative.
+   expense is saved and the balance becomes -₱30.00, clearly shown as negative. *(Changed by
+   [003 FR-041](../003-manage-accounts/spec.md): it is now refused.)*
 4. **Given** an entry is rejected or cannot be stored, **When** the user views the Total Balance,
    **Then** it is unchanged.
 
@@ -177,7 +178,8 @@ restart.
 - **Clock or time zone change makes a saved entry appear to be in the future**: the entry stays
   listed and counted, and can be edited as long as its date and time is not changed to another future
   value.
-- **Expenses exceed income**: the expense is still accepted, and the Total Balance is negative.
+- **Expenses exceed income**: the expense is still accepted, and the Total Balance is negative. *(Changed by
+  [003 FR-041](../003-manage-accounts/spec.md): an expense cannot be more than its account has.)*
 - **Note containing only spaces**: treated as no note.
 - **New entry left open before saving with no date and time**: the time of saving is used, not the time
   the form was opened.

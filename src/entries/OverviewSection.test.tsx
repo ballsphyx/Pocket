@@ -3,32 +3,34 @@ import userEvent from "@testing-library/user-event";
 import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { Overview } from "../api/types";
-import { EntriesSection } from "./EntriesSection";
+import { OverviewSection } from "./OverviewSection";
 
 const overview: Overview = {
+  accounts: [],
   entries: [],
   hasMore: false,
   recentlyAdded: [],
   balanceCentavos: 0,
 };
 
-function renderSection(props: Partial<Parameters<typeof EntriesSection>[0]> = {}) {
+function renderSection(props: Partial<Parameters<typeof OverviewSection>[0]> = {}) {
   const section = createRef<HTMLElement>();
   render(
-    <EntriesSection
+    <OverviewSection
       heading="Entries"
+      loadingText="Loading your entries…"
       state={{ status: "ready", overview }}
       section={section}
       onTryAgain={() => {}}
       {...props}
     >
       {({ balanceCentavos }) => <p>The list for {balanceCentavos}</p>}
-    </EntriesSection>,
+    </OverviewSection>,
   );
   return section;
 }
 
-describe("EntriesSection", () => {
+describe("OverviewSection", () => {
   it("shows its heading, and the list once entries are ready", () => {
     renderSection();
 
@@ -49,6 +51,13 @@ describe("EntriesSection", () => {
 
     expect(screen.getByText("Loading your entries…")).toBeVisible();
     expect(screen.queryByText(/The list/)).not.toBeInTheDocument();
+  });
+
+  it("uses the loading text of its page", () => {
+    renderSection({ state: { status: "loading" }, loadingText: "Loading your accounts…" });
+
+    expect(screen.getByText("Loading your accounts…")).toBeVisible();
+    expect(screen.queryByText("Loading your entries…")).not.toBeInTheDocument();
   });
 
   it("shows a failure without a list, and offers to try again", async () => {

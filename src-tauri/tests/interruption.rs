@@ -12,32 +12,51 @@ use std::process::{Command, Stdio};
 use std::thread;
 use std::time::Duration;
 
-use common::{TestApp, expense_input};
+use common::{ACCOUNT_ID, TestApp, expense_input, insert_account, insert_income};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
 const FOLDER_VARIABLE: &str = "POCKET_INTERRUPTION_TEST_FOLDER";
+/// Set when the second process has to change accounts instead of entries and transfers.
+const ACCOUNTS_VARIABLE: &str = "POCKET_INTERRUPTION_TEST_ACCOUNTS";
 const REPORT: &str = "finished change ";
 const ROUNDS: u64 = 12;
+/// The account that is added after the one with `ACCOUNT_ID`.
+const OTHER_ACCOUNT_ID: i64 = ACCOUNT_ID + 1;
+/// What both accounts start with, which is more than all changes together can take.
+const START_CENTAVOS: i64 = 99_999_999_999;
 
-/// The input for the entry that is changed, where every value depends on the version.
+/// The input for the entry or transfer that is changed, where every value depends on the version.
 fn input_for(version: u64) -> Value {
-    let (entry_type, category) = if version.is_multiple_of(2) {
-        ("income", "salary")
+    let is_even = version.is_multiple_of(2);
+    let (entry_type, category) = match (is_transfer(version), is_even) {
+        (true, _) => ("transfer", None),
+        (false, true) => ("income", Some("salary")),
+        (false, false) => ("expense", Some("food")),
+    };
+    let (account_id, other_account_id) = if is_even {
+        (ACCOUNT_ID, OTHER_ACCOUNT_ID)
     } else {
-        ("expense", "food")
+        (OTHER_ACCOUNT_ID, ACCOUNT_ID)
     };
     expense_input(json!({
         "entryType": entry_type,
         "amount": format!("{}", version + 1),
         "category": category,
+        "accountId": account_id,
+        "toAccountId": is_transfer(version).then_some(other_account_id),
         "note": format!("Version {version}"),
         "date": "2026-12-01",
         "time": format!("{:02}:{:02}", version / 60 % 24, version % 60),
     }))
 }
 
-/// Makes the numbered change. Every three changes create an entry, edit it, and delete it.
+/// Entries and transfers take turns, with three changes each.
+fn is_transfer(change: u64) -> bool {
+    change / 3 % 2 == 1
+}
+
+/// Makes the numbered change. Every three changes create an entry or transfer, edit it, and delete it.
 fn make_change(app: &TestApp, number: u64) {
     match number % 3 {
         0 => {
@@ -65,6 +84,8 @@ fn expected_entries(finished_changes: u64) -> Vec<Value> {
         "entryType": input["entryType"],
         "amountCentavos": (version + 1) * 100,
         "category": input["category"],
+        "accountId": input["accountId"],
+        "toAccountId": input["toAccountId"],
         "note": input["note"],
         "occurredAt": format!(
             "{}T{}",
@@ -74,13 +95,64 @@ fn expected_entries(finished_changes: u64) -> Vec<Value> {
     })]
 }
 
+/// The balances that these entries and transfers give the two accounts, with what they started with.
+fn add_up_balances(entries: &[Value]) -> [i64; 2] {
+    [ACCOUNT_ID, OTHER_ACCOUNT_ID].map(|account_id| {
+        let changes: i64 = entries
+            .iter()
+            .map(|entry| {
+                let centavos = entry["amountCentavos"].as_i64().unwrap();
+                let comes_from_here = entry["accountId"] == account_id;
+                match entry["entryType"].as_str().unwrap() {
+                    "income" if comes_from_here => centavos,
+                    "expense" | "transfer" if comes_from_here => -centavos,
+                    "transfer" => centavos,
+                    _ => 0,
+                }
+            })
+            .sum();
+        START_CENTAVOS + changes
+    })
+}
+
+/// Makes the numbered change to a third account. Every three changes add it, edit it, and delete it.
+fn change_account(app: &TestApp, number: u64) {
+    let name = format!("Account {number}");
+    let find_id = || app.get_overview(1)["accounts"][2]["id"].clone();
+    match number % 3 {
+        0 => app.create_account(&name, "bank").unwrap(),
+        1 => app.update_account(&find_id(), &name, "cash").unwrap(),
+        _ => app.delete_account(&find_id()).unwrap(),
+    };
+}
+
+/// The name and type of the third account after a number of finished changes, if it is there then.
+fn expected_account(finished_changes: u64) -> Option<(String, &'static str)> {
+    let name = |change: u64| format!("Account {change}");
+    match finished_changes % 3 {
+        0 => None,
+        1 => Some((name(finished_changes - 1), "bank")),
+        _ => Some((name(finished_changes - 1), "cash")),
+    }
+}
+
 /// Runs in the second process until that is killed. Does nothing in a normal test run.
 #[test]
 fn make_changes_until_stopped() {
     let Some(folder) = std::env::var_os(FOLDER_VARIABLE) else {
         return;
     };
-    let app = TestApp::open(Path::new(&folder));
+    let folder = Path::new(&folder);
+    let app = TestApp::open_with_account(folder);
+    assert_eq!(insert_account(folder, "GCash", "eWallet"), OTHER_ACCOUNT_ID);
+    let make_change = if std::env::var_os(ACCOUNTS_VARIABLE).is_some() {
+        change_account
+    } else {
+        for account_id in [ACCOUNT_ID, OTHER_ACCOUNT_ID] {
+            insert_income(folder, account_id, START_CENTAVOS);
+        }
+        make_change
+    };
     let mut finished_changes = 0;
     loop {
         make_change(&app, finished_changes);
@@ -91,8 +163,12 @@ fn make_changes_until_stopped() {
 }
 
 /// Lets a second process make changes for a while, kills it, and returns its last finished change.
-fn make_changes_and_stop(folder: &Path, running_time: Duration) -> u64 {
-    let mut process = Command::new(std::env::current_exe().unwrap())
+fn make_changes_and_stop(folder: &Path, running_time: Duration, changes_accounts: bool) -> u64 {
+    let mut command = Command::new(std::env::current_exe().unwrap());
+    if changes_accounts {
+        command.env(ACCOUNTS_VARIABLE, "yes");
+    }
+    let mut process = command
         .args(["make_changes_until_stopped", "--exact", "--nocapture"])
         .env(FOLDER_VARIABLE, folder)
         .stdout(Stdio::piped())
@@ -116,27 +192,77 @@ fn make_changes_and_stop(folder: &Path, running_time: Duration) -> u64 {
     finished_changes
 }
 
+fn running_time(round: u64) -> Duration {
+    Duration::from_micros(7_300 * round)
+}
+
 #[test]
 fn a_change_is_fully_applied_or_not_applied_when_the_app_is_stopped() {
     for round in 0..ROUNDS {
         let folder = TempDir::new().unwrap();
-        let finished = make_changes_and_stop(folder.path(), Duration::from_micros(7_300 * round));
+        let finished = make_changes_and_stop(folder.path(), running_time(round), false);
 
         let app = TestApp::open(folder.path());
         let mut overview = app.get_overview(100);
-        for entry in overview["entries"].as_array_mut().unwrap() {
+        let entries = overview["entries"].as_array_mut().unwrap();
+        for entry in entries.iter_mut() {
             entry.as_object_mut().unwrap().remove("id");
         }
+        // The last two are what the accounts started with
+        let started_with = entries.split_off(entries.len() - 2);
+        assert!(
+            started_with
+                .iter()
+                .all(|entry| entry["amountCentavos"] == START_CENTAVOS)
+        );
 
         let possible = [expected_entries(finished), expected_entries(finished + 1)];
-        let entries = overview["entries"].as_array().unwrap();
         println!("stopped after {finished} changes");
         assert!(
-            possible.contains(entries),
+            possible.contains(&*entries),
             "after {finished} changes the entries were {entries:?}"
         );
+
+        // A transfer that is there counts for both accounts, and one that is not counts for neither
+        let balances = [ACCOUNT_ID, OTHER_ACCOUNT_ID].map(|id| app.read_account_balance(id));
+        assert_eq!(balances, add_up_balances(entries));
 
         // The app must also still work
         app.create_entry(expense_input(json!({}))).unwrap();
     }
+}
+
+#[test]
+fn a_change_to_an_account_is_fully_applied_or_not_applied_when_the_app_is_stopped() {
+    let mut most_changes = 0;
+    for round in 0..ROUNDS {
+        let folder = TempDir::new().unwrap();
+        let finished = make_changes_and_stop(folder.path(), running_time(round), true);
+
+        most_changes = most_changes.max(finished);
+
+        let app = TestApp::open(folder.path());
+        let accounts = app.get_overview(1)["accounts"].clone();
+        let accounts = accounts.as_array().unwrap();
+        let third = accounts.get(2).map(|account| {
+            let text = |field: &str| account[field].as_str().unwrap().to_owned();
+            (text("name"), text("accountType"))
+        });
+
+        println!("stopped after {finished} changes to accounts");
+        let possible = [expected_account(finished), expected_account(finished + 1)]
+            .map(|account| account.map(|(name, account_type)| (name, account_type.to_owned())));
+        assert!(
+            possible.contains(&third),
+            "after {finished} changes the third account was {third:?}"
+        );
+        assert!((2..=3).contains(&accounts.len()));
+
+        // The app must also still work
+        app.create_account("Another", "cash").unwrap();
+    }
+    assert!(
+        most_changes >= 3,
+        "the app never got as far as editing and deleting an account"
+    );
 }

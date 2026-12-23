@@ -1,4 +1,4 @@
-import { formatPesos } from "../format/peso";
+import { Balance } from "../components/Balance";
 
 export function BalanceCard({ balanceCentavos }: { balanceCentavos: number }) {
   return (
@@ -7,11 +7,7 @@ export function BalanceCard({ balanceCentavos }: { balanceCentavos: number }) {
       className="min-w-0 rounded-panel p-5 glass md:p-6"
     >
       <p className="text-faded">Total Balance</p>
-      <p
-        className={`text-total font-semibold tracking-tight wrap-anywhere tabular-nums ${balanceCentavos < 0 ? "text-danger" : ""}`}
-      >
-        {formatPesos(balanceCentavos)}
-      </p>
+      <Balance centavos={balanceCentavos} className="text-total font-semibold tracking-tight" />
     </section>
   );
 }

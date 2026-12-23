@@ -4,7 +4,7 @@ import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 import categories from "../../tests/fixtures/categories.json";
 import type { CommandError, Entry } from "../api/types";
-import { pressEscape } from "../test-helpers";
+import { GCASH, pressEscape, WALLET } from "../test-helpers";
 import { EntryFormDialog } from "./EntryFormDialog";
 
 const lunch: Entry = {
@@ -12,6 +12,8 @@ const lunch: Entry = {
   entryType: "expense",
   amountCentavos: 125_050,
   category: "food",
+  accountId: 1,
+  toAccountId: null,
   note: "Lunch with Sam",
   occurredAt: "2026-12-22T18:30",
 };
@@ -20,6 +22,8 @@ const UNCHANGED_INPUT = {
   entryType: "expense",
   amount: "1,250.50",
   category: "food",
+  accountId: 1,
+  toAccountId: null,
   note: "Lunch with Sam",
   date: "2026-12-22",
   time: "18:30",
@@ -33,6 +37,7 @@ function renderDialog(
     <EntryFormDialog
       entry={lunch}
       categories={categories}
+      accounts={[WALLET, GCASH]}
       onSave={async () => null}
       onClose={onClose}
       fallbackFocus={createRef()}
@@ -194,6 +199,14 @@ describe("EntryFormDialog", () => {
             "Transport",
           ),
       ],
+      [
+        "the account",
+        () =>
+          userEvent.selectOptions(
+            editForm().getByRole("combobox", { name: "Account" }),
+            "GCash (₱900.00)",
+          ),
+      ],
       ["the note", () => userEvent.type(editForm().getByRole("textbox", { name: "Note" }), "!")],
       ["the date", () => userEvent.clear(editForm().getByLabelText("Date"))],
       [
@@ -248,6 +261,50 @@ describe("EntryFormDialog", () => {
     });
   });
 
+  describe("for a transfer", () => {
+    const topUp: Entry = {
+      ...lunch,
+      entryType: "transfer",
+      category: null,
+      accountId: 2,
+      toAccountId: 1,
+    };
+
+    it("is titled Edit transfer, and says what happens to it when changes are discarded", async () => {
+      const { onClose } = renderDialog({ entry: topUp });
+      const form = within(screen.getByRole("dialog", { name: "Edit transfer" }));
+      await userEvent.selectOptions(
+        form.getByRole("combobox", { name: "To" }),
+        "GCash (₱900.00)",
+      );
+
+      pressEscape();
+
+      expect(discardQuestion()).toHaveTextContent(
+        "The transfer will stay as it was before you opened it.",
+      );
+      expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it("closes at once when nothing changed", () => {
+      const { onClose } = renderDialog({ entry: topUp });
+
+      pressEscape();
+
+      expect(onClose).toHaveBeenCalledOnce();
+    });
+
+    it("keeps the title of a new entry, whatever its type", async () => {
+      renderDialog({ entry: undefined });
+
+      await userEvent.click(screen.getByRole("radio", { name: "Transfer" }));
+      expect(screen.getByRole("dialog", { name: "New entry" })).toBeVisible();
+
+      pressEscape();
+      expect(discardQuestion()).toHaveTextContent("The new transfer will not be saved.");
+    });
+  });
+
   describe("for a new entry", () => {
     function newForm() {
       return within(screen.getByRole("dialog", { name: "New entry" }));
@@ -259,6 +316,17 @@ describe("EntryFormDialog", () => {
       expect(newForm().getByRole("radio", { name: "Expense" })).toBeChecked();
       expect(newForm().getByRole("textbox", { name: "Amount" })).toHaveValue("");
       expect(newForm().getByRole("button", { name: "Save expense" })).toBeVisible();
+    });
+
+    it("closes at once when only the account was chosen by the form itself", async () => {
+      const { onClose } = renderDialog({ entry: undefined, accounts: [WALLET] });
+      expect(newForm().getByRole("combobox", { name: "Account" })).toHaveDisplayValue(
+        "Wallet (₱200.00)",
+      );
+
+      await userEvent.click(newForm().getByRole("button", { name: "Cancel" }));
+
+      expect(onClose).toHaveBeenCalledOnce();
     });
 
     it("closes at once when nothing was entered", async () => {
