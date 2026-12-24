@@ -106,6 +106,25 @@ const MIGRATION_STEPS: &[M<'_>] = &[
     ALTER TABLE new_entries RENAME TO entries;
     CREATE INDEX entries_newest_first ON entries (occurred_at DESC, id DESC);",
     ),
+    // Budgets. An entry has no link to one, because it counts in every budget that includes its day
+    M::up(
+        "CREATE TABLE budgets (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        start_date TEXT NOT NULL CHECK (start_date >= '1900-01-01'),
+        end_date TEXT NOT NULL CHECK (end_date <= '9999-12-31'),
+        expected_income_centavos INTEGER NOT NULL
+            CHECK (expected_income_centavos BETWEEN 1 AND 99999999999),
+        CHECK (start_date <= end_date)
+    ) STRICT;
+
+    CREATE TABLE planned_expenses (
+        budget_id INTEGER NOT NULL REFERENCES budgets (id) ON DELETE CASCADE,
+        category TEXT NOT NULL,
+        amount_centavos INTEGER NOT NULL CHECK (amount_centavos BETWEEN 1 AND 99999999999),
+        PRIMARY KEY (budget_id, category)
+    ) STRICT, WITHOUT ROWID;",
+    ),
 ];
 const MIGRATIONS: Migrations<'_> = Migrations::from_slice(MIGRATION_STEPS);
 
@@ -159,7 +178,8 @@ fn open_database(file: &Path) -> Result<Connection, CommandError> {
     if !is_intact(&connection).map_err(|_| cannot_open())? {
         return Err(cannot_open());
     }
-    // Refuses entries without an account, and the deletion of an account in use
+    // Refuses entries without an account and the deletion of an account in use, and deletes the planned
+    // expenses of a deleted budget
     connection
         .pragma_update(None, "foreign_keys", true)
         .map_err(|_| cannot_open())?;

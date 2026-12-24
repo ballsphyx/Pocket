@@ -25,7 +25,7 @@ describe("Correcting an entry", () => {
   });
 
   it("opens an entry with its current values, and closes at once when nothing changed", async () => {
-    await entryRow(1).$("button=Edit").click();
+    await entryRow(1).$('button[aria-label^="Edit "]').click();
 
     await expect(dialog("Edit entry")).toBeDisplayed();
     await expect(field("Amount")).toHaveValue("125.00");
@@ -36,11 +36,11 @@ describe("Correcting an entry", () => {
     await pressEscape();
 
     await expect(dialog("Edit entry")).not.toBeExisting();
-    await expect(entryRow(1).$("button=Edit")).toBeFocused();
+    await expect(entryRow(1).$('button[aria-label^="Edit "]')).toBeFocused();
   });
 
   it("asks before discarding changes, and then leaves the entry unchanged", async () => {
-    await entryRow(1).$("button=Edit").click();
+    await entryRow(1).$('button[aria-label^="Edit "]').click();
     await field("Amount").setValue("999");
     await dialog("Edit entry").$("button=Cancel").click();
     await expect(dialog("Discard your changes?")).toBeDisplayed();
@@ -53,12 +53,12 @@ describe("Correcting an entry", () => {
     await dialog("Discard your changes?").$("button=Discard changes").click();
 
     await expect(dialog("Edit entry")).not.toBeExisting();
-    await expect(entryRow(1).$("button=Edit")).toBeFocused();
+    await expect(entryRow(1).$('button[aria-label^="Edit "]')).toBeFocused();
     await expect(entryRow(1)).toHaveText(/₱125\.00/);
   });
 
   it("keeps asking however often Escape is pressed", async () => {
-    await entryRow(1).$("button=Edit").click();
+    await entryRow(1).$('button[aria-label^="Edit "]').click();
     await field("Amount").setValue("999");
 
     for (let press = 0; press < 3; press += 1) {
@@ -75,7 +75,7 @@ describe("Correcting an entry", () => {
   });
 
   it("rejects invalid values and leaves the entry unchanged", async () => {
-    await entryRow(1).$("button=Edit").click();
+    await entryRow(1).$('button[aria-label^="Edit "]').click();
     await field("Amount").setValue("0");
     await dialog("Edit entry").$("button=Save changes").click();
 
@@ -86,7 +86,7 @@ describe("Correcting an entry", () => {
   it("saves a corrected amount", async () => {
     await pressEscape();
     await dialog("Discard your changes?").$("button=Discard changes").click();
-    await entryRow(1).$("button=Edit").click();
+    await entryRow(1).$('button[aria-label^="Edit "]').click();
     await field("Amount").setValue("12.50");
     await dialog("Edit entry").$("button=Save changes").click();
 
@@ -96,7 +96,7 @@ describe("Correcting an entry", () => {
   });
 
   it("changes the type together with the category", async () => {
-    await entryRow(1).$("button=Edit").click();
+    await entryRow(1).$('button[aria-label^="Edit "]').click();
     await dialog("Edit entry").$("label=Income").click();
     await expect(field("Category")).toHaveValue("");
     await chooseOption("Category", "Gifts");
@@ -113,18 +113,18 @@ describe("Correcting an entry", () => {
   });
 
   it("keeps an entry when deleting it is cancelled", async () => {
-    await entryRow(1).$("button=Delete").click();
+    await entryRow(1).$('button[aria-label^="Delete "]').click();
     await expect(dialog("Delete this entry?")).toHaveText(/Income of ₱12\.50.*Gifts/s);
 
     await dialog("Delete this entry?").$("button=Keep entry").click();
 
     await expect(dialog("Delete this entry?")).not.toBeExisting();
     await expect(entryRows()).toBeElementsArrayOfSize(2);
-    await expect(entryRow(1).$("button=Delete")).toBeFocused();
+    await expect(entryRow(1).$('button[aria-label^="Delete "]')).toBeFocused();
   });
 
   it("deletes an entry for good after the user confirms", async () => {
-    await entryRow(1).$("button=Delete").click();
+    await entryRow(1).$('button[aria-label^="Delete "]').click();
     await dialog("Delete this entry?").$("button=Delete entry").click();
 
     await expect(confirmation()).toHaveText(/Successfully deleted\s+Income ₱12\.50/);
@@ -158,7 +158,7 @@ describe("Correcting the account of an entry", () => {
   });
 
   it("moves the amount to the other account, with the same Total Balance", async () => {
-    await entryRow(1).$("button=Edit").click();
+    await entryRow(1).$('button[aria-label^="Edit "]').click();
     await chooseOption("Account", "GCash");
     await dialog("Edit entry").$("button=Save changes").click();
     await dialog("Edit entry").waitForExist({ reverse: true });
@@ -168,7 +168,7 @@ describe("Correcting the account of an entry", () => {
   });
 
   it("no longer counts a deleted entry, after a question that names the account", async () => {
-    await entryRow(1).$("button=Delete").click();
+    await entryRow(1).$('button[aria-label^="Delete "]').click();
     await expect(dialog("Delete this entry?")).toHaveText(/Expense of ₱120\.00.*Food.*GCash/s);
     await dialog("Delete this entry?").$("button=Delete entry").click();
     await dialog("Delete this entry?").waitForExist({ reverse: true });

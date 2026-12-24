@@ -103,7 +103,7 @@ Kept in memory only.
 |---|---|
 | Current page | Also `accounts` |
 | Open dialog | Also the form for a new account, the form for editing one, and the question or explanation before deleting one |
-| Overview | Also holds the accounts. All three pages show the same state, so trying again on one updates all. |
+| Overview | Also holds the accounts, and since [005](../005-plan-budgets/data-model.md) the budgets. All pages show the same state, so trying again on one updates all. |
 | Log form | Also the chosen account and the account a transfer goes to. With exactly one account, a new entry starts with it chosen, which does not count as a change when closing. |
 
 Switching the type in the Log form (FR-036):

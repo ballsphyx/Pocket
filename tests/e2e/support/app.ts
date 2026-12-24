@@ -80,6 +80,54 @@ async function startWithDatabase(fill: (database: DatabaseSync) => void) {
   await openApp();
 }
 
+export interface SavedBudget {
+  name: string;
+  startDate: string;
+  endDate: string;
+  expectedIncomeCentavos: number;
+  /** The centavos for each category key. */
+  planned: Record<string, number>;
+}
+
+/** Opens the app with these budgets and one account that has ₱1,000.00. */
+export function startWithBudgets(budgets: SavedBudget[]) {
+  return startWithDatabase((database) => {
+    insertAccounts(database, [{ ...WALLET, startCentavos: 100_000 }]);
+    insertBudgets(database, budgets);
+  });
+}
+
+const EXPENSE_CATEGORIES = [
+  "food",
+  "transport",
+  "housing",
+  "utilities",
+  "health",
+  "shopping",
+  "entertainment",
+  "education",
+  "other",
+];
+
+function planEveryCategory(centavos: number): Record<string, number> {
+  return Object.fromEntries(EXPENSE_CATEGORIES.map((category) => [category, centavos]));
+}
+
+function insertBudgets(database: DatabaseSync, budgets: SavedBudget[]) {
+  const insertion = database.prepare(
+    "INSERT INTO budgets (name, start_date, end_date, expected_income_centavos) VALUES (?, ?, ?, ?)",
+  );
+  const plannedInsertion = database.prepare(
+    "INSERT INTO planned_expenses (budget_id, category, amount_centavos) VALUES (?, ?, ?)",
+  );
+  for (const { name, startDate, endDate, expectedIncomeCentavos, planned } of budgets) {
+    const { lastInsertRowid } = insertion.run(name, startDate, endDate, expectedIncomeCentavos);
+    for (const [category, centavos] of Object.entries(planned)) {
+      plannedInsertion.run(lastInsertRowid, category, centavos);
+    }
+  }
+}
+
 function insertAccounts(database: DatabaseSync, accounts: SavedAccount[]) {
   const insertion = database.prepare(
     "INSERT INTO accounts (name, name_key, account_type) VALUES (?, ?, ?)",
@@ -122,6 +170,15 @@ export async function startWithOldDatabase(sql: string) {
   return startedAt;
 }
 
+/**
+ * Takes the budgets out of the open app's database, which is then as before they existed, and opens it again.
+ * Returns when it was started, like `restartApp`.
+ */
+export async function restartWithDatabaseBeforeBudgets() {
+  changeDatabase("DROP TABLE planned_expenses; DROP TABLE budgets; PRAGMA user_version = 3;");
+  return restartApp();
+}
+
 /** Changes the database from outside the app. */
 export function changeDatabase(sql: string) {
   const database = new DatabaseSync(join(dataFolder, "pocket.db"));
@@ -140,12 +197,13 @@ export function startWithExpenses(count: number, amountCentavos = 100, startCent
   });
 }
 
-/** As many expenses, transfers, and accounts as the app has to stay fast with. */
-export const LARGE_HISTORY = { expenses: 10_000, transfers: 1_000, accounts: 20 };
+/** As many expenses, transfers, accounts, and budgets as the app has to stay fast with. */
+export const LARGE_HISTORY = { expenses: 10_000, transfers: 1_000, accounts: 20, budgets: 100 };
 
 /**
  * Opens the app with `LARGE_HISTORY`. Each expense is ₱1.00 from the first account. The transfers are older,
  * and each moves ₱1.00 from the second account to the third. These first two accounts start with ₱20,000.00.
+ * Every budget includes every entry and plans every category, which takes the longest.
  */
 export function startWithLargeHistory() {
   return startWithDatabase((database) => {
@@ -169,6 +227,16 @@ export function startWithLargeHistory() {
       )
       .run(LARGE_HISTORY.transfers);
     insertExpenses(database, LARGE_HISTORY.expenses, 100);
+    insertBudgets(
+      database,
+      Array.from({ length: LARGE_HISTORY.budgets }, (_, index) => ({
+        name: `Budget ${index + 1}`,
+        startDate: "1900-01-01",
+        endDate: "9999-12-31",
+        expectedIncomeCentavos: 2_000_000,
+        planned: planEveryCategory(100_000),
+      })),
+    );
   });
 }
 
@@ -178,7 +246,8 @@ export const LONGEST_UNUSED_NAME = "W".repeat(50);
 
 /**
  * Opens the app with 7 accounts. The first has the longest name and ₱11,000,000,000,000 less than nothing, and
- * the second has as much more. That is far more than anyone will need.
+ * the second has as much more. That is far more than anyone will need. The first of 2 budgets has the longest name
+ * too, plans the largest amount for every category, and includes all of this.
  */
 export function startWithLargestBalances() {
   return startWithDatabase((database) => {
@@ -196,6 +265,14 @@ export function startWithLargestBalances() {
       `INSERT INTO entries (entry_type, amount_centavos, account_id, category, occurred_at)
        SELECT 'income', amount_centavos, 2, 'investments', occurred_at FROM entries`,
     );
+    const largest = {
+      expectedIncomeCentavos: 99_999_999_999,
+      planned: planEveryCategory(99_999_999_999),
+    };
+    insertBudgets(database, [
+      { ...largest, name: LONGEST_NAME, startDate: "2026-11-01", endDate: "9999-12-31" },
+      { ...largest, name: LONGEST_UNUSED_NAME, startDate: "9999-12-31", endDate: "9999-12-31" },
+    ]);
   });
 }
 

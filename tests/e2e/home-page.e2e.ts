@@ -1,9 +1,18 @@
 import { $, browser, expect } from "@wdio/globals";
 import { formatDateTime } from "../../src/format/date-time";
-import { restartApp, startWithExpenses, startWithoutEntries } from "./support/app";
 import {
+  changeDatabase,
+  restartApp,
+  startWithBudgets,
+  startWithExpenses,
+  startWithoutEntries,
+} from "./support/app";
+import {
+  barButton,
+  budgetOverview,
   button,
   confirmation,
+  dayFromToday,
   dialog,
   entryRow,
   field,
@@ -16,6 +25,7 @@ import {
   recentRows,
   setWindowSize,
   totalBalance,
+  waitUntilBarStops,
 } from "./support/screen";
 
 /** The height of an element's text, in lines. */
@@ -41,6 +51,9 @@ describe("The home page", () => {
       await expect(
         $("p=Nothing here yet. Open Income/Expense to log your first entry."),
       ).toBeDisplayed();
+      await button("Go to Income/Expense").click();
+      await expect($("h1")).toHaveText("Income/Expense");
+      await openHome();
     });
 
     it("lists the entries added so far, with everything about them", async () => {
@@ -63,14 +76,21 @@ describe("The home page", () => {
         expect.stringContaining(formatDateTime("2026-01-31T18:30")),
       );
       await expect(recentRow(2)).toHaveText(/Salary.*Income.*₱2,000\.00/s);
-      await expect($('section[aria-label="Recently added"] button')).not.toBeExisting();
+      await expect($('section[aria-label="Recently added"] li button')).not.toBeExisting();
+    });
+
+    it("leads to all entries", async () => {
+      await $('section[aria-label="Recently added"]').$("button=See all").click();
+
+      await expect($("h1")).toHaveText("Income/Expense");
+      await openHome();
     });
 
     it("shows a negative balance", async () => {
       await openIncomeExpense();
       await logEntry({ amount: "1987.50", category: "Housing", date: "2026-02-01", time: "08:00" });
       // The income was less than what is already spent
-      await entryRow(1).$("button=Edit").click();
+      await entryRow(1).$('button[aria-label^="Edit "]').click();
       await field("Amount").setValue("1970");
       await dialog("Edit entry").$("button=Save changes").click();
       await dialog("Edit entry").waitForExist({ reverse: true });
@@ -129,7 +149,7 @@ describe("The home page", () => {
     it("shows an edited entry in the same place", async () => {
       await openIncomeExpense();
       // The newest by date is the second by when it was added
-      await entryRow(1).$("button=Edit").click();
+      await entryRow(1).$('button[aria-label^="Edit "]').click();
       await field("Amount").setValue("3");
       await dialog("Edit entry").$("button=Save changes").click();
       await dialog("Edit entry").waitForExist({ reverse: true });
@@ -142,7 +162,7 @@ describe("The home page", () => {
 
     it("no longer shows a deleted entry", async () => {
       await openIncomeExpense();
-      await entryRow(1).$("button=Delete").click();
+      await entryRow(1).$('button[aria-label^="Delete "]').click();
       await dialog("Delete this entry?").$("button=Delete entry").click();
       await dialog("Delete this entry?").waitForExist({ reverse: true });
 
@@ -166,6 +186,140 @@ describe("The home page", () => {
     });
   });
 
+  describe("with budgets", () => {
+    const LONG_NAME = "Pinakanakakapagpabagabag".repeat(3).slice(0, 50);
+
+    before(async () => {
+      const shared = { expectedIncomeCentavos: 99_999_999_999, planned: { food: 99_999_999_999 } };
+      await startWithBudgets([
+        { ...shared, name: "Ends later", startDate: dayFromToday(0), endDate: dayFromToday(2) },
+        { ...shared, name: "Starts first", startDate: dayFromToday(-2), endDate: dayFromToday(1) },
+        { ...shared, name: LONG_NAME, startDate: dayFromToday(-1), endDate: dayFromToday(1) },
+        { ...shared, name: "Next", startDate: dayFromToday(1), endDate: dayFromToday(1) },
+      ]);
+      await setWindowSize(1000, 760);
+      await openIncomeExpense();
+      await logEntry({ type: "Income", amount: "999999999.99", category: "Investments" });
+      await logEntry({ amount: "999999999.99", category: "Entertainment", note: "Lights" });
+      await openHome();
+    });
+
+    it("shows the one that ends first, and with the same end, the one that starts last", async () => {
+      await expect(budgetOverview().$("h3")).toHaveText(LONG_NAME);
+      await expect(budgetOverview()).toHaveText(/2 days left/);
+      expect(await countLines('section[aria-label="Budget"] h3')).toBe(1);
+    });
+
+    it("gives it 70% of the width and the entries 30%, equally high, with every form of the bar", async () => {
+      for (const form of ["full", "strip"]) {
+        await waitUntilBarStops();
+        const [budget, list] = await measure(
+          'section[aria-label="Budget"]',
+          'section[aria-label="Recently added"]',
+        );
+        if (!budget || !list) {
+          throw new Error("There is nothing to compare");
+        }
+        const [budgetWidth, listWidth] = [budget.right - budget.left, list.right - list.left];
+        const share = (100 * budgetWidth) / (budgetWidth + listWidth);
+
+        expect({ form, isClose: Math.abs(share - 70) <= 1 }).toEqual({ form, isClose: true });
+        expect(list.left - budget.right).toBe(16);
+        expect(list).toMatchObject({ top: budget.top, bottom: budget.bottom });
+        await barButton().click();
+      }
+      await waitUntilBarStops();
+    });
+
+    it("shows whole names and amounts in the narrow column", async () => {
+      await expect(recentRow(1)).toHaveText(
+        /Entertainment\s*Expense ₱999,999,999\.99\s*Lights\s*Wallet · /,
+      );
+      const cutOff = await browser.execute(() =>
+        [...document.querySelectorAll('section[aria-label="Recently added"] *')]
+          .filter(({ scrollWidth, clientWidth }) => clientWidth > 0 && scrollWidth > clientWidth)
+          .filter((element) => !element.classList.contains("sr-only"))
+          .map(({ textContent }) => textContent),
+      );
+      expect(cutOff).toEqual([]);
+    });
+
+    it("has equally high headings, with each button on one line, also in the narrow column", async () => {
+      await setWindowSize(1000, 760);
+      await waitUntilBarStops();
+      const HEADINGS = ["Budget", "Recently added"].map(
+        (name) => `section[aria-label="${name}"] > :first-child`,
+      );
+      const [budget, list] = await measure(...HEADINGS);
+      const [budgetButton, listButton] = await measure(
+        ...HEADINGS.map((heading) => `${heading} button`),
+      );
+      const findHeight = (box: typeof budget) => (box?.bottom ?? 0) - (box?.top ?? 0);
+
+      expect(list?.bottom).toBe(budget?.bottom);
+      expect(findHeight(listButton)).toBe(findHeight(budgetButton));
+    });
+
+    it("has them below each other from a page area just under 720 pixels", async () => {
+      // The full bar has 224 pixels, and the page has 16 at each side
+      for (const [pageArea, isBeside] of [
+        [720, true],
+        [719, false],
+      ] as const) {
+        await setWindowSize(pageArea + 224 + 32, 760);
+        await waitUntilBarStops();
+        const [budget, list] = await measure(
+          'section[aria-label="Budget"]',
+          'section[aria-label="Recently added"]',
+        );
+
+        expect({ pageArea, isBeside: budget?.top === list?.top }).toEqual({ pageArea, isBeside });
+        if (!isBeside) {
+          expect(list).toMatchObject({ left: budget?.left, right: budget?.right });
+          expect((list?.top ?? 0) - (budget?.bottom ?? 0)).toBe(16);
+        }
+      }
+    });
+
+    it("has the largest text in the Total Balance, and what remains is the largest in the budget", async () => {
+      for (const width of [360, 1000]) {
+        await setWindowSize(width, 760);
+        const { total, remaining, others } = await browser.execute(() => {
+          const readSize = (element: Element) =>
+            Number.parseFloat(getComputedStyle(element).fontSize);
+          const texts = [...document.querySelectorAll('section[aria-label="Budget"] *')];
+          const amount = texts.find(({ textContent }) => /^(₱|Over by )[\d,.₱]+$/.test(textContent));
+          const balance = document.querySelector('section[aria-label="Total Balance"] > :last-child');
+          if (!amount || !balance) {
+            throw new Error("An amount is missing");
+          }
+          return {
+            total: readSize(balance),
+            remaining: readSize(amount),
+            others: Math.max(...texts.filter((text) => text !== amount).map(readSize)),
+          };
+        });
+
+        expect(total).toBeGreaterThan(remaining);
+        expect(remaining).toBeGreaterThan(others);
+      }
+    });
+
+    it("leads to all budgets, and says when there is none for today", async () => {
+      await setWindowSize(1000, 760);
+      await budgetOverview().$("button").click();
+      await expect($("h1")).toHaveText("Budget");
+
+      changeDatabase("DELETE FROM budgets WHERE name <> 'Next'");
+      await restartApp();
+      await expect(budgetOverview()).toHaveText(/You have no budget for today\./);
+      await button("Go to Budget").click();
+
+      await expect($("h1")).toHaveText("Budget");
+      await openHome();
+    });
+  });
+
   describe("at every window size", () => {
     before(() => startWithExpenses(12));
 
@@ -176,11 +330,12 @@ describe("The home page", () => {
       it(`fills a window of ${width} by ${height} pixels with the bar and the page`, async () => {
         await setWindowSize(width, height);
         await openHome();
-        const [bar, page, balance, cards, list] = await measure(
+        const [bar, page, balance, cards, budget, list] = await measure(
           "nav",
           "main",
           'section[aria-label="Total Balance"]',
           'main ul[aria-label="Accounts"]',
+          'section[aria-label="Budget"]',
           'section[aria-label="Recently added"]',
         );
 
@@ -190,7 +345,9 @@ describe("The home page", () => {
         const left = (bar?.right ?? 0) + 16;
         expect(balance).toMatchObject({ left, top: 16 });
         expect(cards).toMatchObject({ right: width - 16, top: 16 });
-        expect(list).toMatchObject({ left, right: width - 16 });
+        expect(budget).toMatchObject({ left });
+        // Its share of the width is not a whole number of pixels
+        expect(Math.round(list?.right ?? Number.NaN)).toBe(width - 16);
 
         await openIncomeExpense();
         const [entries] = await measure('section[aria-label="Entries"]');

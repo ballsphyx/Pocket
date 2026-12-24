@@ -4,7 +4,7 @@ import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 import categories from "../../tests/fixtures/categories.json";
 import type { Entry, Overview } from "../api/types";
-import { ADJUSTMENT, GCASH, WALLET } from "../test-helpers";
+import { ADJUSTMENT, DECEMBER, EMPTY_OVERVIEW, GCASH, WALLET } from "../test-helpers";
 import { HomePage } from "./HomePage";
 
 const lunch: Entry = {
@@ -28,8 +28,8 @@ const salary: Entry = {
   occurredAt: "2026-12-01T09:05",
 };
 
-function renderPage(props: Partial<Parameters<typeof HomePage>[0]> = {}) {
-  render(
+function createPage(props: Partial<Parameters<typeof HomePage>[0]> = {}) {
+  return (
     <HomePage
       categories={categories}
       state={{ status: "loading" }}
@@ -37,9 +37,15 @@ function renderPage(props: Partial<Parameters<typeof HomePage>[0]> = {}) {
       onTryAgain={() => {}}
       onOpenAccount={() => {}}
       onGoToAccounts={() => {}}
+      onGoToBudgets={() => {}}
+      onGoToEntries={() => {}}
       {...props}
-    />,
+    />
   );
+}
+
+function renderPage(props?: Partial<Parameters<typeof HomePage>[0]>) {
+  return render(createPage(props));
 }
 
 function renderOverview(
@@ -51,6 +57,7 @@ function renderOverview(
     state: {
       status: "ready",
       overview: {
+        ...EMPTY_OVERVIEW,
         accounts: [WALLET],
         entries: [],
         hasMore: false,
@@ -92,22 +99,32 @@ describe("HomePage", () => {
     ).toHaveTextContent("Wallet");
   });
 
-  it("offers nothing to do with the entries, even when there are more", () => {
-    renderOverview({ entries: [lunch], hasMore: true, recentlyAdded: [lunch] });
+  it("only leads to all entries, even when there are more", async () => {
+    const onGoToEntries = vi.fn();
+    renderOverview(
+      { entries: [lunch], hasMore: true, recentlyAdded: [lunch] },
+      { onGoToEntries },
+    );
 
     expect(screen.getByText("Lunch")).toBeVisible();
     const list = within(screen.getByRole("region", { name: "Recently added" }));
-    expect(list.queryByRole("button")).not.toBeInTheDocument();
+    const button = list.getByRole("button");
+    expect(button).toHaveAccessibleName("See all entries");
+    expect(button).toHaveTextContent("See all");
+    expect(button).not.toHaveClass("bg-ink");
+    await userEvent.click(button);
+
+    expect(onGoToEntries).toHaveBeenCalledOnce();
   });
 
-  it("shows balance adjustments in the order given, without a button", () => {
+  it("shows balance adjustments in the order given, without a button of their own", () => {
     renderOverview({ recentlyAdded: [ADJUSTMENT, lunch] });
 
     const list = within(screen.getByRole("region", { name: "Recently added" }));
     const rows = list.getAllByRole("listitem");
     expect(rows[0]).toHaveTextContent(/Wallet\s*Balance adjustment -₱150\.00/);
     expect(rows[1]).toHaveTextContent("Lunch");
-    expect(list.queryByRole("button")).not.toBeInTheDocument();
+    expect(within(rows[0] as HTMLElement).queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("passes on the account whose card is pressed", async () => {
@@ -137,8 +154,9 @@ describe("HomePage", () => {
     expect(screen.getByText("Lunch")).toHaveClass("line-clamp-2");
   });
 
-  it("shows zero and where to start when there are no entries", () => {
-    renderOverview({});
+  it("shows zero and where to start when there are no entries", async () => {
+    const onGoToEntries = vi.fn();
+    renderOverview({}, { onGoToEntries });
 
     expect(
       within(screen.getByRole("region", { name: "Total Balance" })).getByText("₱0.00"),
@@ -146,6 +164,12 @@ describe("HomePage", () => {
     expect(
       screen.getByText("Nothing here yet. Open Income/Expense to log your first entry."),
     ).toBeVisible();
+    const list = within(screen.getByRole("region", { name: "Recently added" }));
+    const button = list.getByRole("button");
+    expect(button).toHaveAccessibleName("Go to Income/Expense");
+    await userEvent.click(button);
+
+    expect(onGoToEntries).toHaveBeenCalledOnce();
   });
 
   it("invites the user to add an account first when there are none", async () => {
@@ -160,9 +184,16 @@ describe("HomePage", () => {
     expect(screen.getByText("Nothing here yet.")).toBeVisible();
     expect(screen.queryByRole("list", { name: "Accounts" })).not.toBeInTheDocument();
     const [button, ...others] = screen.getAllByRole("button");
-    expect(others).toEqual([]);
+    expect(others).toEqual([
+      screen.getByRole("button", { name: "Go to Budget" }),
+      screen.getByRole("button", { name: "Go to Income/Expense" }),
+    ]);
     expect(button).toHaveAccessibleName("Go to Accounts");
     expect(button).toHaveClass("bg-ink");
+    // There is only one main action
+    for (const other of others) {
+      expect(other).not.toHaveClass("bg-ink");
+    }
     await userEvent.click(button as HTMLElement);
 
     expect(onGoToAccounts).toHaveBeenCalledOnce();
@@ -190,6 +221,51 @@ describe("HomePage", () => {
     expect(screen.queryByText(/no accounts yet/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Go to Accounts" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "See more" })).not.toBeInTheDocument();
+  });
+
+  it("shows the current budget between the accounts and the entries, and leads to all budgets", async () => {
+    const onGoToBudgets = vi.fn();
+    renderOverview({ recentlyAdded: [lunch], budgets: [DECEMBER] }, { onGoToBudgets });
+
+    const cards = screen.getByRole("list", { name: "Accounts" });
+    const budget = screen.getByRole("region", { name: "Budget" });
+    const list = screen.getByRole("region", { name: "Recently added" });
+    expect(within(budget).getByRole("heading", { name: "December" })).toBeVisible();
+    expect(cards.compareDocumentPosition(budget)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(budget.compareDocumentPosition(list)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    await userEvent.click(within(budget).getByRole("button", { name: "See all budgets" }));
+
+    expect(onGoToBudgets).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    [{ status: "loading" }, 0],
+    [{ status: "failed", message: "It did not open." }, 1],
+  ] as const)("shows only the entries' panel when %o", (state, buttonCount) => {
+    renderPage({ state });
+
+    expect(screen.getAllByRole("region")).toEqual([
+      screen.getByRole("region", { name: "Recently added" }),
+    ]);
+    expect(screen.queryAllByRole("button", { name: "Try again" })).toHaveLength(buttonCount);
+    expect(screen.queryAllByRole("button")).toHaveLength(buttonCount);
+    expect(screen.queryByText(/no budget for today/)).not.toBeInTheDocument();
+  });
+
+  it("keeps focus on the entries when the budget appears before them", () => {
+    const { rerender } = renderPage();
+    const list = screen.getByRole("region", { name: "Recently added" });
+    list.focus();
+
+    rerender(
+      createPage({
+        state: { status: "ready", overview: { ...EMPTY_OVERVIEW, budgets: [DECEMBER] } },
+      }),
+    );
+
+    expect(screen.getByRole("region", { name: "Budget" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Recently added" })).toBe(list);
+    expect(list).toHaveFocus();
   });
 
   it("shows a negative balance", () => {

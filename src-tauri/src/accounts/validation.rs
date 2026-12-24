@@ -2,9 +2,9 @@
 
 use super::model::{Account, AccountChanges, AccountDetails, AccountEdit, AccountInput};
 use crate::error::{CommandError, Field, FieldError, keep_valid};
+use crate::names::parse_name;
 use crate::pesos::{PesosError, parse_signed_pesos};
 
-const MAX_NAME_CHARACTERS: usize = 50;
 /// The most that users can enter. Entries can still bring a balance above it.
 const MAX_BALANCE_CENTAVOS: i64 = 99_999_999_999;
 
@@ -56,7 +56,7 @@ fn check_details(
     let name = keep_valid(
         errors,
         Field::Name,
-        parse_name(&input.name, &mut other_accounts),
+        parse_unique_name(&input.name, &mut other_accounts),
     );
     let account_type = keep_valid(
         errors,
@@ -82,18 +82,12 @@ fn parse_new_balance(text: &str, shown_balance_centavos: i64) -> Result<Option<i
     }
 }
 
-/// Reads a name as one line with single spaces, which no other account may have.
-fn parse_name<'a>(
+/// Reads a name that no other account may have.
+fn parse_unique_name<'a>(
     text: &str,
     other_accounts: &mut impl Iterator<Item = &'a Account>,
 ) -> Result<String, String> {
-    let name = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    if name.is_empty() {
-        return Err("Enter a name.".to_owned());
-    }
-    if name.chars().count() > MAX_NAME_CHARACTERS {
-        return Err("Shorten the name to 50 characters or fewer.".to_owned());
-    }
+    let name = parse_name(text)?;
     let name_key = make_name_key(&name);
     match other_accounts.find(|account| make_name_key(&account.name) == name_key) {
         Some(Account { name: taken, .. }) => Err(format!(
@@ -241,6 +235,7 @@ mod tests {
             Err(CommandError::Validation {
                 fields: vec![FieldError {
                     field: Field::Name,
+                    index: None,
                     message: "You already have an account named BPI. Choose another name."
                         .to_owned(),
                 }]

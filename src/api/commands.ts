@@ -3,6 +3,9 @@ import type {
   Account,
   AccountEdit,
   AccountInput,
+  Budget,
+  BudgetInput,
+  BudgetPreview,
   Categories,
   CommandError,
   CommandResult,
@@ -46,6 +49,24 @@ export function updateEntry(id: number, input: EntryInput): Promise<CommandResul
 
 export function deleteEntry(id: number): Promise<CommandResult<null>> {
   return runCommand("delete_entry", { id });
+}
+
+export function createBudget(input: BudgetInput): Promise<CommandResult<Budget>> {
+  return runCommand("create_budget", { input });
+}
+
+/** Replaces every value of a budget, with all of its planned expenses. */
+export function updateBudget(id: number, input: BudgetInput): Promise<CommandResult<Budget>> {
+  return runCommand("update_budget", { id, input });
+}
+
+export function deleteBudget(id: number): Promise<CommandResult<null>> {
+  return runCommand("delete_budget", { id });
+}
+
+/** Works out what the form shows about its values. Nothing is saved. */
+export function previewBudget(input: BudgetInput): Promise<CommandResult<BudgetPreview>> {
+  return runCommand("preview_budget", { input });
 }
 
 /** Runs a Rust command. A failure is returned, not thrown, so that callers have to handle it. */

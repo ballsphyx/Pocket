@@ -64,7 +64,8 @@ export const EntryRow = memo(function EntryRow({
 
   return (
     <ListRow icon={TYPE_ICONS[entry.entryType]} iconColor={TYPE_CLASSES[entry.entryType]}>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+      {/* In a narrow panel, the amount is always below the category, not only when it does not fit */}
+      <div className="flex flex-col @2xs:flex-row @2xs:flex-wrap @2xs:items-baseline @2xs:justify-between @2xs:gap-x-4">
         <p className="font-medium wrap-anywhere">
           {isTransfer ? (
             <TransferAccounts from={accountName} to={toAccountName} />
@@ -72,7 +73,7 @@ export const EntryRow = memo(function EntryRow({
             (category ?? accountName)
           )}
         </p>
-        <p className={`font-medium tabular-nums ${TYPE_CLASSES[entry.entryType]}`}>
+        <p className={`font-medium wrap-anywhere tabular-nums ${TYPE_CLASSES[entry.entryType]}`}>
           <span className="text-sm font-normal text-faded">{TYPE_LABELS[entry.entryType]}</span>{" "}
           {formatEntryAmount(entry)}
         </p>

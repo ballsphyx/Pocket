@@ -54,8 +54,8 @@ describe("Moving between pages", () => {
     await setWindowSize(1000, 760);
   });
 
-  it("opens Income/Expense, one of three page buttons, and marks it", async () => {
-    await expect($$(PAGE_BUTTON)).toBeElementsArrayOfSize(3);
+  it("opens Income/Expense, one of four page buttons, and marks it", async () => {
+    await expect($$(PAGE_BUTTON)).toBeElementsArrayOfSize(4);
     await expect(pageButton()).not.toHaveAttribute("aria-current");
 
     await openIncomeExpense();
@@ -105,7 +105,7 @@ describe("Moving between pages", () => {
     await pressEscape();
     await dialog("New entry").waitForExist({ reverse: true });
 
-    await entryRow(1).$("button=Delete").click();
+    await entryRow(1).$('button[aria-label^="Delete "]').click();
     await dialog("Delete this entry?").waitForDisplayed();
     expect(await isInReach(POCKET_NAME)).toEqual(OUT_OF_REACH);
     expect(await isInReach(PAGE_BUTTON)).toEqual(OUT_OF_REACH);
@@ -181,7 +181,7 @@ function readBar() {
     return {
       form: { left, right, width, visibility: getComputedStyle(bar).visibility },
       page: { left: pageBox.left, width: pageBox.width },
-      button: { left: buttonBox.left, top: buttonBox.top },
+      button: { left: buttonBox.left, right: buttonBox.right, top: buttonBox.top },
       isExpanded: barButton.getAttribute("aria-expanded"),
       fillsHeight: top === 0 && bottom === window.innerHeight,
       holdsNameAndButton: isInside(name) && isInside(barButton),
@@ -192,7 +192,9 @@ function readBar() {
 const FULL = { left: 0, right: 224, width: 224, visibility: "visible" };
 /** The rest of the bar is outside the window. */
 const STRIP = { left: -160, right: 64, width: 224, visibility: "visible" };
-const HIDDEN = { left: -224, right: 0, width: 224, visibility: "hidden" };
+/** In a narrow window, the bar is as wide as the window. */
+const covering = (width: number) => ({ left: 0, right: width, width, visibility: "visible" });
+const hiddenIn = (width: number) => ({ left: -width, right: 0, width, visibility: "hidden" });
 
 /** Waits until the bar has stopped moving, and returns what is on screen then. */
 async function waitForBar(expected: typeof FULL) {
@@ -390,36 +392,38 @@ describe("Collapsing and expanding the navigation bar", () => {
   });
 
   describe("in a narrow window", () => {
-    let wideButton: { left: number; top: number };
-
     before(async () => {
       await startWithoutEntries();
-      await setWindowSize(1000, 760);
-      wideButton = (await waitForBar(FULL)).button;
       await setWindowSize(360, 640);
     });
 
     async function openBar() {
       await barButton().click();
-      return waitForBar(FULL);
+      return waitForBar(covering(360));
+    }
+
+    /** As far from the right edge of the window as the Pocket name is from the left one. */
+    function expectButtonAtUpperRight({ right, top }: { right: number; top: number }) {
+      expect(right).toBe(360 - 12);
+      expect(top).toBeLessThan(68);
     }
 
     it("is hidden, out of reach, and leaves the page the full width", async () => {
-      const { page, button: narrowButton, isExpanded } = await waitForBar(HIDDEN);
+      const { page, button: narrowButton, isExpanded } = await waitForBar(hiddenIn(360));
 
       expect(page).toEqual({ left: 0, width: 360 });
-      expect(narrowButton).toEqual(wideButton);
+      expectButtonAtUpperRight(narrowButton);
       expect(isExpanded).toBe("false");
       expect(await isInReach(PAGE_BUTTON)).toEqual(OUT_OF_REACH);
       await expect(tooltip()).not.toBeExisting();
     });
 
-    it("opens over the page, which cannot be used behind it", async () => {
+    it("covers the whole window, and the page behind it cannot be used", async () => {
       const { page, button: narrowButton, isExpanded, ...bar } = await openBar();
 
       expect(page).toEqual({ left: 0, width: 360 });
       expect(bar).toMatchObject({ fillsHeight: true, holdsNameAndButton: true });
-      expect(narrowButton).toEqual(wideButton);
+      expectButtonAtUpperRight(narrowButton);
       expect(isExpanded).toBe("true");
       expect(await isInReach(PAGE_BUTTON)).toEqual(IN_REACH);
       expect(await isInReach(BAR_BUTTON)).toEqual(IN_REACH);
@@ -430,7 +434,7 @@ describe("Collapsing and expanding the navigation bar", () => {
     it("closes with its button", async () => {
       await barButton().click();
 
-      await waitForBar(HIDDEN);
+      await waitForBar(hiddenIn(360));
     });
 
     it("closes with Escape, and moves focus from inside it to its button", async () => {
@@ -438,23 +442,24 @@ describe("Collapsing and expanding the navigation bar", () => {
       await tabTo("Income/Expense");
       await pressEscape();
 
-      await waitForBar(HIDDEN);
+      await waitForBar(hiddenIn(360));
       await expect(barButton()).toBeFocused();
     });
 
-    it("closes with a press outside it, without changing the page", async () => {
+    it("stays open when an empty part of it is pressed", async () => {
       await openBar();
       await browser.action("pointer").move({ x: 300, y: 400 }).down().up().perform();
 
-      await waitForBar(HIDDEN);
-      await expect($("h1")).toHaveText("Home");
+      await waitForBar(covering(360));
+      await barButton().click();
+      await waitForBar(hiddenIn(360));
     });
 
     it("closes when the open page is chosen, which stays as it is", async () => {
       await openBar();
       await pocketName().click();
 
-      await waitForBar(HIDDEN);
+      await waitForBar(hiddenIn(360));
       await expect($("h1")).toHaveText("Home");
     });
 
@@ -462,7 +467,7 @@ describe("Collapsing and expanding the navigation bar", () => {
       await barButton().click();
       await pageButton().click();
 
-      await waitForBar(HIDDEN);
+      await waitForBar(hiddenIn(360));
       await expect($("h1")).toHaveText("Income/Expense");
       await expect($("main")).toBeFocused();
     });
@@ -480,7 +485,7 @@ describe("Collapsing and expanding the navigation bar", () => {
 
       await setWindowSize(767, 640);
 
-      await waitForBar(HIDDEN);
+      await waitForBar(hiddenIn(767));
       await expect(barButton()).toBeFocused();
     });
 
@@ -492,16 +497,16 @@ describe("Collapsing and expanding the navigation bar", () => {
       await openIncomeExpense();
 
       await setWindowSize(500, 640);
-      await waitForBar(HIDDEN);
+      await waitForBar(hiddenIn(500));
       await barButton().click();
-      await waitForBar(FULL);
+      await waitForBar(covering(500));
 
       await setWindowSize(768, 640);
       await waitForBar(STRIP);
       await expect($("h1")).toHaveText("Income/Expense");
 
       await setWindowSize(500, 640);
-      await waitForBar(HIDDEN);
+      await waitForBar(hiddenIn(500));
     });
   });
 });

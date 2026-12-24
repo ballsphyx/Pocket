@@ -4,6 +4,10 @@
 > second page button, "Accounts", and the home page also shows account cards or "Go to Accounts". `EntriesSection`
 > is now `OverviewSection`. What is said here about both pages holds for all three.
 
+> **Changed by [Plan Budgets](../../005-plan-budgets/contracts/ui.md) (005):** the bar also has "Budget", and the home
+> page shows the current budget, in wide windows beside "Recently added". In that narrow column, the parts of an entry are
+> arranged differently.
+
 This adds the navigation bar and the home page to the
 [001 UI contract](../../001-log-income-expenses/contracts/ui.md). Its rules for the list, the form, and
 the dialogs still apply to the Income/Expense page. The change to the data behind the home page is in the
@@ -13,19 +17,19 @@ the dialogs still apply to the Income/Expense page. The change to the data behin
 
 ```text
 Wide window, full bar                 Wide window, icon strip          Narrow window, bar open
-+-------------+-------------------+   +-----+---------------------+    +-------------+----+
-| Pocket  [=] | Total Balance     |   | (P) | Total Balance       |    | Pocket  [=] | pa |
-|             |                   |   | [=] |                     |    |             | ge |
-| (i) Income/ | Recently added    |   |     | Recently added      |    | (i) Income/ | dim|
-|     Expense |                   |   | (i) |                     |    |     Expense |    |
-|             |                   |   |     |                     |    |             |    |
-+-------------+-------------------+   +-----+---------------------+    +-------------+----+
++-------------+-------------------+   +-----+---------------------+    +------------------+
+| Pocket  [=] | Total Balance     |   | (P) | Total Balance       |    | Pocket       [=] |
+|             |                   |   | [=] |                     |    |                  |
+| (i) Income/ | Recently added    |   |     | Recently added      |    | (i) Income/      |
+|     Expense |                   |   | (i) |                     |    |     Expense      |
+|             |                   |   |     |                     |    |                  |
++-------------+-------------------+   +-----+---------------------+    +------------------+
 ```
 
 | Part | Behavior |
 |---|---|
-| Top of the bar | The Pocket name, then the button that collapses the bar. The full bar has the name on the left and the button on the right. The strip has the symbol of the name above the button. In a narrow window, both stay above the page while the bar is hidden. |
-| Navigation bar | As high as the window. 14rem (224 pixels) wide as the full bar, and 4rem (64 pixels) as the strip. Beside the page in wide windows (from 768 pixels), over it in narrow ones. |
+| Top of the bar | The Pocket name, then the button that collapses the bar. The full bar has the name on the left and the button on the right. The strip has the symbol of the name above the button. In a narrow window, the name is in the upper left corner and the button in the upper right one, also while the bar is hidden. |
+| Navigation bar | As high as the window. 14rem (224 pixels) wide as the full bar, and 4rem (64 pixels) as the strip. Beside the page in wide windows (from 768 pixels). In narrow ones, it covers the whole window and is solid. |
 | Page | Fills the rest of the window, however large it is, with a margin of 1rem (16 pixels) around its panels. |
 | Window | At least 360 pixels wide and 480 pixels high. |
 | Home page | The Total Balance, then "Recently added", which reaches the bottom of the page. The page scrolls as a whole when the window is too short. |
@@ -38,7 +42,7 @@ Wide window, full bar                 Wide window, icon strip          Narrow wi
 |---|---|
 | `NavigationBar` | Holds the Pocket name, which opens the home page, the button that collapses and expands the bar, and one page button, "Income/Expense", with its icon. |
 | `Tooltip` | Shows a short text beside a control that is pointed at or has keyboard focus. Escape closes it. |
-| `HomePage` | The Total Balance, and "Recently added" with the last 10 entries added, last added first. No Log, Edit, Delete, or Show more. |
+| `HomePage` | The Total Balance, and "Recently added" with the last 10 entries added, last added first, with "See all" beside its heading. No Log, Edit, Delete, or Show more. |
 | `IncomeExpensePage` | The existing list, Log button, and dialogs. |
 | `EntriesSection` | A panel with a heading that shows loading, a failure with "Try again", or the list. Used by both pages. |
 | `EntryList`, `EntryRow` | As now. "Edit" and "Delete" appear only on the Income/Expense page. On the home page, notes are shortened to 2 lines ending with "…". |
@@ -48,6 +52,8 @@ Wide window, full bar                 Wide window, icon strip          Narrow wi
 | Where | Text |
 |---|---|
 | Home page without entries | Nothing here yet. Open Income/Expense to log your first entry. |
+| Its button | Go to Income/Expense |
+| Home page with entries, button beside "Recently added" | See all |
 | Button tooltip | "Collapse navigation bar" or "Expand navigation bar" |
 | Pocket name tooltip | Go to home page |
 | Strip icon tooltip | Income/Expense |
@@ -55,6 +61,7 @@ Wide window, full bar                 Wide window, icon strip          Narrow wi
 
 ## Behavior
 
+- "See all" and "Go to Income/Expense" open the Income/Expense page. Neither is shown while loading or after a failure.
 - The app opens on the home page, with the full bar in a wide window and no bar in a narrow one.
 - Choosing a page shows it from the top and moves focus to the start of the page area. Choosing the page
   that is already open changes nothing, except that it closes the bar in a narrow window.
@@ -63,9 +70,8 @@ Wide window, full bar                 Wide window, icon strip          Narrow wi
 - While a dialog is open, the bar cannot be used.
 - Notifications stay for their full time when the page changes.
 - While loading or after a failure, no balance is shown.
-- In a narrow window, the bar closes when the user presses its button or Escape, presses outside it, or
-  chooses any page. Its button and the Pocket name do not count as outside, so one press never closes and
-  reopens it. One Escape closes the bar and any open tooltip. The page behind it cannot be used while it is open.
+- In a narrow window, the bar closes when the user presses its button or Escape, or chooses any page.
+  Pressing an empty part of it does nothing. One Escape closes the bar and any open tooltip. The page behind it cannot be used while it is open.
 - If focus is in the bar when it disappears without a page change, focus moves to its button.
 - The bar moves for about 0.2 seconds, or changes instantly when the system asks for less motion. It stays
   smooth when it is toggled again and again: the page slides with it, and gets its new width only once.
@@ -78,6 +84,7 @@ Wide window, full bar                 Wide window, icon strip          Narrow wi
 | Collapse button | "Navigation bar", expanded or collapsed |
 | Pocket name | "Pocket, go to home page", and the current page when the home page is open |
 | Income/Expense button | "Income/Expense", in the full bar and in the strip, and the current page when it is open |
+| "See all" | "See all entries" |
 | Page | A main landmark named "Home" or "Income/Expense" by a level 1 heading that is not visible |
 
 A bar that is not shown cannot be reached by keyboard or screen reader. Tab order is the Pocket name,
@@ -90,7 +97,7 @@ eye against that file before the work is done.
 
 | Rule | In this feature | Check |
 |---|---|---|
-| Usable at all window sizes | The bar covers the page only in narrow windows | `responsive.e2e.ts` at 360, 768, and 1000 pixels wide, and at 360 by 480: both pages, with every form of the bar |
+| Usable at all window sizes | The bar covers the page only in narrow windows, and then all of it | `responsive.e2e.ts` at 360, 768, and 1000 pixels wide, and at 360 by 480: both pages, with every form of the bar |
 | Values come from the shared theme | Widths come from the theme's spacing. No one-off values. | Review; the theme already removes Tailwind's own colors, type sizes, and corners |
 | Reuse shared components | `Button`, `BalanceCard`, `EntryRow`, `EntryList`, and `ErrorMessage` are reused or extended. `Tooltip` is new because nothing like it exists. | Review |
 | Same element, same look | Entries, loading, and errors come from the same components on both pages. **Exception**: notes are shortened on the home page ([reason](../plan.md#complexity-tracking)). | Integration tests |
@@ -104,7 +111,7 @@ eye against that file before the work is done.
 | Main action and selected option are solid white with black text | "Income/Expense" is solid white when open, with a black icon | Unit test; review |
 | One typeface | Inherited from the theme | Review |
 | Shared glass styles | Panels: `glass`. Bar beside the page: `glass-side`, which is darker, so that the page stands out. Collapse button: `glass-control`. | Review |
-| Glass over content blurs it | Narrow bar: `glass-side-floating` above `bg-backdrop`, the same layers as a dialog. Tooltips: `glass-notification`. | `theme.test.ts` |
+| Glass over content blurs it | Tooltips: `glass-notification`. The narrow bar, `glass-side-cover`, is solid, so nothing is seen through it. | `theme.test.ts` |
 | Contrast on the lightest background | The bar beside the page has its own check. The rest has the same layers as existing panels, dialogs, and notifications. | `theme.test.ts`; `accessibility.e2e.ts` on both pages, with every form of the bar |
-| Solid when transparency is reduced or blur is missing | Built into both floating styles | Review with the system setting on |
+| Solid when transparency is reduced or blur is missing | Built into the tooltips. The narrow bar is always solid. | Review with the system setting on |
 | Notifications | Below the Pocket name in narrow windows, and at the top between margins wider than the bar in wide ones. They stay when the page changes. | End-to-end check that the navigation stays uncovered; integration test for the time |

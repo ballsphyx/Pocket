@@ -1,11 +1,14 @@
-//! Speed with 10,000 entries, 1,000 transfers, and 20 accounts (SC-007).
+//! Speed with 10,000 entries, 1,000 transfers, 20 accounts, and 100 budgets (003 SC-007, 005 SC-006).
 
 mod common;
 
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use common::{ACCOUNT_ID, TestApp, expense_input, insert_account, insert_expenses, insert_income};
+use common::{
+    ACCOUNT_ID, TestApp, budget_input, expense_input, insert_account, insert_budget,
+    insert_expenses, insert_income,
+};
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -13,6 +16,7 @@ use tempfile::TempDir;
 const ENTRY_COUNT: i64 = 10_000;
 const TRANSFER_COUNT: i64 = 1_000;
 const ACCOUNT_COUNT: usize = 20;
+const BUDGET_COUNT: usize = 100;
 /// The transfers are all from the first of these accounts to the second.
 const FROM: i64 = 2;
 const TO: i64 = 3;
@@ -60,6 +64,27 @@ fn change_and_refresh<T>(
     (changed, overview)
 }
 
+const EXPENSE_CATEGORIES: [&str; 9] = [
+    "food",
+    "transport",
+    "housing",
+    "utilities",
+    "health",
+    "shopping",
+    "entertainment",
+    "education",
+    "other",
+];
+
+fn assert_every_budget_spent(overview: &Value, centavos: i64) {
+    let budgets = overview["budgets"].as_array().unwrap();
+    assert_eq!(budgets.len(), BUDGET_COUNT);
+    for budget in budgets {
+        assert_eq!(budget["spentCentavos"], centavos);
+        assert_eq!(budget["plannedExpenses"].as_array().unwrap().len(), 9);
+    }
+}
+
 #[test]
 fn each_change_is_shown_within_a_second() {
     let folder = TempDir::new().unwrap();
@@ -79,6 +104,17 @@ fn each_change_is_shown_within_a_second() {
         }),
     );
     let total = 2 * START_CENTAVOS - ENTRY_COUNT * 100;
+    // The slowest case: every budget includes every entry and plans every category
+    let planned = EXPENSE_CATEGORIES.map(|category| (category, START_CENTAVOS));
+    for _ in 0..BUDGET_COUNT {
+        insert_budget(
+            folder.path(),
+            ("1900-01-01", "9999-12-31"),
+            START_CENTAVOS,
+            &planned,
+        );
+    }
+    let spent = ENTRY_COUNT * 100;
 
     let (entry, overview) = change_and_refresh(&app, "save", || {
         app.create_entry(expense_input(json!({ "amount": "5" })))
@@ -88,6 +124,7 @@ fn each_change_is_shown_within_a_second() {
     assert_eq!(overview["recentlyAdded"][0], entry);
     assert_eq!(overview["recentlyAdded"].as_array().unwrap().len(), 10);
     assert_eq!(overview["balanceCentavos"], total - 500);
+    assert_every_budget_spent(&overview, spent + 500);
 
     let (edited, overview) = change_and_refresh(&app, "edit", || {
         app.update_entry(&entry["id"], expense_input(json!({ "amount": "7" })))
@@ -95,6 +132,7 @@ fn each_change_is_shown_within_a_second() {
     assert_eq!(overview["entries"][0], edited);
     assert_eq!(overview["recentlyAdded"][0], edited);
     assert_eq!(overview["balanceCentavos"], total - 700);
+    assert_every_budget_spent(&overview, spent + 700);
 
     let (_, overview) = change_and_refresh(&app, "delete", || app.delete_entry(&entry["id"]));
     assert_ne!(overview["entries"][0]["id"], entry["id"]);
@@ -155,4 +193,28 @@ fn each_change_is_shown_within_a_second() {
         ACCOUNT_COUNT
     );
     assert_eq!(first_balances(&overview), [first, from, to]);
+
+    let forever = |name: &str| {
+        let planned: Vec<Value> = EXPENSE_CATEGORIES
+            .iter()
+            .map(|category| json!({ "category": category, "amount": "5" }))
+            .collect();
+        budget_input(json!({
+            "name": name,
+            "startDate": "1900-01-01",
+            "endDate": "9999-12-31",
+            "plannedExpenses": planned,
+        }))
+    };
+    let (budget, overview) =
+        change_and_refresh(&app, "add a budget", || app.create_budget(forever("New")));
+    assert_eq!(overview["budgets"][0], budget);
+    assert_eq!(budget["spentCentavos"], spent);
+    let (budget, overview) = change_and_refresh(&app, "edit a budget", || {
+        app.update_budget(&budget["id"], forever("Edited"))
+    });
+    assert_eq!(overview["budgets"][0], budget);
+    let (_, overview) =
+        change_and_refresh(&app, "delete a budget", || app.delete_budget(&budget["id"]));
+    assert_every_budget_spent(&overview, spent);
 }

@@ -28,6 +28,10 @@
 - Q: Which word do users see for what they log? → A: "Entries".
 - Q: How quickly must the home page appear after starting the app? → A: Within 2 seconds, with 10,000 entries.
 - Q: How is the visual hierarchy checked? → A: With measurable checks (FR-023).
+
+### Session 2026-12-24
+
+- Q: Where is the bar's button in a narrow window, and how much does the open bar cover? → A: The button is in the upper right corner. The open bar covers the whole window. This replaces a button beside the Pocket name and a bar over part of the page.
 - Q: What are people told before the user test? → A: Only the goals, not where the controls are.
 - Q: Are older entries that were revealed still shown after leaving the Income/Expense page and returning? → A: Yes, with the list starting at the top.
 - Q: What is the smallest supported window height? → A: 480 pixels.
@@ -129,7 +133,7 @@ the page widens. Press it again and confirm that the full bar returns.
 5. **Given** a window less than 768 pixels wide, **When** the user opens the app, **Then** no bar or
    strip is shown and the page uses the full width.
 6. **Given** a window less than 768 pixels wide with the bar opened over the page, **When** the user
-   chooses "Income/Expense" or the Pocket name, presses Escape, or presses outside the bar, **Then** the
+   chooses "Income/Expense" or the Pocket name, presses Escape, or presses its button, **Then** the
    bar closes. Only choosing a different page changes the page.
 7. **Given** keyboard focus is on the bar's button, **When** the user presses Enter, **Then** the bar
    collapses or expands, focus stays on the button, and a screen reader says the new state.
@@ -174,6 +178,7 @@ the page widens. Press it again and confirm that the full bar returns.
 - **FR-002**: The home page MUST show the Total Balance of all saved entries first, with the largest text
   on the page, and the list of entries below it, at every window size. The Total Balance MUST follow
   the [Log Income and Expenses](../001-log-income-expenses/spec.md) rules for calculating and showing it.
+  *(Changed by [005 FR-026](../005-plan-budgets/spec.md): in wide windows, the list shares its row with the budget overview.)*
 - **FR-003**: The home page MUST list the 10 most recently added entries, last added first, or all of them
   when there are fewer than 10. An entry's own date and time MUST NOT affect this, and editing an entry
   MUST NOT change its place. The list MUST be headed "Recently added". The order of the list on the
@@ -181,11 +186,15 @@ the page widens. Press it again and confirm that the full bar returns.
 - **FR-004**: Each listed entry MUST show its type, amount, category, date and time, and note if
   present, in the same form as on the Income/Expense page, except that a note longer than 2 lines MUST be
   shortened to 2 lines ending with "…". Screen readers MUST still get the whole note. Income and
-  expenses MUST be distinguishable by more than color alone.
+  expenses MUST be distinguishable by more than color alone. *(Changed by
+  [005 FR-030](../005-plan-budgets/spec.md): beside the budget overview, the parts of an entry can be arranged
+  differently.)*
 - **FR-005**: The home page MUST only display entries, with no action on them. Logging, editing, and
-  deleting MUST remain on the Income/Expense page.
+  deleting MUST remain on the Income/Expense page. "Recently added" MUST have a "See all" button that
+  opens that page.
 - **FR-006**: When there are no entries, the home page MUST show a Total Balance of ₱0.00 and a message
-  that invites the user to log their first entry on the Income/Expense page.
+  that invites the user to log their first entry on the Income/Expense page. Below it, a "Go to
+  Income/Expense" button MUST open that page, and replaces "See all".
 - **FR-007**: The home page MUST reflect every entry saved, edited, or deleted before it is shown,
   without the user refreshing it. The form or delete question MUST stay open until the balance and list
   are updated, so that old numbers are never shown.
@@ -215,8 +224,8 @@ the page widens. Press it again and confirm that the full bar returns.
 **Collapsing and expanding the navigation bar**
 
 - **FR-016**: A button that is visible on every page MUST collapse and expand the navigation bar. It MUST
-  be beside the Pocket name, or below it in the strip. In narrow windows, both MUST stay in the same place
-  when the bar opens and closes. It MUST be an icon with a tooltip that says "Collapse
+  be beside the Pocket name, or below it in the strip. In narrow windows, the Pocket name MUST be in the upper
+  left corner and the button in the upper right one, and both MUST stay there when the bar opens and closes. It MUST be an icon with a tooltip that says "Collapse
   navigation bar" or "Expand navigation bar", whichever it will do.
 - **FR-017**: Tooltips MUST appear when a control is pointed at or has keyboard focus, and MUST NOT be the
   only way for screen readers to get the control's name.
@@ -225,8 +234,8 @@ the page widens. Press it again and confirm that the full bar returns.
   icons, each with a tooltip, and give the freed space to the page. The user's choice MUST last until
   the app is closed.
 - **FR-019**: In windows less than 768 pixels wide, no bar or strip MUST be shown until the user opens it
-  with the button. The full bar MUST then open over the page. It MUST close when the user chooses any
-  page, including the one already open, presses Escape, presses outside it, or presses its button.
+  with the button. The bar MUST then open over the page and cover the whole window. It MUST close when the
+  user chooses any page, including the one already open, presses Escape, or presses its button.
   While closed, it MUST also be out of reach of the keyboard and screen readers.
 - **FR-028**: Both pages MUST fill the space that the navigation bar leaves, at every window size.
 - **FR-025**: The bar MUST expand, collapse, open, and close with an animation of about 0.2 seconds, or

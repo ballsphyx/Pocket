@@ -156,7 +156,7 @@ describe("Transfers between two accounts", () => {
   });
 
   it("corrects both balances when it is edited, also after a restart", async () => {
-    await entryRow(1).$("button=Edit").click();
+    await entryRow(1).$('button[aria-label^="Edit "]').click();
     await expect(dialog("Edit transfer")).toBeDisplayed();
     await field("Amount").setValue("100");
     await dialog("Edit transfer").$("button=Save changes").click();
@@ -170,14 +170,14 @@ describe("Transfers between two accounts", () => {
   });
 
   it("corrects both balances when it is deleted, after a question that shows both", async () => {
-    await entryRow(1).$("button=Delete").click();
+    await entryRow(1).$('button[aria-label^="Delete "]').click();
     const question = dialog("Delete this transfer?");
     await expect(question).toHaveText(/Transfer of ₱100\.00.*Wallet → BPI/s);
     await question.$("button=Keep transfer").click();
     await question.waitForExist({ reverse: true });
     await expect(entryRow(1)).toHaveText(/Wallet → BPI/);
 
-    await entryRow(1).$("button=Delete").click();
+    await entryRow(1).$('button[aria-label^="Delete "]').click();
     await question.$("button=Delete transfer").click();
     await question.waitForExist({ reverse: true });
 
@@ -218,7 +218,7 @@ describe("Transfers between two accounts", () => {
       [2, "Edit transfer", 0],
       [3, "Edit entry", 2],
     ] as const) {
-      await entryRow(position).$("button=Edit").click();
+      await entryRow(position).$('button[aria-label^="Edit "]').click();
       await dialog(title).waitForDisplayed();
       await expect($$('dialog[open] input[type="radio"]')).toBeElementsArrayOfSize(choices);
       await expect(dialog(title).$("label=Transfer")).not.toBeExisting();

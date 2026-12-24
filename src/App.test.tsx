@@ -1,11 +1,19 @@
 import { clearMocks } from "@tauri-apps/api/mocks";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { mockCommands } from "./api/mock-commands";
-import type { Account, Entry, IncomeOrExpense, Transfer } from "./api/types";
-import { ADJUSTMENT, GCASH, pressEscape, setWindowWidth, WALLET } from "./test-helpers";
+import type { Account, Budget, Entry, IncomeOrExpense, Transfer } from "./api/types";
+import {
+  ADJUSTMENT,
+  DECEMBER,
+  EMPTY_OVERVIEW,
+  GCASH,
+  pressEscape,
+  setWindowWidth,
+  WALLET,
+} from "./test-helpers";
 
 const STORAGE_ERROR = { kind: "storage", message: "Your saved entries could not be opened." };
 
@@ -20,10 +28,22 @@ const lunch: IncomeOrExpense = {
   occurredAt: "2026-12-23T18:30",
 };
 
-afterEach(clearMocks);
+// The day of the example budgets. Only the date is mocked, and time goes on
+beforeEach(() => vi.setSystemTime(new Date("2026-12-24T12:00")));
+afterEach(() => {
+  vi.useRealTimers();
+  clearMocks();
+});
 
 function overviewOf(entries: Entry[], hasMore = false, balanceCentavos = -1250) {
-  return { accounts: [WALLET], entries, hasMore, recentlyAdded: entries, balanceCentavos };
+  return {
+    ...EMPTY_OVERVIEW,
+    accounts: [WALLET],
+    entries,
+    hasMore,
+    recentlyAdded: entries,
+    balanceCentavos,
+  };
 }
 
 async function openIncomeExpense() {
@@ -32,6 +52,10 @@ async function openIncomeExpense() {
 
 async function openAccounts() {
   await userEvent.click(screen.getByRole("button", { name: "Accounts" }));
+}
+
+async function openBudgets() {
+  await userEvent.click(screen.getByRole("button", { name: "Budget" }));
 }
 
 async function openHome() {
@@ -497,6 +521,7 @@ describe("App", () => {
     it("opens on the home page, with the balance and the entries added last", async () => {
       mockCommands({
         get_overview: () => ({
+          ...EMPTY_OVERVIEW,
           accounts: [WALLET],
           entries: [lunch, salary],
           hasMore: false,
@@ -514,6 +539,26 @@ describe("App", () => {
         expect.stringContaining("Lunch"),
       ]);
       expect(screen.queryByRole("region", { name: "Entries" })).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ["See all entries", [lunch]],
+      ["Go to Income/Expense", []],
+    ])("lead from the home page to all entries with %s", async (name, entries) => {
+      mockCommands({
+        get_overview: () => ({
+          ...EMPTY_OVERVIEW,
+          accounts: [WALLET],
+          entries,
+          recentlyAdded: entries,
+        }),
+      });
+      render(<App />);
+
+      await userEvent.click(await screen.findByRole("button", { name }));
+
+      expect(screen.getByRole("main", { name: "Income/Expense" })).toHaveFocus();
+      expect(screen.getByRole("region", { name: "Entries" })).toBeVisible();
     });
 
     it("gives each page a name for screen readers", async () => {
@@ -1009,6 +1054,7 @@ describe("App", () => {
     function overviewWith(entries: Transfer[]) {
       const moved = entries.reduce((sum, { amountCentavos }) => sum + amountCentavos, 0);
       return {
+        ...EMPTY_OVERVIEW,
         accounts: [
           { ...WALLET, balanceCentavos: 20_000 + moved },
           { ...GCASH, balanceCentavos: 90_000 - moved },
@@ -1490,6 +1536,371 @@ describe("App", () => {
     });
   });
 
+  describe("budgets", () => {
+    const TRIP: Budget = { ...DECEMBER, id: 2, name: "Christmas trip" };
+
+    function overviewWith(...budgets: Budget[]) {
+      return { ...overviewOf([]), budgets };
+    }
+
+    async function saveNewBudget() {
+      await userEvent.click(await screen.findByRole("button", { name: "Add budget" }));
+      const form = within(screen.getByRole("dialog", { name: "New budget" }));
+      await userEvent.type(form.getByRole("textbox", { name: "Name" }), "Christmas trip");
+      await userEvent.type(form.getByRole("textbox", { name: "Expected income" }), "20000");
+      await userEvent.selectOptions(form.getByRole("combobox", { name: "Category" }), "Food");
+      await userEvent.type(form.getByRole("textbox", { name: "Amount" }), "6000");
+      await userEvent.click(form.getByRole("button", { name: "Save budget" }));
+      return form;
+    }
+
+    it("have a page with a name for screen readers, and focus at its start", async () => {
+      mockCommands();
+      render(<App />);
+
+      await openBudgets();
+
+      expect(screen.getByRole("main", { name: "Budget" })).toHaveFocus();
+      expect(screen.getByRole("heading", { level: 1, name: "Budget" })).toHaveClass("sr-only");
+      expect(screen.getByRole("button", { name: "Budget" })).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+    });
+
+    it("are saved, confirmed with their name, and listed with their categories", async () => {
+      const createBudget = vi.fn(() => TRIP);
+      const getOverview = vi
+        .fn()
+        .mockReturnValueOnce(overviewWith(DECEMBER))
+        .mockReturnValueOnce(overviewWith(DECEMBER, TRIP));
+      mockCommands({ get_overview: getOverview, create_budget: createBudget });
+      render(<App />);
+      await openBudgets();
+
+      await saveNewBudget();
+
+      await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(createBudget).toHaveBeenCalledExactlyOnceWith({
+        input: {
+          name: "Christmas trip",
+          startDate: "2026-12-24",
+          endDate: "2027-01-23",
+          expectedIncome: "20,000",
+          plannedExpenses: [{ category: "food", amount: "6,000" }],
+        },
+      });
+      const status = screen.getByRole("status");
+      expect(status).toHaveTextContent("Successfully added Christmas trip");
+      expect(within(status).getByText("Christmas trip")).not.toHaveClass("text-income");
+      expect(screen.getByRole("button", { name: "Hide categories, Christmas trip" })).toBeVisible();
+      expect(screen.getByRole("button", { name: "Hide categories, December" })).toBeVisible();
+      expect(screen.getByRole("button", { name: "Add budget" })).toHaveFocus();
+    });
+
+    it("keep every value in the form when they are refused", async () => {
+      mockCommands({
+        create_budget: () =>
+          Promise.reject({
+            kind: "validation",
+            fields: [{ field: "plannedAmount", index: 0, message: "Enter an amount." }],
+          }),
+      });
+      render(<App />);
+      await openBudgets();
+
+      const form = await saveNewBudget();
+
+      expect(await form.findByRole("alert")).toHaveTextContent("Enter an amount.");
+      expect(form.getByRole("textbox", { name: "Amount" })).toHaveFocus();
+      expect(form.getByRole("textbox", { name: "Amount" })).toHaveValue("6,000");
+      expect(form.getByRole("textbox", { name: "Name" })).toHaveValue("Christmas trip");
+      expect(form.getByRole("textbox", { name: "Expected income" })).toHaveValue("20,000");
+      expect(form.getByRole("combobox", { name: "Category" })).toHaveValue("food");
+      expect(screen.queryByText(/Successfully/)).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ["logging", "Log entry", "Save expense", "create_entry"],
+      ["editing", /^Edit Expense/, "Save changes", "update_entry"],
+      ["deleting", /^Delete Expense/, "Delete entry", "delete_entry"],
+    ])("have the new amounts after %s an entry", async (_, open, confirm, command) => {
+      const changed: Budget = { ...DECEMBER, spentCentavos: 800_000, remainingCentavos: 1_200_000 };
+      const getOverview = vi
+        .fn()
+        .mockReturnValueOnce({ ...overviewWith(DECEMBER), entries: [lunch] })
+        .mockReturnValueOnce({ ...overviewWith(changed), entries: [lunch] });
+      mockCommands({ get_overview: getOverview, [command]: () => lunch });
+      render(<App />);
+      await openIncomeExpense();
+      await userEvent.click(await screen.findByRole("button", { name: open }));
+      await userEvent.click(screen.getByRole("button", { name: confirm }));
+      await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+      await openBudgets();
+
+      expect(screen.getByText("₱12,000.00")).toBeVisible();
+      expect(screen.getByText("₱8,000.00 of ₱20,000.00 spent")).toBeVisible();
+    });
+
+    it.each([
+      ["See all budgets", [DECEMBER]],
+      ["Go to Budget", []],
+    ])("open from the home page with %s, with focus on their page", async (name, budgets) => {
+      mockCommands({ get_overview: () => overviewWith(...budgets) });
+      render(<App />);
+
+      await userEvent.click(await screen.findByRole("button", { name }));
+
+      expect(screen.getByRole("main", { name: "Budget" })).toHaveFocus();
+      expect(screen.getByRole("region", { name: "Budgets" })).toBeVisible();
+    });
+
+    it("are up to date on the home page after each change of an entry", async () => {
+      const amounts = [1_280_000, 1_200_000, 1_100_000, 1_300_000];
+      const getOverview = vi.fn();
+      for (const remainingCentavos of amounts) {
+        getOverview.mockReturnValueOnce({
+          ...overviewWith({ ...DECEMBER, remainingCentavos }),
+          entries: [lunch],
+        });
+      }
+      mockCommands({
+        get_overview: getOverview,
+        create_entry: () => lunch,
+        update_entry: () => lunch,
+        delete_entry: () => null,
+      });
+      render(<App />);
+      const readRemaining = () =>
+        within(screen.getByRole("region", { name: "Budget" })).getByText("Remaining")
+          .nextElementSibling?.textContent;
+      await screen.findByRole("region", { name: "Budget" });
+      expect(readRemaining()).toBe("₱12,800.00");
+
+      for (const [change, expected] of [
+        [() => logExpense("10"), "₱12,000.00"],
+        [() => confirmChange(/^Edit Expense/, "Save changes"), "₱11,000.00"],
+        [() => confirmChange(/^Delete Expense/, "Delete entry"), "₱13,000.00"],
+      ] as const) {
+        await openIncomeExpense();
+        await change();
+        await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+        await openHome();
+        expect(readRemaining()).toBe(expected);
+      }
+    });
+
+    async function confirmChange(open: RegExp, confirm: string) {
+      await userEvent.click(screen.getByRole("button", { name: open }));
+      await userEvent.click(screen.getByRole("button", { name: confirm }));
+    }
+
+    describe("that are saved", () => {
+      const EDIT = "Edit December, Dec 1 – Dec 31, 2026";
+      const COPY = "Copy December, Dec 1 – Dec 31, 2026";
+      const DELETE = "Delete December, Dec 1 – Dec 31, 2026";
+
+      async function openSavedBudgets(handlers: Parameters<typeof mockCommands>[0]) {
+        mockCommands(handlers);
+        render(<App />);
+        await openBudgets();
+        await screen.findByRole("heading", { level: 3, name: "December" });
+      }
+      const press = (name: string) => userEvent.click(screen.getByRole("button", { name }));
+      const waitUntilClosed = () =>
+        vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+      it("can be edited, which both pages then show", async () => {
+        const edited: Budget = { ...DECEMBER, name: "Holidays", remainingCentavos: 100 };
+        const updateBudget = vi.fn((_: Record<string, unknown>) => edited);
+        const getOverview = vi
+          .fn()
+          .mockReturnValueOnce(overviewWith(DECEMBER))
+          .mockReturnValue(overviewWith(edited));
+        await openSavedBudgets({ get_overview: getOverview, update_budget: updateBudget });
+
+        await press(EDIT);
+        const name = screen.getByRole("textbox", { name: "Name" });
+        await userEvent.clear(name);
+        await userEvent.type(name, "Holidays");
+        await press("Save changes");
+        await waitUntilClosed();
+
+        expect(updateBudget).toHaveBeenCalledOnce();
+        expect(updateBudget.mock.lastCall?.[0]).toMatchObject({
+          id: DECEMBER.id,
+          input: { name: "Holidays", startDate: "2026-12-01" },
+        });
+        expect(screen.getByRole("status")).toHaveTextContent("Successfully updated Holidays");
+        expect(screen.getByRole("button", { name: /^Edit Holidays/ })).toHaveFocus();
+        await openHome();
+        expect(screen.getByRole("heading", { level: 3, name: "Holidays" })).toBeVisible();
+        expect(screen.getByText("₱1.00")).toBeVisible();
+      });
+
+      it("can be copied, which adds a budget that shows its categories", async () => {
+        const createBudget = vi.fn((_: Record<string, unknown>) => ({ ...TRIP, name: "Copy" }));
+        const getOverview = vi
+          .fn()
+          .mockReturnValueOnce(overviewWith(DECEMBER))
+          .mockReturnValue(overviewWith(DECEMBER, { ...TRIP, name: "Copy" }));
+        await openSavedBudgets({ get_overview: getOverview, create_budget: createBudget });
+
+        await press(COPY);
+        expect(screen.getByRole("dialog", { name: "New budget" })).toBeVisible();
+        await press("Save budget");
+        await waitUntilClosed();
+
+        expect(createBudget.mock.lastCall?.[0]).toMatchObject({
+          input: { name: "December", startDate: "2027-01-01", endDate: "2027-01-31" },
+        });
+        expect(screen.getByRole("status")).toHaveTextContent("Successfully added Copy");
+        expect(screen.getByRole("button", { name: "Hide categories, Copy" })).toBeVisible();
+        expect(screen.getByRole("button", { name: COPY })).toHaveFocus();
+      });
+
+      it("can be deleted, and focus then goes to the list", async () => {
+        const deleteBudget = vi.fn(() => null);
+        const getOverview = vi
+          .fn()
+          .mockReturnValueOnce(overviewWith(DECEMBER, TRIP))
+          .mockReturnValue(overviewWith(TRIP));
+        await openSavedBudgets({ get_overview: getOverview, delete_budget: deleteBudget });
+
+        await press(DELETE);
+        await press("Delete budget");
+        await waitUntilClosed();
+
+        expect(deleteBudget).toHaveBeenCalledExactlyOnceWith({ id: DECEMBER.id });
+        expect(screen.getByRole("status")).toHaveTextContent("Successfully deleted December");
+        expect(screen.getByRole("region", { name: "Budgets" })).toHaveFocus();
+        expect(
+          screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent),
+        ).toEqual(["Christmas trip"]);
+        await openHome();
+        expect(screen.getByRole("heading", { level: 3, name: "Christmas trip" })).toBeVisible();
+      });
+
+      it.each([
+        ["update_budget", EDIT, "Save changes"],
+        ["delete_budget", DELETE, "Delete budget"],
+      ])("say so when they are gone, and the list is updated (%s)", async (command, open, confirm) => {
+        const getOverview = vi
+          .fn()
+          .mockReturnValueOnce(overviewWith(DECEMBER, TRIP))
+          .mockReturnValue(overviewWith(TRIP));
+        const gone = { kind: "notFound", message: "This budget no longer exists." };
+        await openSavedBudgets({
+          get_overview: getOverview,
+          [command]: () => Promise.reject(gone),
+        });
+
+        await press(open);
+        await press(confirm);
+
+        expect(await screen.findByRole("alert")).toHaveTextContent(gone.message);
+        await vi.waitFor(() =>
+          expect(screen.queryByRole("heading", { level: 3, name: "December" })).toBeNull(),
+        );
+        expect(screen.getByRole("dialog")).toBeInTheDocument();
+        expect(screen.queryByText(/Successfully/)).not.toBeInTheDocument();
+      });
+    });
+
+    describe("on a new day", () => {
+      const NEXT_DAY = {
+        ...overviewWith({ ...DECEMBER, daysLeft: 7 }),
+        today: "2026-12-25",
+        budgetPresets: EMPTY_OVERVIEW.budgetPresets.map((preset) =>
+          preset.key === "month"
+            ? { ...preset, startDate: "2026-12-25", endDate: "2027-01-24" }
+            : preset,
+        ),
+      };
+      const startNextDay = () => vi.setSystemTime(new Date("2026-12-25T00:01"));
+
+      it("are read again when a page is opened", async () => {
+        const getOverview = vi
+          .fn()
+          .mockReturnValueOnce(overviewWith(DECEMBER))
+          .mockReturnValue(NEXT_DAY);
+        mockCommands({ get_overview: getOverview });
+        render(<App />);
+        await openBudgets();
+        expect(await screen.findByText("8 days left")).toBeVisible();
+        await openHome();
+        expect(getOverview).toHaveBeenCalledTimes(1);
+
+        startNextDay();
+        await openBudgets();
+        expect(await screen.findByText("7 days left")).toBeVisible();
+        await openHome();
+        await openBudgets();
+
+        expect(getOverview).toHaveBeenCalledTimes(2);
+      });
+
+      it("are read again before the form opens, which then has the new presets", async () => {
+        const getOverview = vi
+          .fn()
+          .mockReturnValueOnce(overviewWith(DECEMBER))
+          .mockReturnValue(NEXT_DAY);
+        mockCommands({ get_overview: getOverview });
+        render(<App />);
+        await openBudgets();
+        const addButton = await screen.findByRole("button", { name: "Add budget" });
+
+        startNextDay();
+        await userEvent.click(addButton);
+
+        const form = within(await screen.findByRole("dialog", { name: "New budget" }));
+        expect(form.getByRole("combobox", { name: "Date range" })).toHaveDisplayValue("1 month");
+        expect(form.getByText(/^Dec 25, 2026 – Jan 24, 2027/)).toBeVisible();
+        expect(getOverview).toHaveBeenCalledTimes(2);
+      });
+
+      it("do not open the form when they cannot be read", async () => {
+        const getOverview = vi
+          .fn()
+          .mockReturnValueOnce(overviewWith(DECEMBER))
+          .mockRejectedValueOnce(STORAGE_ERROR)
+          .mockReturnValue(NEXT_DAY);
+        mockCommands({ get_overview: getOverview });
+        render(<App />);
+        await openBudgets();
+        const addButton = await screen.findByRole("button", { name: "Add budget" });
+
+        startNextDay();
+        await userEvent.click(addButton);
+
+        expect(await screen.findByRole("alert")).toHaveTextContent(STORAGE_ERROR.message);
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+        await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+        expect(await screen.findByText("7 days left")).toBeVisible();
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      });
+
+      it("change nothing in a form that is already open", async () => {
+        const getOverview = vi.fn(() => overviewWith(DECEMBER));
+        mockCommands({ get_overview: getOverview });
+        render(<App />);
+        await openBudgets();
+        await userEvent.click(await screen.findByRole("button", { name: "Add budget" }));
+
+        startNextDay();
+        const form = within(screen.getByRole("dialog", { name: "New budget" }));
+        await userEvent.type(form.getByRole("textbox", { name: "Name" }), "Late");
+        const dateRange = form.getByRole("combobox", { name: "Date range" });
+        await userEvent.selectOptions(dateRange, "1 week");
+        await userEvent.selectOptions(dateRange, "1 month");
+
+        expect(form.getByText(/^Dec 24, 2026 – Jan 23, 2027/)).toBeVisible();
+        expect(getOverview).toHaveBeenCalledTimes(1);
+      });
+    });
+  });
+
   describe("moving between pages", () => {
     it("moves focus to the page area", async () => {
       mockCommands({ get_overview: () => overviewOf([lunch]) });
@@ -1666,30 +2077,16 @@ describe("App", () => {
         expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
       });
 
-      it.each(["the page", "the empty part of the header"])(
-        "closes with a press on %s, and moves focus from inside it to its button",
-        async (place) => {
+      it.each(["navigation", "banner"])(
+        "stays open when an empty part of it is pressed (%s), because it covers the whole window",
+        async (part) => {
           await openBar();
-          screen.getByRole("button", { name: "Income/Expense" }).focus();
-          const outside =
-            place === "the page"
-              ? document.querySelector(".bg-backdrop")
-              : screen.getByRole("banner");
 
-          await userEvent.click(outside as HTMLElement);
+          await userEvent.click(screen.getByRole(part));
 
-          expect(isBarOpen()).toBe(false);
-          expect(barButton()).toHaveFocus();
+          expect(isBarOpen()).toBe(true);
         },
       );
-
-      it("stays open when something inside it is pressed that is not a button", async () => {
-        await openBar();
-
-        await userEvent.click(screen.getByRole("navigation"));
-
-        expect(isBarOpen()).toBe(true);
-      });
 
       it("closes when another page is chosen, and focus moves to that page", async () => {
         await openBar();

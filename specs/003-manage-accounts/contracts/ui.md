@@ -24,8 +24,8 @@ Home, page area from 672 pixels wide         Home, narrower
 
 | Part | Behavior |
 |---|---|
-| Navigation bar | Three page buttons: "Home", "Income/Expense", then "Accounts", each with an icon. "Home" opens the home page, like the Pocket name. In the strip, they show only their icon and have a tooltip. |
-| Home page | The Total Balance, up to 4 account cards, "See more" if there are more accounts, then "Recently added". Without accounts, a message and "Go to Accounts" take the place of the cards. |
+| Navigation bar | Three page buttons: "Home", "Income/Expense", then "Accounts", each with an icon. Since [005](../../005-plan-budgets/contracts/ui.md), "Budget" is the fourth. "Home" opens the home page, like the Pocket name. In the strip, they show only their icon and have a tooltip. |
+| Home page | The Total Balance, up to 4 account cards, "See more" if there are more accounts, then "Recently added". Without accounts, a message and "Go to Accounts" take the place of the cards. Since [005](../../005-plan-budgets/contracts/ui.md), the current budget is above or beside "Recently added". |
 | Account cards | Beside the Total Balance when the page area is at least 672 pixels wide, otherwise directly below it. In the order in which the accounts were added, without a gap and in at most two rows of the same height: one card fills all of the space, two have a row each, the third of three fills the second row, and four are 2 by 2. None is wider than the Total Balance's card. |
 | Accounts page | One panel, "Accounts", that fills the page. Only the list scrolls, so "Add account" stays in reach. |
 | Income/Expense page | As before, with transfers in the list |
@@ -39,7 +39,7 @@ about 928 pixels with the full bar, and of 768 pixels with the strip.
 |---|---|
 | `AccountCards` | The cards on the home page. Each shows the name, the type with its icon, and the balance. Since [004](../../004-edit-account-balance/contracts/ui.md), each opens its account. |
 | `AccountsPage` | The list of accounts with "Add account" above it, or an invitation when there are none |
-| `AccountRow` | The type's icon, the name, the type as text, the balance, and Edit and Delete buttons |
+| `AccountRow` | The type's icon, the name, the type as text, the balance, and Edit and Delete buttons, which are [icons](../../../Designs/design.md#icon-buttons) |
 | `AccountFormDialog`, `AccountForm` | Titled "New account" or "Edit account". A name and a type, and since [004](../../004-edit-account-balance/contracts/ui.md) also the balance when editing. Asks before closing would lose changes. |
 | `DeleteAccountDialog` | The question before deleting, or the explanation why the account cannot be deleted |
 | `ChoiceSwitch` | One of a few choices beside each other, the chosen one solid white. Used for the type of an entry and of an account. Can start with nothing chosen, show an error, and have a choice that cannot be used. |

@@ -4,6 +4,9 @@ import account from "../../tests/fixtures/account.json";
 import accountEditInput from "../../tests/fixtures/account-edit-input.json";
 import accountInput from "../../tests/fixtures/account-input.json";
 import adjustment from "../../tests/fixtures/adjustment.json";
+import budget from "../../tests/fixtures/budget.json";
+import budgetInput from "../../tests/fixtures/budget-input.json";
+import budgetPreview from "../../tests/fixtures/budget-preview.json";
 import categories from "../../tests/fixtures/categories.json";
 import entry from "../../tests/fixtures/entry.json";
 import entryInput from "../../tests/fixtures/entry-input.json";
@@ -16,12 +19,21 @@ import storageError from "../../tests/fixtures/storage-error.json";
 import transfer from "../../tests/fixtures/transfer.json";
 import transferInput from "../../tests/fixtures/transfer-input.json";
 import validationError from "../../tests/fixtures/validation-error.json";
-import { runCommand } from "./commands";
+import {
+  createBudget,
+  deleteBudget,
+  previewBudget,
+  runCommand,
+  updateBudget,
+} from "./commands";
 import type {
   Account,
   AccountEdit,
   AccountInput,
   BalanceAdjustment,
+  Budget,
+  BudgetInput,
+  BudgetPreview,
   Categories,
   Entry,
   EntryInput,
@@ -67,6 +79,32 @@ describe("runCommand", () => {
   });
 });
 
+describe("budgets", () => {
+  it("are created and previewed with the values of the form", async () => {
+    const handleCommand = vi.fn((command: string) =>
+      command === "create_budget" ? budget : budgetPreview,
+    );
+    mockIPC(handleCommand);
+
+    expect(await createBudget(budgetInput)).toEqual({ ok: true, value: budget });
+    expect(await previewBudget(budgetInput)).toEqual({ ok: true, value: budgetPreview });
+
+    expect(handleCommand).toHaveBeenNthCalledWith(1, "create_budget", { input: budgetInput });
+    expect(handleCommand).toHaveBeenNthCalledWith(2, "preview_budget", { input: budgetInput });
+  });
+
+  it("are updated and deleted by their ID", async () => {
+    const handleCommand = vi.fn((command: string) => (command === "update_budget" ? budget : null));
+    mockIPC(handleCommand);
+
+    expect(await updateBudget(7, budgetInput)).toEqual({ ok: true, value: budget });
+    expect(await deleteBudget(7)).toEqual({ ok: true, value: null });
+
+    expect(handleCommand).toHaveBeenNthCalledWith(1, "update_budget", { id: 7, input: budgetInput });
+    expect(handleCommand).toHaveBeenNthCalledWith(2, "delete_budget", { id: 7 });
+  });
+});
+
 /** JSON files have no literal types, so "income" is read as any text. */
 type AsRead<T> = T extends string
   ? string
@@ -92,6 +130,12 @@ describe("types shared with Rust", () => {
     expectTypeOf(entryInputRequiredOnly).toExtend<AsRead<EntryInput>>();
     expectTypeOf<keyof typeof overview>().toEqualTypeOf<keyof Overview>();
     expectTypeOf(overview).toExtend<AsRead<Overview>>();
+    expectTypeOf<keyof typeof budget>().toEqualTypeOf<keyof Budget>();
+    expectTypeOf(budget).toExtend<AsRead<Budget>>();
+    expectTypeOf<keyof typeof budgetInput>().toEqualTypeOf<keyof BudgetInput>();
+    expectTypeOf(budgetInput).toExtend<AsRead<BudgetInput>>();
+    expectTypeOf<keyof typeof budgetPreview>().toEqualTypeOf<keyof BudgetPreview>();
+    expectTypeOf(budgetPreview).toExtend<AsRead<BudgetPreview>>();
     expectTypeOf<keyof typeof account>().toEqualTypeOf<keyof Account>();
     expectTypeOf(account).toExtend<AsRead<Account>>();
     expectTypeOf<keyof typeof accountInput>().toEqualTypeOf<keyof AccountInput>();

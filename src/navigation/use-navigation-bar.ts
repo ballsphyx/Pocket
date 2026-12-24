@@ -47,35 +47,13 @@ export function useNavigationBar() {
     if (!isOverPage) {
       return;
     }
-    const dismiss = () => keepFocusWhile(() => setIsOpenInNarrow(false));
-    // Buttons outside the bar have their own effect on it, so only one of the two may happen
-    const isOutside = ({ target }: MouseEvent) =>
-      target instanceof Element && !bar.current?.contains(target) && !target.closest("button");
-
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
-        dismiss();
-      }
-    }
-    function handleMouseDown(event: MouseEvent) {
-      if (isOutside(event)) {
-        // Keeps the focus where it is until the click, which then knows where it was
-        event.preventDefault();
-      }
-    }
-    function handleClick(event: MouseEvent) {
-      if (isOutside(event)) {
-        dismiss();
+        keepFocusWhile(() => setIsOpenInNarrow(false));
       }
     }
     document.addEventListener("keydown", handleKeyDown);
-    document.addEventListener("mousedown", handleMouseDown);
-    document.addEventListener("click", handleClick);
-    return () => {
-      document.removeEventListener("keydown", handleKeyDown);
-      document.removeEventListener("mousedown", handleMouseDown);
-      document.removeEventListener("click", handleClick);
-    };
+    return () => document.removeEventListener("keydown", handleKeyDown);
   }, [isOverPage, keepFocusWhile]);
 
   const form: NavigationBarForm = isWide

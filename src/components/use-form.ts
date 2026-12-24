@@ -3,7 +3,9 @@ import { flushSync } from "react-dom";
 import { getErrorMessage } from "../api/error-message";
 import type { CommandError, Field } from "../api/types";
 
-type FieldMessages = Partial<Record<Field, string>>;
+/** A field or, for one in a list, the field and its row. */
+type FieldKey = Field | `${Field}.${number}`;
+type FieldMessages = Partial<Record<FieldKey, string>>;
 
 /** What the dialog around a form has to know before it can close. */
 export interface FormHandle {
@@ -63,7 +65,12 @@ export function useForm<Input extends object>({
       setIsSaving(false);
       if (error?.kind === "validation") {
         setFieldMessages(
-          Object.fromEntries(error.fields.map(({ field, message }) => [field, message])),
+          Object.fromEntries(
+            error.fields.map(({ field, index, message }) => [
+              index === undefined ? field : inRow(field, index),
+              message,
+            ]),
+          ),
         );
       } else if (error !== null) {
         setFailureMessage(`Not saved. ${getErrorMessage(error)}`);
@@ -80,21 +87,43 @@ export function useForm<Input extends object>({
     failureMessage,
     fieldMessages,
     handleSubmit,
-    showFieldMessage(field: Field, message: string) {
+    showFieldMessage(field: FieldKey, message: string) {
       setFieldMessages((current) => ({ ...current, [field]: message }));
     },
-    clearFieldMessages(...fields: Field[]) {
+    clearFieldMessages(...fields: FieldKey[]) {
       setFieldMessages((current) => ({
         ...current,
         ...Object.fromEntries(fields.map((field) => [field, undefined])),
       }));
     },
+    /** For when a list gets or loses a row, because messages would then be beside the wrong one. */
+    clearRowMessages() {
+      setFieldMessages((current) =>
+        Object.fromEntries(Object.entries(current).filter(([key]) => !key.includes("."))),
+      );
+    },
   };
 }
 
-function hasSameValues<Input extends object>(first: Input, second: Input): boolean {
-  const names = Object.keys(first) as (keyof Input)[];
-  return names.every((name) => first[name] === second[name]);
+/** Names a field in a row, counting from 0. */
+export function inRow(field: Field, index: number): FieldKey {
+  return `${field}.${index}`;
+}
+
+/** Compares everything that two inputs contain, also in their lists. */
+function hasSameValues(first: unknown, second: unknown): boolean {
+  if (!isObject(first) || !isObject(second)) {
+    return first === second;
+  }
+  const names = Object.keys(first);
+  return (
+    names.length === Object.keys(second).length &&
+    names.every((name) => hasSameValues(first[name], second[name]))
+  );
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
 }
 
 /** The first invalid field, or the save button if every field is valid. */

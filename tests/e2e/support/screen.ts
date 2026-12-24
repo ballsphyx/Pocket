@@ -25,7 +25,9 @@ export function confirmation() {
 }
 
 /** A page's button in the navigation bar. */
-export function pageButton(page: "Home" | "Income/Expense" | "Accounts" = "Income/Expense") {
+export function pageButton(
+  page: "Home" | "Income/Expense" | "Accounts" | "Budget" = "Income/Expense",
+) {
   return $(`//nav//button[contains(normalize-space(.), "${page}")]`);
 }
 
@@ -48,7 +50,7 @@ export async function waitUntilBarStops() {
 }
 
 /** Chooses a page as a user would, which in a narrow window means opening the bar first. */
-async function choosePage(page: "Income/Expense" | "Accounts") {
+async function choosePage(page: "Income/Expense" | "Accounts" | "Budget") {
   if (await browser.execute(() => document.querySelector("nav")?.inert)) {
     await barButton().click();
   }
@@ -67,6 +69,121 @@ export async function openAccounts() {
 
 export function accountsPanel() {
   return $('section[aria-label="Accounts"]');
+}
+
+export async function openBudgets() {
+  await choosePage("Budget");
+  await budgetsPanel().waitForDisplayed();
+}
+
+/** The budget on the home page. */
+export function budgetOverview() {
+  return $('section[aria-label="Budget"]');
+}
+
+export function budgetsPanel() {
+  return $('section[aria-label="Budgets"]');
+}
+
+/** Finds a listed budget by its name. */
+export function budgetRow(name: string) {
+  return $(`//section[@aria-label="Budgets"]//li[.//h3[normalize-space(.) = "${name}"]]`);
+}
+
+/** The names of the listed budgets, in order. */
+export function listBudgets() {
+  return browser.execute(() =>
+    [...document.querySelectorAll('section[aria-label="Budgets"] h3')].map(
+      ({ textContent }) => textContent,
+    ),
+  );
+}
+
+interface PlannedExpenseValues {
+  category: string;
+  amount: string;
+}
+
+export interface BudgetValues {
+  name?: string;
+  /** Without a preset or dates, a new budget is for a month from today. Dates are entered as a custom range. */
+  preset?: "1 week" | "Half a month" | "1 month" | "1 year";
+  startDate?: string;
+  endDate?: string;
+  expectedIncome?: string;
+  /** From the first row on. Rows are added when there are too few. */
+  planned?: PlannedExpenseValues[];
+}
+
+export async function openNewBudget() {
+  await button("Add budget").click();
+  await dialog("New budget").waitForDisplayed();
+}
+
+/** Finds a planned expense in the open form, counting from 1. */
+export function plannedExpense(number: number) {
+  return $(
+    `//dialog[@open]//fieldset[legend[normalize-space(.) = "Planned expense ${number}"]]`,
+  );
+}
+
+/** Fills in the open form. */
+export async function fillInBudget({
+  name,
+  preset,
+  startDate,
+  endDate,
+  expectedIncome,
+  planned = [],
+}: BudgetValues) {
+  if (name !== undefined) {
+    await field("Name").setValue(name);
+  }
+  if (preset !== undefined) {
+    await chooseOption("Date range", preset);
+  }
+  if (startDate !== undefined || endDate !== undefined) {
+    await chooseOption("Date range", "Custom range");
+  }
+  if (startDate !== undefined) {
+    await field("Start date").setValue(startDate);
+  }
+  if (endDate !== undefined) {
+    await field("End date").setValue(endDate);
+  }
+  if (expectedIncome !== undefined) {
+    await field("Expected income").setValue(expectedIncome);
+  }
+  for (const [index, { category, amount }] of planned.entries()) {
+    const row = plannedExpense(index + 1);
+    if (!(await row.isExisting())) {
+      await button("Add category").click();
+    }
+    await selectOption(row.$("select"), category);
+    await row.$("input").setValue(amount);
+  }
+}
+
+/** Opens the form for a new budget, fills it in, saves it, and waits until the form is gone. */
+export async function addBudget(values: BudgetValues) {
+  await openNewBudget();
+  await fillInBudget(values);
+  await button("Save budget").click();
+  await dialog("New budget").waitForExist({ reverse: true });
+}
+
+/** The day that is this many days after today, or before it, as `YYYY-MM-DD`. */
+export function dayFromToday(days: number): string {
+  const day = new Date();
+  // Noon, so that a changed clock cannot lead to another day
+  day.setHours(12, 0, 0, 0);
+  day.setDate(day.getDate() + days);
+  return writeDay(day);
+}
+
+export function writeDay(day: Date): string {
+  const parts = [day.getFullYear(), day.getMonth() + 1, day.getDate()];
+  return parts.map((part) => String(part).padStart(2, "0")).join("-");
 }
 
 export function accountRows() {
@@ -125,7 +242,7 @@ export async function addAccount({ name, type }: AccountValues) {
 
 /** Opens the form for a listed account, counting from 1 for the one added first. */
 export async function openEditAccount(position: number) {
-  await accountRow(position).$("button=Edit").click();
+  await accountRow(position).$('button[aria-label^="Edit "]').click();
   await dialog("Edit account").waitForDisplayed();
 }
 
@@ -313,20 +430,24 @@ export function entryRow(position: number) {
  * Chooses an option as a user would. The embedded driver can click an option, but not choose it. An
  * account is found by its name alone, without its balance.
  */
-export async function chooseOption(label: string, optionText: string) {
+export function chooseOption(label: string, optionText: string) {
+  return selectOption(field(label), optionText);
+}
+
+async function selectOption(select: ReturnType<typeof field>, optionText: string) {
   await browser.execute(
-    (select: HTMLSelectElement, text: string) => {
-      const option = [...select.options].find(
+    (element: HTMLSelectElement, text: string) => {
+      const option = [...element.options].find(
         (candidate) => candidate.text === text || candidate.text.startsWith(`${text} (`),
       );
       if (!option) {
         throw new Error(`There is no option named ${text}`);
       }
-      select.focus();
+      element.focus();
       option.selected = true;
-      select.dispatchEvent(new Event("change", { bubbles: true }));
+      element.dispatchEvent(new Event("change", { bubbles: true }));
     },
-    (await field(label).getElement()) as unknown as HTMLSelectElement,
+    (await select.getElement()) as unknown as HTMLSelectElement,
     optionText,
   );
 }

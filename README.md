@@ -4,8 +4,8 @@ A desktop app for logging your income, expenses, and transfers between accounts 
 keeps everything on your own computer.
 
 Pocket opens on a home page with your Total Balance, the balances of your first 4 accounts, and the 10
-entries, transfers, and balance adjustments you added last. Press the card of an account to go to it. The
-navigation bar on the left opens the other two pages:
+entries, transfers, and balance adjustments you added last. With a budget for today, it also shows how that is
+going. Press the card of an account to go to it. The navigation bar on the left opens the other pages:
 
 - **Accounts**: add an account for your cash, each e-wallet, and each bank account. You need one before you
   can log anything. If you lost track, edit the account and enter the balance it really has. Pocket records the
@@ -14,9 +14,12 @@ navigation bar on the left opens the other two pages:
 - **Income/Expense**: log, edit, and delete income and expenses, each in one account. With two accounts or
   more, you can also log a transfer from one to another, which does not change your Total Balance. Balance
   adjustments are listed here too. Deleting one undoes it.
+- **Budget**: plan what you want to spend in each category from one date to another, such as a month from today, and
+  compare it with the income and expenses you log on those days. You can edit and delete a budget, or copy it to
+  the time right after it. A budget never changes your entries or balances.
 
 The Pocket name at the top of the bar takes you back home, and the button beside it collapses the bar to
-icons. In a narrow window, the same button opens the bar over the page.
+icons. In a narrow window, the button is in the upper right corner, and the bar covers the whole window.
 
 If you used Pocket before it had accounts, read the [release notes](CHANGELOG.md) before you update.
 
@@ -84,7 +87,7 @@ contain the test driver.
 | Folder | Contents |
 |---|---|
 | `src/` | The React pages. They show data and collect input, and leave every rule to Rust |
-| `src-tauri/src/` | The rules for accounts, entries, transfers, and balance adjustments, the database, and the commands that the pages call |
+| `src-tauri/src/` | The rules for accounts, entries, transfers, balance adjustments, and budgets, the database, and the commands that the pages call |
 | `src-tauri/tests/` | Rust tests that call the commands |
 | `tests/e2e/` | End-to-end tests |
 | `tests/fixtures/` | Examples that keep the Rust and TypeScript types the same |

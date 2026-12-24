@@ -1,5 +1,5 @@
 import { act, createEvent, fireEvent, screen } from "@testing-library/react";
-import type { Account, BalanceAdjustment } from "./api/types";
+import type { Account, BalanceAdjustment, Budget, Overview } from "./api/types";
 
 /** Examples for tests that need accounts. */
 export const WALLET: Account = {
@@ -29,6 +29,59 @@ export const ADJUSTMENT: BalanceAdjustment = {
   toAccountId: null,
   note: null,
   occurredAt: "2026-12-23T18:30",
+};
+
+/**
+ * A current budget. Food is not fully spent, Transport is overspent, and a part of what is spent was not
+ * planned.
+ */
+export const DECEMBER: Budget = {
+  id: 1,
+  name: "December",
+  startDate: "2026-12-01",
+  endDate: "2026-12-31",
+  dayCount: 31,
+  status: "current",
+  daysLeft: 8,
+  expectedIncomeCentavos: 2_000_000,
+  plannedCentavos: 800_000,
+  receivedCentavos: 1_500_000,
+  spentCentavos: 720_000,
+  notPlannedCentavos: 50_000,
+  remainingCentavos: 1_280_000,
+  plannedExpenses: [
+    {
+      category: "food",
+      plannedCentavos: 600_000,
+      spentCentavos: 450_000,
+      leftCentavos: 150_000,
+    },
+    {
+      category: "transport",
+      plannedCentavos: 200_000,
+      spentCentavos: 220_000,
+      leftCentavos: -20_000,
+    },
+  ],
+  mostUsedCategories: ["transport", "food"],
+  nextRange: { startDate: "2027-01-01", endDate: "2027-01-31" },
+};
+
+/** What Rust answers on December 24, 2026 when nothing was ever saved. */
+export const EMPTY_OVERVIEW: Overview = {
+  accounts: [],
+  entries: [],
+  hasMore: false,
+  recentlyAdded: [],
+  balanceCentavos: 0,
+  today: "2026-12-24",
+  budgets: [],
+  budgetPresets: [
+    { key: "week", startDate: "2026-12-24", endDate: "2026-12-30" },
+    { key: "halfMonth", startDate: "2026-12-24", endDate: "2027-01-07" },
+    { key: "month", startDate: "2026-12-24", endDate: "2027-01-23" },
+    { key: "year", startDate: "2026-12-24", endDate: "2027-12-23" },
+  ],
 };
 
 /** The same account without any money, or with less than none. */

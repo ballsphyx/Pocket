@@ -24,7 +24,7 @@ The window cannot be made narrower than 360 pixels. Long notes wrap, and nothing
 | `Notification` | A pop-up at the top of the window that confirms a finished action. |
 | `EntryFormDialog` | Holds the form, titled "New entry" or "Edit entry". Asks before closing would lose changes. |
 | `EntryList` | On this page, shows entries newest first, "Show more" when more exist, and an invitation when empty. |
-| `EntryRow` | On this page, shows type as text, amount, category, date and time, note, and Edit and Delete buttons. |
+| `EntryRow` | On this page, shows type as text, amount, category, date and time, note, and Edit and Delete buttons, which are [icons](../../../Designs/design.md#icon-buttons). |
 | `Dialog` | Shared by logging, editing, delete confirmation, and discarding changes. Escape cancels, and focus returns to the opener, or to the list if that entry is gone. |
 
 ## Behavior

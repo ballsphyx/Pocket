@@ -17,6 +17,9 @@ pub enum CommandError {
 #[derive(Debug, PartialEq, Eq, Serialize)]
 pub struct FieldError {
     pub field: Field,
+    /// The row of the planned expense that this is about, from 0. Other fields have none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub index: Option<usize>,
     pub message: String,
 }
 
@@ -36,6 +39,14 @@ pub enum Field {
     AccountType,
     /// The balance of an edited account.
     AccountBalance,
+    StartDate,
+    EndDate,
+    ExpectedIncome,
+    /// All planned expenses of a budget together.
+    PlannedExpenses,
+    /// The category and amount of one of them.
+    PlannedCategory,
+    PlannedAmount,
 }
 
 impl From<rusqlite::Error> for CommandError {
@@ -57,6 +68,7 @@ pub fn keep_valid<T>(
         .map_err(|message| {
             errors.push(FieldError {
                 field,
+                index: None,
                 message: message.into(),
             });
         })
@@ -77,7 +89,12 @@ mod tests {
     fn a_validation_error_matches_the_shared_example() {
         let field_error = |field, message: &str| FieldError {
             field,
+            index: None,
             message: message.to_owned(),
+        };
+        let error_in_row = |field, index, message: &str| FieldError {
+            index: Some(index),
+            ..field_error(field, message)
         };
         let error = CommandError::Validation {
             fields: vec![
@@ -95,6 +112,12 @@ mod tests {
                 field_error(Field::Name, "Enter a name."),
                 field_error(Field::AccountType, "Choose a type."),
                 field_error(Field::AccountBalance, "Enter a balance."),
+                field_error(Field::StartDate, "Enter a start date that exists."),
+                field_error(Field::EndDate, "Enter an end date that exists."),
+                field_error(Field::ExpectedIncome, "Enter an amount."),
+                field_error(Field::PlannedExpenses, "Plan at least one expense."),
+                error_in_row(Field::PlannedCategory, 0, "Choose a category."),
+                error_in_row(Field::PlannedAmount, 1, "Enter an amount."),
             ],
         };
 

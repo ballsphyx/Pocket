@@ -56,7 +56,8 @@ Rationale: clear levels of importance let users find their numbers and the next 
 - Backgrounds, surfaces, borders, text, icons, and light effects MUST be neutral: black, white, or a
   gray without any tint.
 - Other colors MUST be used only for meaning: green for income, and red for errors, destructive
-  actions, negative balances, and the amounts of expenses in notifications. They MUST NOT be decoration, or the only sign of that meaning.
+  actions, negative balances, spending above a budget, and the amounts of expenses in notifications. They MUST NOT be
+  decoration, or the only sign of that meaning.
 - The main action and the selected option MUST be solid white with black text. Other actions MUST be
   quieter.
 
@@ -80,6 +81,18 @@ Rationale: keeping color for meaning makes that meaning clear.
 
 Rationale: see-through surfaces are readable only when their worst case is checked.
 
+## Icon buttons
+
+- "Edit", "Copy", and "Delete" in the rows of a list MUST be icons without text: a pencil, two overlapping sheets,
+  and a trash can. They MUST look the same in every list.
+- They MUST NOT have a visible border, underline, or fill of their own. This is an exception to the shared glass
+  styles, because these buttons repeat in every row. While pointed at, they MUST get a light fill. With
+  keyboard focus, they MUST have the same outline as every control.
+- Every button that shows only an icon MUST have a name for screen readers that says what it does and, in a list,
+  to which row. It MUST also show what it does in a tooltip while it is pointed at or has keyboard focus.
+
+Rationale: quiet icons let the user's names and amounts stand out, and the tooltip keeps their meaning clear.
+
 ## Notifications
 
 - Every message that confirms a finished action MUST be a notification: a small pop-up in the middle of
@@ -89,7 +102,8 @@ Rationale: see-through surfaces are readable only when their worst case is check
   the entry's type and amount, with the amount in green for income and red for an expense. When it is about
   a transfer between accounts, it MUST show the amount in the normal text color, and both accounts. When it is
   about an account, it MUST show the account's name. When it is about a balance adjustment, it MUST show the
-  difference with a plus or minus sign in the normal text color, and the account.
+  difference with a plus or minus sign in the normal text color, and the account. When it is about a budget, it
+  MUST show the budget's name.
 - It MUST float over the page without moving it or blocking what is behind it. It MUST disappear
   on its own after 5 seconds, or when the next one replaces it. Clicking MUST NOT close it.
 - Screen readers MUST announce it, and it MUST NOT take focus.

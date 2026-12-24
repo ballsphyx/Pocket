@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { getOverview, listCategories } from "../api/commands";
 import { getErrorMessage } from "../api/error-message";
 import type { Account, Categories, Overview } from "../api/types";
+import { formatToday } from "../format/date-time";
 
 const PAGE_SIZE = 100;
 
@@ -40,8 +41,9 @@ export function useOverview() {
     }
   }, []);
 
+  /** Returns what is then on screen, or null after a failure or when a newer request has overtaken this one. */
   const load = useCallback(
-    async (failurePrefix = "") => {
+    async (failurePrefix = ""): Promise<Overview | null> => {
       latestRequest.current += 1;
       const request = latestRequest.current;
 
@@ -49,7 +51,7 @@ export function useOverview() {
         const result = await listCategories();
         if (!result.ok) {
           showState({ status: "failed", message: getErrorMessage(result.error) });
-          return;
+          return null;
         }
         areCategoriesLoaded.current = true;
         setCategories(result.value);
@@ -58,13 +60,14 @@ export function useOverview() {
       const result = await getOverview(limit.current);
       // An answer that a newer request has overtaken would show old entries
       if (request !== latestRequest.current) {
-        return;
+        return null;
       }
       showState(
         result.ok
           ? { status: "ready", overview: result.value }
           : { status: "failed", message: failurePrefix + getErrorMessage(result.error) },
       );
+      return result.ok ? result.value : null;
     },
     [showState],
   );
@@ -88,6 +91,16 @@ export function useOverview() {
       void load();
     },
     refresh: () => load(),
+    /**
+     * What is on screen, read again if that was on another day, because then other budgets can be current.
+     * Null if there is nothing, or if it cannot be read.
+     */
+    async readForToday(): Promise<Overview | null> {
+      if (state.status !== "ready") {
+        return null;
+      }
+      return state.overview.today === formatToday() ? state.overview : load();
+    },
     /** Shows a saved change. If that fails, says that the change itself is safe. */
     refreshAfterChange: () =>
       load("Your change was saved, but the list could not be updated. "),

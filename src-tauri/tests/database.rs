@@ -278,6 +278,151 @@ fn an_account_in_use_cannot_be_deleted() {
         .unwrap();
 }
 
+const VALID_BUDGET: &str = "'December', '2026-12-01', '2026-12-31', 2000000";
+const VALID_PLANNED_EXPENSE: &str = "1, 'food', 600000";
+
+fn insert_budget(connection: &Connection, values: &str) -> Result<usize, rusqlite::Error> {
+    connection.execute(
+        &format!(
+            "INSERT INTO budgets (name, start_date, end_date, expected_income_centavos)
+             VALUES ({values})"
+        ),
+        [],
+    )
+}
+
+fn insert_planned_expense(connection: &Connection, values: &str) -> Result<usize, rusqlite::Error> {
+    connection.execute(
+        &format!(
+            "INSERT INTO planned_expenses (budget_id, category, amount_centavos) VALUES ({values})"
+        ),
+        [],
+    )
+}
+
+fn count_rows(connection: &Connection, table: &str) -> i64 {
+    connection
+        .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
+            row.get(0)
+        })
+        .unwrap()
+}
+
+#[test]
+fn the_tables_accept_the_lowest_and_highest_values_of_a_budget() {
+    let folder = TempDir::new().unwrap();
+
+    Database::new(folder.path())
+        .with_connection(|connection| {
+            for values in [
+                VALID_BUDGET,
+                // The same once more
+                VALID_BUDGET,
+                "'Everything', '1900-01-01', '9999-12-31', 99999999999",
+                "'One day', '2026-12-24', '2026-12-24', 1",
+            ] {
+                insert_budget(connection, values)?;
+            }
+            for values in [
+                "1, 'food', 1",
+                "1, 'other', 99999999999",
+                // The same category in another budget
+                "2, 'food', 1",
+            ] {
+                insert_planned_expense(connection, values)?;
+            }
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn the_tables_refuse_invalid_budgets() {
+    let folder = TempDir::new().unwrap();
+
+    Database::new(folder.path())
+        .with_connection(|connection| {
+            for (reason, values) in [
+                ("no name", "NULL, '2026-12-01', '2026-12-31', 1"),
+                ("no first day", "'December', NULL, '2026-12-31', 1"),
+                ("no last day", "'December', '2026-12-01', NULL, 1"),
+                ("no income", "'December', '2026-12-01', '2026-12-31', NULL"),
+                ("a day before 1900", "'Old', '1899-12-31', '2026-12-31', 1"),
+                ("a day after 9999", "'Far', '2026-12-01', '10000-01-01', 1"),
+                (
+                    "its end before its start",
+                    "'December', '2026-12-31', '2026-12-30', 1",
+                ),
+                (
+                    "an income of zero",
+                    "'December', '2026-12-01', '2026-12-31', 0",
+                ),
+                (
+                    "a negative income",
+                    "'December', '2026-12-01', '2026-12-31', -1",
+                ),
+                (
+                    "too much income",
+                    "'December', '2026-12-01', '2026-12-31', 100000000000",
+                ),
+                (
+                    "a fraction of a centavo",
+                    "'December', '2026-12-01', '2026-12-31', 1.5",
+                ),
+            ] {
+                assert!(
+                    insert_budget(connection, values).is_err(),
+                    "accepted a budget with {reason}"
+                );
+            }
+            assert_eq!(count_rows(connection, "budgets"), 0);
+
+            insert_budget(connection, VALID_BUDGET)?;
+            insert_planned_expense(connection, VALID_PLANNED_EXPENSE)?;
+            for (reason, values) in [
+                ("the same category twice", VALID_PLANNED_EXPENSE),
+                ("no budget", "NULL, 'transport', 1"),
+                ("a budget that does not exist", "2, 'transport', 1"),
+                ("no category", "1, NULL, 1"),
+                ("no amount", "1, 'transport', NULL"),
+                ("an amount of zero", "1, 'transport', 0"),
+                ("a negative amount", "1, 'transport', -1"),
+                ("too large an amount", "1, 'transport', 100000000000"),
+            ] {
+                assert!(
+                    insert_planned_expense(connection, values).is_err(),
+                    "accepted a planned expense with {reason}"
+                );
+            }
+            assert_eq!(count_rows(connection, "planned_expenses"), 1);
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn deleting_a_budget_deletes_its_planned_expenses_and_its_id_is_not_used_again() {
+    let folder = TempDir::new().unwrap();
+
+    Database::new(folder.path())
+        .with_connection(|connection| {
+            for budget_id in [1, 2] {
+                insert_budget(connection, VALID_BUDGET)?;
+                for category in ["food", "transport"] {
+                    insert_planned_expense(connection, &format!("{budget_id}, '{category}', 1"))?;
+                }
+            }
+
+            connection.execute("DELETE FROM budgets WHERE id = 2", [])?;
+
+            assert_eq!(count_rows(connection, "planned_expenses"), 2);
+            insert_budget(connection, VALID_BUDGET)?;
+            assert_eq!(connection.last_insert_rowid(), 3);
+            Ok(())
+        })
+        .unwrap();
+}
+
 #[test]
 fn a_file_that_is_not_a_database_gives_an_error_and_is_left_unchanged() {
     let folder = TempDir::new().unwrap();

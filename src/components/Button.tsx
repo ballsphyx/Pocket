@@ -11,6 +11,8 @@ const VARIANT_CLASSES = {
   quiet: `${CONTROL_CLASSES} px-3 text-sm underline decoration-outline underline-offset-4 hover:bg-control-hover`,
   /** Shows only an icon, so it needs an accessible name. */
   icon: `${CONTROL_CLASSES} flex w-10 items-center justify-center glass-control`,
+  /** The same without glass, for actions that repeat in every row of a list. */
+  plainIcon: `${CONTROL_CLASSES} flex w-10 items-center justify-center text-faded hover:bg-control-hover hover:text-ink`,
   /** Opens a page from the navigation bar. Its text never sticks out while the bar expands. */
   page: `${CONTROL_CLASSES} flex w-full items-center gap-3 overflow-clip px-2.5 text-left`,
   /** The app's name, which is also a way to the home page. */

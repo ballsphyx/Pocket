@@ -6,6 +6,8 @@ export const CONTROL_CLASSES =
 /** What every field accepts, whatever kind of control it holds. */
 export interface FieldProps {
   label: string;
+  /** Leaves the label to screen readers, where everyone else can see what the field is for. */
+  isLabelHidden?: boolean;
   required?: boolean;
   disabled?: boolean;
   error?: string;
@@ -28,6 +30,7 @@ interface FieldFrameProps extends FieldProps {
 /** The label, hint, and error around a control, so that every field looks and reads the same. */
 export function FieldFrame({
   label,
+  isLabelHidden = false,
   required = false,
   disabled = false,
   hint,
@@ -39,7 +42,7 @@ export function FieldFrame({
 
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <FieldLabel htmlFor={id} text={label} required={required} />
+      <FieldLabel htmlFor={id} text={label} isHidden={isLabelHidden} required={required} />
       {children({
         id,
         required,
@@ -55,12 +58,18 @@ export function FieldFrame({
 interface FieldLabelProps {
   htmlFor: string;
   text: string;
+  isHidden?: boolean;
   required?: boolean;
 }
 
-export function FieldLabel({ htmlFor, text, required = false }: FieldLabelProps) {
+export function FieldLabel({
+  htmlFor,
+  text,
+  isHidden = false,
+  required = false,
+}: FieldLabelProps) {
   return (
-    <label htmlFor={htmlFor} className="font-medium">
+    <label htmlFor={htmlFor} className={isHidden ? "sr-only" : "font-medium"}>
       {text}
       {required && <RequiredMark />}
     </label>

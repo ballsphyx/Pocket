@@ -6,6 +6,9 @@ use tauri::State;
 use crate::accounts::model::{Account, AccountEdit, AccountInput};
 use crate::accounts::repository as accounts;
 use crate::accounts::validation::{validate_account_edit, validate_account_input};
+use crate::budgets::model::{Budget, BudgetInput, BudgetPreview};
+use crate::budgets::repository as budgets;
+use crate::budgets::validation::{preview_budget_input, validate_budget_input};
 use crate::database::Database;
 use crate::entries::model::{Categories, Entry, EntryInput};
 use crate::entries::repository::{self as entries, Overview};
@@ -19,7 +22,9 @@ pub fn list_categories() -> Categories {
 
 #[tauri::command(async)]
 pub fn get_overview(database: State<'_, Database>, limit: u32) -> Result<Overview, CommandError> {
-    database.with_connection(|connection| entries::read_overview(connection, limit))
+    database.with_connection(|connection| {
+        entries::read_overview(connection, limit, Local::now().date_naive())
+    })
 }
 
 #[tauri::command(async)]
@@ -82,4 +87,38 @@ pub fn update_entry(
 #[tauri::command(async)]
 pub fn delete_entry(database: State<'_, Database>, id: i64) -> Result<(), CommandError> {
     database.with_connection(|connection| entries::delete_entry(connection, id))
+}
+
+#[tauri::command(async)]
+pub fn create_budget(
+    database: State<'_, Database>,
+    input: BudgetInput,
+) -> Result<Budget, CommandError> {
+    let details = validate_budget_input(&input)?;
+    database.with_connection(|connection| {
+        budgets::insert_budget(connection, &details, Local::now().date_naive())
+    })
+}
+
+#[tauri::command(async)]
+pub fn update_budget(
+    database: State<'_, Database>,
+    id: i64,
+    input: BudgetInput,
+) -> Result<Budget, CommandError> {
+    let details = validate_budget_input(&input)?;
+    database.with_connection(|connection| {
+        budgets::update_budget(connection, id, &details, Local::now().date_naive())
+    })
+}
+
+#[tauri::command(async)]
+pub fn delete_budget(database: State<'_, Database>, id: i64) -> Result<(), CommandError> {
+    database.with_connection(|connection| budgets::delete_budget(connection, id))
+}
+
+/// Says what the form shows about its values while they are typed. It never needs the database.
+#[tauri::command]
+pub fn preview_budget(input: BudgetInput) -> BudgetPreview {
+    preview_budget_input(&input)
 }
