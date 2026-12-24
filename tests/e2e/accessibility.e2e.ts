@@ -3,6 +3,7 @@ import axe from "axe-core";
 import { Key } from "webdriverio";
 import {
   startWithAccounts,
+  startWithBudgets,
   startWithMoney,
   startWithoutAccounts,
   startWithoutEntries,
@@ -12,22 +13,29 @@ import {
   accountRow,
   accountRows,
   barButton,
+  budgetOverview,
+  budgetRow,
   button,
   chooseOption,
   chooseType,
   confirmation,
+  dayFromToday,
   dialog,
   editAccount,
   entryRow,
   entryRows,
   field,
+  fillInBudget,
+  listBudgets,
   logEntry,
   logTransfer,
   openAccounts,
+  openBudgets,
   openEditAccount,
   openHome,
   openIncomeExpense,
   openNewAccount,
+  openNewBudget,
   openNewEntry,
   pointAt,
   pressEscape,
@@ -120,6 +128,26 @@ function listSolidWhite() {
   );
 }
 
+async function press(name: string) {
+  await tabTo(name);
+  await browser.keys(Key.Enter);
+}
+
+/**
+ * Does what Space or an arrow key does in a group of choices, because the driver's own do nothing there.
+ * A press with the pointer would hide the focus.
+ */
+async function chooseWithKeyboard(choice: string) {
+  await browser.execute((label: string) => {
+    const input = [...document.querySelectorAll<HTMLInputElement>("dialog[open] input[type=radio]")].find(
+      ({ labels }) => labels?.[0]?.textContent === label,
+    );
+    input?.focus();
+    input?.click();
+  }, choice);
+  expect(await readFocus()).toEqual({ name: choice, isVisible: true });
+}
+
 describe("Accessibility", () => {
   describe("the pages with every form of the navigation bar", () => {
     before(async () => {
@@ -133,7 +161,7 @@ describe("Accessibility", () => {
       it(`meet the WCAG 2.1 AA rules in a window ${width} pixels wide`, async () => {
         // This window is also too short for the home page, so that it has to scroll
         await setWindowSize(width, 480);
-        for (const open of [openHome, openIncomeExpense, openAccounts]) {
+        for (const open of [openHome, openIncomeExpense, openAccounts, openBudgets]) {
           await open();
           for (let count = 0; count < 2; count += 1) {
             await waitUntilBarStops();
@@ -154,16 +182,20 @@ describe("Accessibility", () => {
         "Home",
         "Income/Expense",
         "Accounts",
+        "Budget",
         "Home",
         "Wallet, Cash, ₱7.50, go to account",
+        "Go to Budget",
+        "See all entries",
       ]);
 
       await openIncomeExpense();
-      expect((await listTabStops()).slice(0, 6)).toEqual([
+      expect((await listTabStops()).slice(0, 7)).toEqual([
         ...header,
         "Home",
         "Income/Expense",
         "Accounts",
+        "Budget",
         "Log entry",
       ]);
 
@@ -173,6 +205,7 @@ describe("Accessibility", () => {
         "Home",
         "Income/Expense",
         "Accounts",
+        "Budget",
         "Add account",
         "Edit Wallet, Cash",
         "Delete Wallet, Cash",
@@ -184,17 +217,25 @@ describe("Accessibility", () => {
         ...header,
         "Home",
         "Wallet, Cash, ₱7.50, go to account",
+        "Go to Budget",
+        "See all entries",
       ]);
 
       await barButton().click();
-      expect(await listTabStops()).toEqual([...header, "Home", "Income/Expense", "Accounts"]);
+      expect(await listTabStops()).toEqual([
+        ...header,
+        "Home",
+        "Income/Expense",
+        "Accounts",
+        "Budget",
+      ]);
       await barButton().click();
     });
 
     it("have headings in the right order", async () => {
       await setWindowSize(1000, 760);
       await openHome();
-      expect(await listHeadings()).toEqual(["h1 Home", "h2 Recently added"]);
+      expect(await listHeadings()).toEqual(["h1 Home", "h2 Budget", "h2 Recently added"]);
 
       await openIncomeExpense();
       expect(await listHeadings()).toEqual(["h1 Income/Expense", "h2 Entries"]);
@@ -241,6 +282,7 @@ describe("Accessibility", () => {
           [openHome, ["Home"]],
           [openIncomeExpense, ["Income/Expense"]],
           [openAccounts, ["Accounts"]],
+          [openBudgets, ["Budget"]],
         ] as const) {
           await open();
           for (let count = 0; count < 2; count += 1) {
@@ -289,7 +331,7 @@ describe("Accessibility", () => {
       await startWithoutAccounts();
       for (const width of [1000, 360]) {
         await setWindowSize(width, 480);
-        for (const open of [openHome, openIncomeExpense, openAccounts]) {
+        for (const open of [openHome, openIncomeExpense, openAccounts, openBudgets]) {
           await open();
           await waitUntilBarStops();
           expect(await findAccessibilityProblems()).toEqual(NO_PROBLEMS);
@@ -303,8 +345,11 @@ describe("Accessibility", () => {
         "Home",
         "Income/Expense",
         "Accounts",
+        "Budget",
         "Home",
         "Go to Accounts",
+        "Go to Budget",
+        "Go to Income/Expense",
       ]);
     });
 
@@ -335,10 +380,10 @@ describe("Accessibility", () => {
       await expectNoProblems("New entry");
       await pressEscape();
       await dialog("Discard your changes?").$("button=Discard changes").click();
-      await entryRow(1).$("button=Edit").click();
+      await entryRow(1).$('button[aria-label^="Edit "]').click();
       await expectNoProblems("Edit transfer");
       await pressEscape();
-      await entryRow(1).$("button=Delete").click();
+      await entryRow(1).$('button[aria-label^="Delete "]').click();
       await expectNoProblems("Delete this transfer?");
       await pressEscape();
 
@@ -349,13 +394,13 @@ describe("Accessibility", () => {
       await expect(field("Name")).toBeFocused();
       await expectNoProblems("New account");
       await pressEscape();
-      await accountRow(1).$("button=Edit").click();
+      await accountRow(1).$('button[aria-label^="Edit "]').click();
       await expectNoProblems("Edit account");
       await pressEscape();
-      await accountRow(1).$("button=Delete").click();
+      await accountRow(1).$('button[aria-label^="Delete "]').click();
       await expectNoProblems("This account cannot be deleted.");
       await pressEscape();
-      await accountRow(5).$("button=Delete").click();
+      await accountRow(5).$('button[aria-label^="Delete "]').click();
       await expectNoProblems("Delete this account?");
       await pressEscape();
       await dialog("Delete this account?").waitForExist({ reverse: true });
@@ -384,7 +429,7 @@ describe("Accessibility", () => {
         await expect($("main")).toHaveText(/Balance adjustment/);
         expect(await findAccessibilityProblems()).toEqual(NO_PROBLEMS);
       }
-      await entryRow(1).$("button=Delete").click();
+      await entryRow(1).$('button[aria-label^="Delete "]').click();
       await expect(dialog("Delete this balance adjustment?")).toBeDisplayed();
       expect(await findAccessibilityProblems()).toEqual(NO_PROBLEMS);
     });
@@ -404,7 +449,7 @@ describe("Accessibility", () => {
     });
 
     it("are met by every dialog", async () => {
-      await entryRow(1).$("button=Edit").click();
+      await entryRow(1).$('button[aria-label^="Edit "]').click();
       await field("Amount").setValue("0");
       await dialog("Edit entry").$("button=Save changes").click();
       await expect(dialog("Edit entry").$('[role="alert"]')).toBeDisplayed();
@@ -415,9 +460,83 @@ describe("Accessibility", () => {
       expect(await findAccessibilityProblems()).toEqual(NO_PROBLEMS);
       await dialog("Discard your changes?").$("button=Discard changes").click();
 
-      await entryRow(1).$("button=Delete").click();
+      await entryRow(1).$('button[aria-label^="Delete "]').click();
       await expect(dialog("Delete this entry?")).toBeDisplayed();
       expect(await findAccessibilityProblems()).toEqual(NO_PROBLEMS);
+    });
+  });
+
+  describe("budgets", () => {
+    before(async () => {
+      await startWithBudgets([
+        {
+          name: "Over",
+          startDate: dayFromToday(-1),
+          endDate: dayFromToday(0),
+          expectedIncomeCentavos: 10_000,
+          planned: { food: 5_000, transport: 5_000 },
+        },
+        {
+          name: "Later",
+          startDate: dayFromToday(1),
+          endDate: dayFromToday(9),
+          expectedIncomeCentavos: 10_000,
+          planned: { food: 5_000 },
+        },
+      ]);
+      await openIncomeExpense();
+      await logEntry({ amount: "200", category: "Food" });
+    });
+
+    for (const width of [1000, 360]) {
+      it(`meet the WCAG 2.1 AA rules in a window ${width} pixels wide`, async () => {
+        const expectNoProblems = async (title?: string) => {
+          if (title !== undefined) {
+            await expect(dialog(title)).toBeDisplayed();
+          }
+          expect(await findAccessibilityProblems()).toEqual(NO_PROBLEMS);
+        };
+        await setWindowSize(width, 760);
+        await openHome();
+        await expect(budgetOverview()).toHaveText(/Over by ₱100\.00/);
+        await expectNoProblems();
+        await openBudgets();
+        await expectNoProblems();
+
+        await openNewBudget();
+        await expectNoProblems("New budget");
+        await button("Add category").click();
+        await fillInBudget({ endDate: "2020-01-01" });
+        await button("Save budget").click();
+        await expect(field("Name")).toBeFocused();
+        await expectNoProblems("New budget");
+        await pressEscape();
+        await dialog("Discard your changes?").$("button=Discard changes").click();
+        await dialog("New budget").waitForExist({ reverse: true });
+
+        for (const [action, title] of [
+          ["Edit", "Edit budget"],
+          ["Copy", "New budget"],
+          ["Delete", "Delete this budget?"],
+        ] as const) {
+          await budgetRow("Over").$(`button[aria-label^="${action} "]`).click();
+          await expectNoProblems(title);
+          await pressEscape();
+          await dialog(title).waitForExist({ reverse: true });
+        }
+      });
+    }
+
+    it("have headings in the right order", async () => {
+      await openHome();
+      expect(await listHeadings()).toEqual([
+        "h1 Home",
+        "h2 Budget",
+        "h3 Over",
+        "h2 Recently added",
+      ]);
+      await openBudgets();
+      expect(await listHeadings()).toEqual(["h1 Budget", "h2 Budgets", "h3 Over", "h3 Later"]);
     });
   });
 
@@ -472,26 +591,6 @@ describe("Accessibility", () => {
 
   describe("Accounts and transfers with the keyboard alone", () => {
     before(startWithoutAccounts);
-
-    async function press(name: string) {
-      await tabTo(name);
-      await browser.keys(Key.Enter);
-    }
-
-    /**
-     * Does what Space or an arrow key does in a group of choices, because the driver's own do nothing there.
-     * A press with the pointer would hide the focus.
-     */
-    async function chooseWithKeyboard(choice: string) {
-      await browser.execute((label: string) => {
-        const input = [...document.querySelectorAll<HTMLInputElement>("dialog[open] input[type=radio]")].find(
-          ({ labels }) => labels?.[0]?.textContent === label,
-        );
-        input?.focus();
-        input?.click();
-      }, choice);
-      expect(await readFocus()).toEqual({ name: choice, isVisible: true });
-    }
 
     it("adds an account, and refuses its name for another", async () => {
       await press("Accounts");
@@ -584,6 +683,61 @@ describe("Accessibility", () => {
       );
       await press("Accounts");
       await expect(accountRow(2)).toHaveText(/GCash.*₱500\.00/s);
+    });
+  });
+
+  describe("Budgets with the keyboard alone", () => {
+    before(startWithoutAccounts);
+
+    it("adds a budget after its errors, and copies and deletes it", async () => {
+      await press("Go to Budget");
+      await press("Add budget");
+      expect((await readFocus()).name).toBe("Name (required)");
+      await tabTo("Date range");
+      // The driver's key presses cannot change a date or a list of options
+      await chooseOption("Date range", "1 week");
+      await expect(dialog("New budget").$('[aria-live="polite"]')).toHaveText(/ · 7 days$/);
+      await chooseOption("Date range", "Custom range");
+      await tabTo("Start date");
+      await field("Start date").setValue("2026-12-24");
+      await tabTo("End date");
+      await field("End date").setValue("2026-12-23");
+      await press("Save budget");
+      await expect($("p=The end date cannot be before the start date.")).toBeDisplayed();
+      await expect(field("Name")).toBeFocused();
+
+      await browser.keys("Example");
+      await tabTo("Date range");
+      await chooseOption("Date range", "1 month");
+      await tabTo("Expected income");
+      await browser.keys("600");
+      await tabTo("Category");
+      await chooseOption("Category", "Food");
+      await tabTo("Amount");
+      await browser.keys("400");
+      await expect($("p=₱200.00 left to plan")).toBeDisplayed();
+      await press("Add category");
+      expect((await readFocus()).name).toMatch(/^Category/);
+      await press("Remove planned expense 2");
+      expect((await readFocus()).name).toMatch(/^Category/);
+      await press("Save budget");
+      await expect(confirmation()).toHaveText(/Successfully added\s*Example/);
+      await expect(button("Add budget")).toBeFocused();
+
+      await press("Hide categories, Example");
+      expect((await readFocus()).name).toBe("Show categories, Example");
+      await press("Copy Example");
+      await press("Save budget");
+      await expect(confirmation()).toHaveText(/Successfully added\s*Example/);
+      expect((await readFocus()).name).toMatch(/^Copy Example/);
+      expect(await listBudgets()).toEqual(["Example", "Example"]);
+
+      await press("Delete Example");
+      await expect(button("Keep budget")).toBeFocused();
+      await press("Delete budget");
+      await expect(confirmation()).toHaveText(/Successfully deleted\s*Example/);
+      await expect($('section[aria-label="Budgets"]')).toBeFocused();
+      expect(await listBudgets()).toEqual(["Example"]);
     });
   });
 });

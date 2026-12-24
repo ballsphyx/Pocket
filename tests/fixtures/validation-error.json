@@ -14,6 +14,12 @@
     { "field": "dateTime", "message": "Enter both a date and a time." },
     { "field": "name", "message": "Enter a name." },
     { "field": "accountType", "message": "Choose a type." },
-    { "field": "accountBalance", "message": "Enter a balance." }
+    { "field": "accountBalance", "message": "Enter a balance." },
+    { "field": "startDate", "message": "Enter a start date that exists." },
+    { "field": "endDate", "message": "Enter an end date that exists." },
+    { "field": "expectedIncome", "message": "Enter an amount." },
+    { "field": "plannedExpenses", "message": "Plan at least one expense." },
+    { "field": "plannedCategory", "index": 0, "message": "Choose a category." },
+    { "field": "plannedAmount", "index": 1, "message": "Enter an amount." }
   ]
 }

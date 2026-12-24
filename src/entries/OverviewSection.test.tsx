@@ -2,16 +2,8 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
-import type { Overview } from "../api/types";
+import { EMPTY_OVERVIEW } from "../test-helpers";
 import { OverviewSection } from "./OverviewSection";
-
-const overview: Overview = {
-  accounts: [],
-  entries: [],
-  hasMore: false,
-  recentlyAdded: [],
-  balanceCentavos: 0,
-};
 
 function renderSection(props: Partial<Parameters<typeof OverviewSection>[0]> = {}) {
   const section = createRef<HTMLElement>();
@@ -19,7 +11,7 @@ function renderSection(props: Partial<Parameters<typeof OverviewSection>[0]> = {
     <OverviewSection
       heading="Entries"
       loadingText="Loading your entries…"
-      state={{ status: "ready", overview }}
+      state={{ status: "ready", overview: EMPTY_OVERVIEW }}
       section={section}
       onTryAgain={() => {}}
       {...props}

@@ -20,18 +20,24 @@ function pageButton() {
 }
 
 describe("NavigationBar", () => {
-  it("has a button with an icon for Home, Income/Expense, and Accounts, in that order", async () => {
+  it("has a button with an icon for Home, Income/Expense, Accounts, and Budget, in that order", async () => {
     const onChoosePage = vi.fn();
     render(createBar({ onChoosePage }));
 
     const bar = screen.getByRole("navigation", { name: "Main" });
     const buttons = within(bar).getAllByRole("button");
-    expect(buttons).toHaveLength(3);
-    const [home, incomeExpense, accounts] = buttons as [HTMLElement, HTMLElement, HTMLElement];
+    expect(buttons).toHaveLength(4);
+    const [home, incomeExpense, accounts, budget] = buttons as [
+      HTMLElement,
+      HTMLElement,
+      HTMLElement,
+      HTMLElement,
+    ];
     expect(home).toHaveAccessibleName("Home");
     expect(incomeExpense).toHaveAccessibleName("Income/Expense");
     expect(accounts).toHaveAccessibleName("Accounts");
-    for (const button of [home, incomeExpense, accounts]) {
+    expect(budget).toHaveAccessibleName("Budget");
+    for (const button of buttons) {
       expect(button.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
     }
 
@@ -41,7 +47,19 @@ describe("NavigationBar", () => {
     expect(onChoosePage).toHaveBeenLastCalledWith("incomeExpense");
     await userEvent.click(accounts);
     expect(onChoosePage).toHaveBeenLastCalledWith("accounts");
-    expect(onChoosePage).toHaveBeenCalledTimes(3);
+    await userEvent.click(budget);
+    expect(onChoosePage).toHaveBeenLastCalledWith("budget");
+    expect(onChoosePage).toHaveBeenCalledTimes(4);
+  });
+
+  it.each(["full", "strip", "overPage", "hidden"] as const)("has Budget as the last one when %s", (form) => {
+    render(createBar({ form, page: "budget" }));
+
+    const last = within(screen.getByRole("navigation", { hidden: true }))
+      .getAllByRole("button", { hidden: true })
+      .at(-1);
+    expect(last).toHaveTextContent("Budget");
+    expect(last).toHaveAttribute("aria-current", "page");
   });
 
   it.each(["full", "strip"] as const)("marks only the open page when %s", (form) => {
@@ -108,15 +126,27 @@ describe("NavigationBar", () => {
     }
   });
 
-  it("is glass that blurs what is behind it only over the page", () => {
+  it("fills the whole window over the page, with buttons as wide as it is", () => {
     const { rerender } = render(createBar({ form: "overPage" }));
     const bar = screen.getByRole("navigation");
-    expect(bar).toHaveClass("glass-side-floating");
+    expect(bar).toHaveClass("w-full");
+    expect(bar.firstElementChild).toHaveClass("w-full");
+
+    for (const form of ["full", "strip"] as const) {
+      rerender(createBar({ form }));
+      expect(bar).toHaveClass("w-56");
+    }
+  });
+
+  it("is solid only over the page, so that nothing shines through behind its buttons", () => {
+    const { rerender } = render(createBar({ form: "overPage" }));
+    const bar = screen.getByRole("navigation");
+    expect(bar).toHaveClass("glass-side-cover");
 
     for (const form of ["full", "strip"] as const) {
       rerender(createBar({ form }));
       expect(bar).toHaveClass("glass-side");
-      expect(bar).not.toHaveClass("glass-side-floating");
+      expect(bar).not.toHaveClass("glass-side-cover");
     }
   });
 });
@@ -176,6 +206,18 @@ describe("the top of the NavigationBar", () => {
     await userEvent.click(second);
 
     expect(onToggle).toHaveBeenCalledOnce();
+  });
+
+  it("reaches across the window in a narrow one, so that the button is at its upper right", () => {
+    const { rerender } = render(createBar());
+    const top = screen.getByRole("banner");
+    expect(top).toHaveClass("w-56", "justify-between");
+
+    for (const form of ["hidden", "overPage"] as const) {
+      rerender(createBar({ form }));
+      expect(top).toHaveClass("w-full", "justify-between");
+      expect(top).not.toHaveClass("w-56");
+    }
   });
 
   it.each([

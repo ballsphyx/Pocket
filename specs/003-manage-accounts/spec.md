@@ -283,7 +283,8 @@ and that no balance has changed. Remove an account that was never used, and conf
 **Accounts page**
 
 - **FR-008**: The navigation bar MUST have an "Accounts" button with an icon, which opens the Accounts page. It
-  MUST look and behave like the "Income/Expense" button in every form of the bar.
+  MUST look and behave like the "Income/Expense" button in every form of the bar. *(Extended by
+  [005 FR-001](../005-plan-budgets/spec.md): after it comes "Budget".)*
 - **FR-009**: The Accounts page MUST list every account with its name, type, and balance, in the order in which
   they were added. Types MUST be distinguishable by more than color alone.
 - **FR-010**: When there are no accounts, the page MUST say so. An "Add account" button MUST be on the page

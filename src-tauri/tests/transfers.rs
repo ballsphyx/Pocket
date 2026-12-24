@@ -4,7 +4,7 @@ mod common;
 
 use std::collections::BTreeMap;
 
-use common::{TestApp, expense_input, insert_account, write_balance};
+use common::{Random, TestApp, expense_input, insert_account, write_balance};
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -350,22 +350,6 @@ fn a_balance_of_11_trillion_pesos_is_exact() {
         1_100_000_000_000_000_i64
     );
     assert_eq!(overview["balanceCentavos"], 1_100_000_000_000_000_i64);
-}
-
-/// A small generator (xorshift64), so that a failing run can be repeated.
-struct Random(u64);
-
-impl Random {
-    fn below(&mut self, limit: u64) -> u64 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        self.0 % limit
-    }
-
-    fn pick<'a, T>(&mut self, values: &'a [T]) -> &'a T {
-        &values[self.below(values.len() as u64) as usize]
-    }
 }
 
 /// What the test itself knows about a saved entry, transfer, or balance adjustment.

@@ -1,4 +1,4 @@
-import { $, browser, expect } from "@wdio/globals";
+import { $, $$, browser, expect } from "@wdio/globals";
 import {
   LONGEST_NAME,
   LONGEST_UNUSED_NAME,
@@ -11,6 +11,8 @@ import {
   accountCard,
   accountRow,
   barButton,
+  budgetOverview,
+  budgetRow,
   button,
   chooseOption,
   chooseType,
@@ -19,14 +21,17 @@ import {
   editAccount,
   entryRow,
   field,
+  fillInBudget,
   isFocusFullyVisible,
   logEntry,
   logTransfer,
   openAccounts,
+  openBudgets,
   openEditAccount,
   openHome,
   openIncomeExpense,
   openNewAccount,
+  openNewBudget,
   openNewEntry,
   pointAt,
   pointAwayFrom,
@@ -40,7 +45,7 @@ const LONG_WORD = "Pinakanakakapagpabagabag".repeat(5);
 /**
  * Lists everything that cannot be read or reached: sideways scrolling, text that is cut off or
  * outside the window, controls that overlap, and controls covered by something else. Only the name of an account
- * may be shortened, and it then has to end with "…".
+ * or budget may be shortened, and it then has to end with "…".
  */
 function findLayoutProblems() {
   return browser.execute(() => {
@@ -51,7 +56,7 @@ function findLayoutProblems() {
 
     const items = [
       ...container.querySelectorAll(
-        "h1, h2, p, legend, label, input, select, textarea, button, .break-all",
+        "h1, h2, h3, p, legend, label, input, select, textarea, button, .break-all",
       ),
     ].filter((element) => {
       const { width, height } = element.getBoundingClientRect();
@@ -146,6 +151,46 @@ function readPageLayout() {
       fillsWidth: Math.abs(page.width - 2 * Number.parseFloat(paddingLeft) - list.width) <= 1,
       reachesBottom: Math.abs(page.bottom - Number.parseFloat(paddingBottom) - list.bottom) <= 1,
     };
+  });
+}
+
+/** Lists categories and amounts in the open form that are cut off, and rows that do not end where the other fields do. */
+function findPlannedExpenseProblems() {
+  return browser.execute(() => {
+    const form = document.querySelector("dialog[open] form");
+    const context = document.createElement("canvas").getContext("2d");
+    if (!form || !context) {
+      throw new Error("There is no open form, or no way to measure text");
+    }
+    const problems: string[] = [];
+    const formRight = form.getBoundingClientRect().right;
+    for (const row of form.querySelectorAll("fieldset fieldset")) {
+      const name = row.querySelector("legend")?.textContent;
+      const ends = [...row.querySelectorAll("select, input, button")].map(
+        (control) => control.getBoundingClientRect().right,
+      );
+      if (Math.abs(formRight - Math.max(...ends)) > 1) {
+        problems.push(`${name} does not end where the form does`);
+      }
+      for (const control of row.querySelectorAll<HTMLSelectElement | HTMLInputElement>(
+        "select, input",
+      )) {
+        const { font, paddingLeft, paddingRight } = getComputedStyle(control);
+        context.font = font;
+        const space =
+          control.clientWidth - Number.parseFloat(paddingLeft) - Number.parseFloat(paddingRight);
+        const texts =
+          control instanceof HTMLSelectElement
+            ? [...control.options].map(({ text }) => text)
+            : [control.value];
+        for (const text of texts) {
+          if (context.measureText(text).width > space) {
+            problems.push(`${name} cuts off "${text}"`);
+          }
+        }
+      }
+    }
+    return problems;
   });
 }
 
@@ -312,7 +357,7 @@ for (const width of [360, 768]) {
     });
 
     it("fits the edit dialog with errors, and the discard question", async () => {
-      await entryRow(1).$("button=Edit").click();
+      await entryRow(1).$('button[aria-label^="Edit "]').click();
       await field("Amount").setValue("0");
       await chooseOption("Category", "Choose a category");
       await field("Time").clearValue();
@@ -327,7 +372,7 @@ for (const width of [360, 768]) {
     });
 
     it("fits the delete question", async () => {
-      await entryRow(1).$("button=Delete").click();
+      await entryRow(1).$('button[aria-label^="Delete "]').click();
       await expect(dialog("Delete this entry?")).toBeDisplayed();
 
       expect(await findLayoutProblems()).toEqual([]);
@@ -339,6 +384,7 @@ const PAGES = [
   ["Home", openHome],
   ["Income/Expense", openIncomeExpense],
   ["Accounts", openAccounts],
+  ["Budget", openBudgets],
 ] as const;
 
 /** Checks every page with every form of the bar. */
@@ -368,6 +414,32 @@ function countLinesOfMinusSigns() {
         return new Set([...signs.getClientRects()].map(({ top }) => top)).size;
       }),
   );
+}
+
+/** Whether nothing around the tooltip cuts it off, and which text of the list it covers. */
+function readTooltipPlace() {
+  return browser.execute(() => {
+    const tooltip = document.querySelector('[role="tooltip"]');
+    if (!tooltip) {
+      throw new Error("There is no tooltip");
+    }
+    const { left, right, top, bottom } = tooltip.getBoundingClientRect();
+    let isWhole = left >= 0 && right <= window.innerWidth;
+    for (let around = tooltip.parentElement; around; around = around.parentElement) {
+      if (getComputedStyle(around).overflowY !== "visible") {
+        const box = around.getBoundingClientRect();
+        isWhole &&=
+          left >= box.left && right <= box.right && top >= box.top - 1 && bottom <= box.bottom + 1;
+      }
+    }
+    const covered = [...document.querySelectorAll("main li p, main li time, main li .break-all")]
+      .filter((text) => {
+        const box = text.getBoundingClientRect();
+        return left < box.right && right > box.left && top < box.bottom && bottom > box.top;
+      })
+      .map((text) => text.textContent);
+    return { isWhole, covered };
+  });
 }
 
 async function expectDialogToFit(title: string) {
@@ -425,12 +497,39 @@ describe("With 7 accounts, the longest name, and the largest balances", () => {
         await pressEscape();
         await dialog("New account").waitForExist({ reverse: true });
 
-        await accountRow(1).$("button=Edit").click();
+        await accountRow(1).$('button[aria-label^="Edit "]').click();
         await field("Name").setValue(LONGEST_UNUSED_NAME);
         await button("Save changes").click();
         await expect(field("Name")).toBeFocused();
         await expectDialogToFit("Edit account");
         await discardChanges();
+      });
+
+      it("the tooltips of the actions are whole and cover no text, in the first and last row", async () => {
+        for (const [list, open, actions] of [
+          ["Accounts", openAccounts, ["Edit", "Delete"]],
+          ["Entries", openIncomeExpense, ["Edit", "Delete"]],
+          ["Budgets", openBudgets, ["Edit", "Copy", "Delete"]],
+        ] as const) {
+          await open();
+          for (const row of [":first-child", ":last-child"]) {
+            for (const action of actions) {
+              const control = `section[aria-label="${list}"] li${row} button[aria-label^="${action} "]`;
+              await $(control).scrollIntoView();
+              await pointAt(control);
+              await expect($('[role="tooltip"]')).toHaveText(action);
+              expect({ list, row, action, ...(await readTooltipPlace()) }).toEqual({
+                list,
+                row,
+                action,
+                isWhole: true,
+                covered: [],
+              });
+              await pointAwayFrom(control);
+            }
+          }
+        }
+        await openAccounts();
       });
 
       it("the balance in the form fits, with each of its errors", async () => {
@@ -483,7 +582,7 @@ describe("With 7 accounts, the longest name, and the largest balances", () => {
           expect(await findLayoutProblems()).toEqual([]);
         }
 
-        await entryRow(1).$("button=Delete").click();
+        await entryRow(1).$('button[aria-label^="Delete "]').click();
         await expectDialogToFit("Delete this balance adjustment?");
         // Gives the account its balance back for the next size
         await button("Delete balance adjustment").click();
@@ -494,12 +593,12 @@ describe("With 7 accounts, the longest name, and the largest balances", () => {
       });
 
       it("the question and the explanation before deleting an account fit", async () => {
-        await accountRow(3).$("button=Delete").click();
+        await accountRow(3).$('button[aria-label^="Delete "]').click();
         await expectDialogToFit("Delete this account?");
         await pressEscape();
         await dialog("Delete this account?").waitForExist({ reverse: true });
 
-        await accountRow(1).$("button=Delete").click();
+        await accountRow(1).$('button[aria-label^="Delete "]').click();
         await expectDialogToFit("This account cannot be deleted.");
         await button("Close").click();
       });
@@ -540,22 +639,100 @@ describe("With 7 accounts, the longest name, and the largest balances", () => {
         expect(await findLayoutProblems()).toEqual([]);
         await openIncomeExpense();
 
-        await entryRow(1).$("button=Edit").click();
+        await entryRow(1).$('button[aria-label^="Edit "]').click();
         await expectDialogToFit("Edit transfer");
         await pressEscape();
         await dialog("Edit transfer").waitForExist({ reverse: true });
 
-        await entryRow(1).$("button=Delete").click();
+        await entryRow(1).$('button[aria-label^="Delete "]').click();
         await expectDialogToFit("Delete this transfer?");
         // Keeps the second long name unused for the next size
         await button("Delete transfer").click();
         await dialog("Delete this transfer?").waitForExist({ reverse: true });
-        await entryRow(1).$("button=Delete").click();
+        await entryRow(1).$('button[aria-label^="Delete "]').click();
         await button("Delete entry").click();
         await dialog("Delete this entry?").waitForExist({ reverse: true });
       });
     });
   }
+});
+
+describe("With the longest name of a budget, the largest amounts, and nine categories", () => {
+  before(startWithLargestBalances);
+
+  for (const [width, height] of [
+    [360, 480],
+    [360, 640],
+    [768, 640],
+    [1000, 760],
+  ] as const) {
+    describe(`in a window of ${width} by ${height} pixels`, () => {
+      before(async () => {
+        await setWindowSize(width, height);
+        await waitUntilBarStops();
+        await openBudgets();
+      });
+
+      it("whole amounts are shown on both pages", async () => {
+        await openHome();
+        await expect(budgetOverview()).toHaveText(/Over by ₱10,999,999,999,890\.00/);
+        await openBudgets();
+        await expect(budgetRow(LONGEST_NAME)).toHaveText(
+          /₱11,000,999,999,889\.99 of ₱999,999,999\.99 spent/,
+        );
+        await expect(budgetRow(LONGEST_NAME).$$("li")).toBeElementsArrayOfSize(9);
+      });
+
+      it("the form fits with every error at once", async () => {
+        await openNewBudget();
+        await expectDialogToFit("New budget");
+        const withOne = await findPlannedExpenseProblems();
+        for (let count = 1; count < 9; count += 1) {
+          await button("Add category").click();
+        }
+        await expect(button("Add category")).not.toBeExisting();
+        await fillInBudget({ startDate: "2026-12-31", endDate: "2026-12-30" });
+        await button("Save budget").click();
+        await expect(field("Name")).toBeFocused();
+        await expect($$("p=Choose a category.")).toBeElementsArrayOfSize(9);
+        await expectDialogToFit("New budget");
+        const withNine = await findPlannedExpenseProblems();
+        expect({ withOne, withNine }).toEqual({ withOne: [], withNine: [] });
+        await discardChanges();
+        await dialog("New budget").waitForExist({ reverse: true });
+      });
+
+      it("the form fits with the largest values, and its confirmation too", async () => {
+        await budgetRow(LONGEST_NAME).$('button[aria-label^="Edit "]').click();
+        await expect($("p=Planned: ₱8,999,999,999.91")).toBeDisplayed();
+        await expect($("p=₱7,999,999,999.92 more than your expected income")).toBeDisplayed();
+        await expectDialogToFit("Edit budget");
+        expect(await findPlannedExpenseProblems()).toEqual([]);
+        await button("Save changes").click();
+        await dialog("Edit budget").waitForExist({ reverse: true });
+        await expect(confirmation()).toHaveText(new RegExp(LONGEST_NAME));
+
+        expect(await findLayoutProblems()).toEqual([]);
+      });
+
+      it("the delete question fits", async () => {
+        await budgetRow(LONGEST_NAME).$('button[aria-label^="Delete "]').click();
+        await expectDialogToFit("Delete this budget?");
+        await pressEscape();
+        await dialog("Delete this budget?").waitForExist({ reverse: true });
+      });
+    });
+  }
+
+  it("the home page fits at both sides of a page area of 720 pixels", async () => {
+    // The bar has 224 pixels, and the page has 16 at each side
+    for (const pageArea of [719, 720]) {
+      await setWindowSize(pageArea + 224 + 32, 760);
+      await openHome();
+      await waitUntilBarStops();
+      expect({ pageArea, problems: await findLayoutProblems() }).toEqual({ pageArea, problems: [] });
+    }
+  });
 });
 
 describe("Without accounts", () => {

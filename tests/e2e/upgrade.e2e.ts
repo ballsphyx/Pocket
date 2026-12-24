@@ -1,13 +1,23 @@
 import { $, expect } from "@wdio/globals";
-import { changeDatabase, startWithOldDatabase } from "./support/app";
+import {
+  changeDatabase,
+  restartWithDatabaseBeforeBudgets,
+  startWithAccounts,
+  startWithOldDatabase,
+} from "./support/app";
 import {
   accountRow,
   accountRows,
   accountsPanel,
+  budgetsPanel,
   button,
+  editAccount,
   entryRow,
   entryRows,
+  logEntry,
+  logTransfer,
   openAccounts,
+  openBudgets,
   openHome,
   openIncomeExpense,
   totalBalance,
@@ -64,5 +74,35 @@ describe("Opening entries from before accounts existed", () => {
 
     await expect(accountRows()).toBeElementsArrayOfSize(1);
     await expectEverythingInCash();
+  });
+});
+
+describe("Opening data from before budgets existed", () => {
+  it("shows everything as it was, and no budgets", async () => {
+    await startWithAccounts([
+      { name: "Wallet", type: "cash", startCentavos: 100_000 },
+      { name: "GCash", type: "eWallet" },
+    ]);
+    await openIncomeExpense();
+    await logEntry({ amount: "12.50", category: "Food", account: "Wallet", note: "Lunch" });
+    await logTransfer({ amount: "500", from: "Wallet", to: "GCash" });
+    await openAccounts();
+    await editAccount(2, { balance: "350" });
+    const readEverything = async () => {
+      await openHome();
+      const total = await totalBalance().getText();
+      await openAccounts();
+      const accounts = await accountRows().map((row) => row.getText());
+      await openIncomeExpense();
+      return { total, accounts, entries: await entryRows().map((row) => row.getText()) };
+    };
+    const before = await readEverything();
+    expect(before.entries).toHaveLength(4);
+
+    await restartWithDatabaseBeforeBudgets();
+
+    expect(await readEverything()).toEqual(before);
+    await openBudgets();
+    await expect(budgetsPanel()).toHaveText(/You have no budgets yet\./);
   });
 });

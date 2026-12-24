@@ -1,12 +1,15 @@
 //! Reading and changing saved entries.
 
-use chrono::NaiveDateTime;
+use chrono::{NaiveDate, NaiveDateTime};
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 use serde::Serialize;
 
 use super::model::{Category, Entry, EntryDetails, EntryKind, EntryType, OCCURRED_AT_FORMAT};
 use crate::accounts::model::Account;
 use crate::accounts::repository::read_accounts;
+use crate::budgets::date_range::{BudgetPreset, list_presets, serialize_date};
+use crate::budgets::model::Budget;
+use crate::budgets::repository::read_budgets;
 use crate::database::read_known_text;
 use crate::error::CommandError;
 
@@ -14,7 +17,7 @@ use crate::error::CommandError;
 const RECENTLY_ADDED_COUNT: i64 = 10;
 
 /// What the pages show: the accounts, the newest entries, whether there are more, the entries added
-/// last, and the balance of all accounts together.
+/// last, the balance of all accounts together, and every budget.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Overview {
@@ -25,6 +28,12 @@ pub struct Overview {
     /// Last added first, whatever their date and time.
     pub recently_added: Vec<Entry>,
     pub balance_centavos: i64,
+    /// The day for which the budgets and presets were worked out.
+    #[serde(serialize_with = "serialize_date")]
+    pub today: NaiveDate,
+    /// In the order in which they are listed.
+    pub budgets: Vec<Budget>,
+    pub budget_presets: Vec<BudgetPreset>,
 }
 
 /// Saves the entry that `create` makes. It is given the accounts as they are at that moment.
@@ -123,9 +132,13 @@ fn entry_not_found() -> CommandError {
     }
 }
 
-/// Reads the accounts, the newest entries, up to `limit` of them, and the entries added last, all from the
-/// same point in time.
-pub fn read_overview(connection: &mut Connection, limit: u32) -> Result<Overview, CommandError> {
+/// Reads the accounts, the newest entries, up to `limit` of them, the entries added last, and the budgets as
+/// they are on the day `today`, all from the same point in time.
+pub fn read_overview(
+    connection: &mut Connection,
+    limit: u32,
+    today: NaiveDate,
+) -> Result<Overview, CommandError> {
     let transaction = connection.transaction()?;
 
     // One more than needed shows whether there are more, without counting them all
@@ -144,6 +157,9 @@ pub fn read_overview(connection: &mut Connection, limit: u32) -> Result<Overview
             .map(|account| account.balance_centavos)
             .sum(),
         accounts,
+        today,
+        budgets: read_budgets(&transaction, today)?,
+        budget_presets: list_presets(today),
     })
 }
 
@@ -209,6 +225,8 @@ mod tests {
 
     use super::*;
     use crate::accounts::model::{AccountType, describe_empty, describe_use};
+    use crate::budgets::date_range::DateRange;
+    use crate::budgets::model::{BudgetDetails, DaySum, PlannedExpense};
 
     #[test]
     fn an_overview_matches_the_shared_example() {
@@ -255,6 +273,30 @@ mod tests {
             in_use_message,
             empty_message: describe_empty(balance_centavos),
         };
+        let day = |month, day| NaiveDate::from_ymd_opt(2026, month, day).unwrap();
+        let today = day(12, 24);
+        let day_sum = |entry: &Entry| DaySum {
+            day: entry.details.occurred_at.date(),
+            kind: entry.details.kind,
+            centavos: entry.details.amount_centavos,
+        };
+        let december = Budget::calculate(
+            1,
+            BudgetDetails {
+                name: "December".to_owned(),
+                range: DateRange {
+                    start_date: day(12, 1),
+                    end_date: day(12, 31),
+                },
+                expected_income_centavos: 2_000_000,
+                planned_expenses: vec![PlannedExpense {
+                    category: Category::Food,
+                    amount_centavos: 600_000,
+                }],
+            },
+            &[day_sum(&expense), day_sum(&income)],
+            today,
+        );
         let overview = Overview {
             accounts: vec![
                 account(
@@ -270,6 +312,9 @@ mod tests {
             has_more: true,
             recently_added: vec![transfer, income, expense],
             balance_centavos: 198_750,
+            today,
+            budgets: vec![december],
+            budget_presets: list_presets(today),
         };
 
         let expected: Value =

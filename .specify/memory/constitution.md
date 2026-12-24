@@ -99,4 +99,4 @@ second copy.
 - **Compliance**: Every implementation plan and code review MUST check compliance. An exception MUST
   be documented with its reason and the simpler compliant alternative that was rejected.
 
-**Version**: 1.8.0 | **Ratified**: 2026-12-23 | **Last Amended**: 2026-12-23
+**Version**: 1.11.0 | **Ratified**: 2026-12-23 | **Last Amended**: 2026-12-24

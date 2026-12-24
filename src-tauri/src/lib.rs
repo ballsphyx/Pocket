@@ -5,10 +5,12 @@ use tauri::{Builder, Manager, Runtime};
 use crate::database::{Database, choose_data_folder};
 
 pub mod accounts;
+pub mod budgets;
 mod commands;
 pub mod database;
 pub mod entries;
 pub mod error;
+mod names;
 mod pesos;
 
 /// Only builds that are never released can keep entries in another folder.
@@ -42,5 +44,9 @@ pub fn register_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         commands::create_entry,
         commands::update_entry,
         commands::delete_entry,
+        commands::create_budget,
+        commands::update_budget,
+        commands::delete_budget,
+        commands::preview_budget,
     ])
 }

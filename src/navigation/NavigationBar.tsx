@@ -6,13 +6,25 @@ import { Tooltip } from "../components/Tooltip";
 import { PAGE_NAMES, type Page } from "./pages";
 import type { NavigationBarForm } from "./use-navigation-bar";
 
-/** The bar always has its full width. The strip is what is left when the rest is outside the window. */
+/**
+ * Beside the page, the bar always has its full width. The strip is what is left when the rest is outside
+ * the window. Over the page, the bar is as wide as the window.
+ */
 const FORM_CLASSES: Record<NavigationBarForm, string> = {
-  full: "glass-side",
-  strip: "-translate-x-40 glass-side",
-  overPage: "glass-side-floating",
+  full: "w-56 glass-side",
+  strip: "w-56 -translate-x-40 glass-side",
+  overPage: "w-full glass-side-cover",
   // It only becomes invisible once it has moved out of the window
-  hidden: "invisible -translate-x-full glass-side-floating",
+  hidden: "invisible w-full -translate-x-full glass-side-cover",
+};
+
+/** What is in the bar. In the strip, it moves against the bar to stay in the window, and down to make
+    room for the button above it. */
+const CONTENT_CLASSES: Record<NavigationBarForm, string> = {
+  full: "w-56",
+  strip: "w-16 translate-x-40 translate-y-8",
+  overPage: "w-full",
+  hidden: "w-full",
 };
 
 const PAGE_BUTTONS: { page: Page; icon: string }[] = [
@@ -25,6 +37,8 @@ const PAGE_BUTTONS: { page: Page; icon: string }[] = [
     page: "accounts",
     icon: "M2.25 4.75v7.5a1.25 1.25 0 0 0 1.25 1.25h9a1.25 1.25 0 0 0 1.25-1.25V7a1.25 1.25 0 0 0-1.25-1.25H3.25a1 1 0 0 1-1-1 1.75 1.75 0 0 1 1.75-1.75h7.5v2.75M11 9.6h.01",
   },
+  // A pie chart with one slice pulled out
+  { page: "budget", icon: "M7 3.25a5.25 5.25 0 1 0 5.75 5.75H7zM9.75 1.75v4.5h4.5a4.5 4.5 0 0 0-4.5-4.5z" },
 ];
 
 interface NavigationBarProps {
@@ -41,10 +55,10 @@ interface NavigationBarProps {
 }
 
 /**
- * The way to every page. It fills the left side of the window, from the Pocket name down.
+ * The way to every page. It fills the left side of a wide window, and covers a narrow one when it is open.
  *
  * The Pocket name and the bar's button lie on the bar instead of inside it, because in a narrow window
- * they stay on screen, in the same place, when the bar slides away.
+ * they stay on screen, in its upper corners, when the bar slides away.
  */
 export function NavigationBar({
   form,
@@ -56,12 +70,13 @@ export function NavigationBar({
 }: NavigationBarProps) {
   const isStrip = form === "strip";
   const isExpanded = form === "full" || form === "overPage";
+  const isWindowNarrow = form === "overPage" || form === "hidden";
 
   return (
     <>
       <header
         // Beside the strip it lies over the page, which has to stay in reach
-        className={`absolute top-0 left-0 z-20 flex h-17 w-56 items-center justify-between px-3 ${isStrip ? "pointer-events-none *:pointer-events-auto" : ""}`}
+        className={`absolute top-0 left-0 z-20 flex h-17 items-center justify-between px-3 ${isWindowNarrow ? "w-full" : "w-56"} ${isStrip ? "pointer-events-none *:pointer-events-auto" : ""}`}
       >
         <Tooltip text="Go to home page" side={isStrip ? "right" : "below"}>
           <Button
@@ -99,13 +114,9 @@ export function NavigationBar({
         aria-label="Main"
         inert={form === "hidden"}
         // It lies above the page, because its tooltips reach over it
-        className={`absolute inset-y-0 left-0 z-10 w-56 sliding ${FORM_CLASSES[form]}`}
+        className={`absolute inset-y-0 left-0 z-10 sliding ${FORM_CLASSES[form]}`}
       >
-        {/* Moves against the bar, so that the icon stays in the window, and down to make room for the
-            button above it */}
-        <div
-          className={`flex flex-col gap-1 px-3 pt-22 pb-3 sliding ${isStrip ? "w-16 translate-x-40 translate-y-8" : "w-56"}`}
-        >
+        <div className={`flex flex-col gap-1 px-3 pt-22 pb-3 sliding ${CONTENT_CLASSES[form]}`}>
           {PAGE_BUTTONS.map(({ page: buttonPage, icon }) => (
             <Tooltip key={buttonPage} text={isStrip ? PAGE_NAMES[buttonPage] : null} side="right">
               <Button

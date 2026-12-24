@@ -4,7 +4,7 @@ interface LineIconProps {
   className?: string;
 }
 
-/** A small icon that only repeats what a text beside it says. */
+/** A small icon that only repeats what a text beside it, or the name of its button, says. */
 export function LineIcon({ path, className = "" }: LineIconProps) {
   return (
     <svg

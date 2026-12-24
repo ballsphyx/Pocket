@@ -29,3 +29,7 @@ All your entries stay as they are, and so does your Total Balance. They will be 
 - Change the balance of an account directly when you lost track. The difference is listed as a balance adjustment,
   which you can delete to undo it.
 - Press the card of an account on the home page to go to that account.
+- Go from the entries on the home page to all of your entries with one press.
+- Plan a budget for any dates, such as a month from today, and see what you have spent, what is left, and where you are over.
+  You can copy it to the time right after it.
+- See how your current budget is going on the home page.

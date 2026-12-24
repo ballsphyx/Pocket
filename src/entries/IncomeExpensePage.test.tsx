@@ -4,7 +4,7 @@ import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 import categories from "../../tests/fixtures/categories.json";
 import type { Entry } from "../api/types";
-import { ADJUSTMENT, WALLET } from "../test-helpers";
+import { ADJUSTMENT, EMPTY_OVERVIEW, WALLET } from "../test-helpers";
 import { IncomeExpensePage } from "./IncomeExpensePage";
 
 const lunch: Entry = {
@@ -25,6 +25,7 @@ function renderPage(props: Partial<Parameters<typeof IncomeExpensePage>[0]> = {}
       state={{
         status: "ready",
         overview: {
+          ...EMPTY_OVERVIEW,
           accounts: [WALLET],
           entries: [lunch],
           hasMore: true,
@@ -70,6 +71,7 @@ describe("IncomeExpensePage", () => {
       state: {
         status: "ready",
         overview: {
+          ...EMPTY_OVERVIEW,
           accounts: [WALLET],
           entries: [ADJUSTMENT],
           hasMore: false,
@@ -99,6 +101,7 @@ describe("IncomeExpensePage", () => {
       state: {
         status: "ready",
         overview: {
+          ...EMPTY_OVERVIEW,
           accounts: [],
           entries: [],
           hasMore: false,
@@ -141,6 +144,7 @@ describe("IncomeExpensePage", () => {
       state: {
         status: "ready",
         overview: {
+          ...EMPTY_OVERVIEW,
           accounts: [WALLET],
           entries: [],
           hasMore: false,

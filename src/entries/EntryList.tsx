@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { findAccountName } from "../accounts/describe-account";
 import type { Account, Categories, EditableEntry, Entry } from "../api/types";
 import { Button } from "../components/Button";
@@ -9,6 +10,8 @@ interface EntryListProps {
   accounts: Account[];
   /** Shown instead of the list when there are no entries. */
   emptyMessage: string;
+  /** A button below that message. */
+  emptyAction?: ReactNode;
   areNotesShortened?: boolean;
   /** Whether to offer more entries than those given. */
   hasMore?: boolean;
@@ -22,6 +25,7 @@ export function EntryList({
   categories,
   accounts,
   emptyMessage,
+  emptyAction,
   areNotesShortened = false,
   hasMore = false,
   onShowMore,
@@ -29,12 +33,18 @@ export function EntryList({
   onDelete,
 }: EntryListProps) {
   if (entries.length === 0) {
-    return <p className="py-4 text-faded">{emptyMessage}</p>;
+    return (
+      <div className="flex flex-col items-start gap-4 py-4">
+        <p className="text-faded">{emptyMessage}</p>
+        {emptyAction}
+      </div>
+    );
   }
 
   return (
     <>
-      <ul className="divide-y divide-seam">
+      {/* The space at the end is for the tooltips of the last row */}
+      <ul className={`divide-y divide-seam ${onDelete && !hasMore ? "pb-4" : ""}`}>
         {entries.map((entry) => (
           <EntryRow
             key={entry.id}

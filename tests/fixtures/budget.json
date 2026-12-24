@@ -1,0 +1,37 @@
+{
+  "id": 3,
+  "name": "Christmas trip",
+  "startDate": "2026-12-20",
+  "endDate": "2027-01-05",
+  "dayCount": 17,
+  "status": "current",
+  "daysLeft": 13,
+  "expectedIncomeCentavos": 2000000,
+  "plannedCentavos": 800000,
+  "receivedCentavos": 1500000,
+  "spentCentavos": 730000,
+  "notPlannedCentavos": 30000,
+  "remainingCentavos": 1270000,
+  "plannedExpenses": [
+    {
+      "category": "food",
+      "plannedCentavos": 600000,
+      "spentCentavos": 650000,
+      "leftCentavos": -50000
+    },
+    {
+      "category": "transport",
+      "plannedCentavos": 200000,
+      "spentCentavos": 50000,
+      "leftCentavos": 150000
+    }
+  ],
+  "mostUsedCategories": [
+    "food",
+    "transport"
+  ],
+  "nextRange": {
+    "startDate": "2027-01-06",
+    "endDate": "2027-01-22"
+  }
+}

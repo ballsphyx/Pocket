@@ -5,20 +5,29 @@ import { AccountsPage } from "./accounts/AccountsPage";
 import { DeleteAccountDialog } from "./accounts/DeleteAccountDialog";
 import {
   createAccount,
+  createBudget,
   createEntry,
   deleteAccount,
+  deleteBudget,
   deleteEntry,
   updateAccount,
+  updateBudget,
   updateEntry,
 } from "./api/commands";
 import type {
   Account,
+  Budget,
+  BudgetInput,
+  BudgetPreset,
   CommandError,
   CommandResult,
   EditableEntry,
   Entry,
   Field,
 } from "./api/types";
+import { BudgetFormDialog } from "./budgets/BudgetFormDialog";
+import { BudgetPage } from "./budgets/BudgetPage";
+import { DeleteBudgetDialog } from "./budgets/DeleteBudgetDialog";
 import { Notification, type NotificationContent } from "./components/Notification";
 import { DeleteEntryDialog } from "./entries/DeleteEntryDialog";
 import { EntryFormDialog } from "./entries/EntryFormDialog";
@@ -36,7 +45,11 @@ type OpenDialog =
   | { action: "editAccount" | "deleteAccount"; account: Account }
   | { action: "log" }
   | { action: "edit"; entry: EditableEntry }
-  | { action: "delete"; entry: Entry };
+  | { action: "delete"; entry: Entry }
+  /** `presets` are those of the day on which the form was opened. A copy starts with the values of `original`. */
+  | { action: "addBudget"; presets: BudgetPreset[]; original?: Budget }
+  | { action: "editBudget"; presets: BudgetPreset[]; budget: Budget }
+  | { action: "deleteBudget"; budget: Budget };
 
 /**
  * The page makes room for the bar by sliding, and leaves the same space free at its other side. While it
@@ -60,11 +73,22 @@ function isAboutOutdatedPage(error: CommandError): boolean {
 }
 
 export function App() {
-  const { categories, accounts, state, section, tryAgain, showMore, refresh, refreshAfterChange } =
-    useOverview();
+  const {
+    categories,
+    accounts,
+    state,
+    section,
+    tryAgain,
+    showMore,
+    refresh,
+    readForToday,
+    refreshAfterChange,
+  } = useOverview();
   const [page, setPage] = useState<Page>("home");
   /** The account whose card opened the Accounts page. */
   const [startAccountId, setStartAccountId] = useState<number | null>(null);
+  /** The budgets added since the page was opened. */
+  const [addedBudgetIds, setAddedBudgetIds] = useState<number[]>([]);
   const [openDialog, setOpenDialog] = useState<OpenDialog | null>(null);
   const [notification, setNotification] = useState<NotificationContent | null>(null);
 
@@ -90,9 +114,11 @@ export function App() {
     flushSync(() => {
       setPage(chosen);
       setStartAccountId(null);
+      setAddedBudgetIds([]);
       navigationBar.close();
     });
     pageArea.current?.focus({ preventScroll: true });
+    void readForToday();
   }
 
   /** Opens the Accounts page with focus on one account, or on the page if that is gone. */
@@ -100,6 +126,14 @@ export function App() {
     choosePage("accounts");
     flushSync(() => setStartAccountId(id));
     startRow.current?.focus();
+  }
+
+  /** Not if the presets for today cannot be read. The page then says why. */
+  async function openBudgetForm(createDialog: (presets: BudgetPreset[]) => OpenDialog) {
+    const overview = await readForToday();
+    if (overview) {
+      setOpenDialog(createDialog(overview.budgetPresets));
+    }
   }
 
   function notify(title: string, details: ReactNode) {
@@ -127,14 +161,23 @@ export function App() {
     return null;
   }
 
+  /** Saves a new budget, which then shows its categories. */
+  async function saveNewBudget(input: BudgetInput) {
+    const result = await createBudget(input);
+    if (result.ok) {
+      setAddedBudgetIds((ids) => [...ids, result.value.id]);
+    }
+    return finishChange(result, "Successfully added", describeNamed);
+  }
+
   const describeChangedEntry = (entry: Entry) => <NotifiedAmount entry={entry} accounts={accounts} />;
-  const describeChangedAccount = ({ name }: Account) => (
+  const describeNamed = ({ name }: Account | Budget) => (
     <span className="font-semibold">{name}</span>
   );
   /** Also shows the balance when it is another one than the form opened with. */
   const describeEditedAccount = (saved: Account, shown: Account) => (
     <>
-      {describeChangedAccount(saved)}{" "}
+      {describeNamed(saved)}{" "}
       {saved.balanceCentavos !== shown.balanceCentavos && (
         <span className="font-semibold tabular-nums">{formatPesos(saved.balanceCentavos)}</span>
       )}
@@ -145,7 +188,6 @@ export function App() {
     <>
       {/* In a narrow window, the space at the top is for the Pocket name and the bar's button */}
       <div className="relative isolate h-dvh overflow-x-clip pt-17 md:pt-0">
-        {isBarOverPage && <div className="absolute inset-0 z-10 bg-backdrop" />}
         <NavigationBar
           ref={navigationBar.bar}
           button={navigationBar.button}
@@ -175,6 +217,8 @@ export function App() {
               onTryAgain={tryAgain}
               onOpenAccount={openAccount}
               onGoToAccounts={() => choosePage("accounts")}
+              onGoToBudgets={() => choosePage("budget")}
+              onGoToEntries={() => choosePage("incomeExpense")}
             />
           )}
           {page === "incomeExpense" && (
@@ -202,13 +246,30 @@ export function App() {
               onDelete={(account) => setOpenDialog({ action: "deleteAccount", account })}
             />
           )}
+          {page === "budget" && (
+            <BudgetPage
+              categories={categories}
+              state={state}
+              section={section}
+              addedIds={addedBudgetIds}
+              onTryAgain={tryAgain}
+              onAdd={() => openBudgetForm((presets) => ({ action: "addBudget", presets }))}
+              onEdit={(budget) =>
+                openBudgetForm((presets) => ({ action: "editBudget", presets, budget }))
+              }
+              onCopy={(original) =>
+                openBudgetForm((presets) => ({ action: "addBudget", presets, original }))
+              }
+              onDelete={(budget) => setOpenDialog({ action: "deleteBudget", budget })}
+            />
+          )}
         </main>
         <Notification notification={notification} />
       </div>
       {openDialog?.action === "addAccount" && (
         <AccountFormDialog
           onSave={async (input) =>
-            finishChange(await createAccount(input), "Successfully added", describeChangedAccount)
+            finishChange(await createAccount(input), "Successfully added", describeNamed)
           }
           onClose={() => setOpenDialog(null)}
           fallbackFocus={section}
@@ -233,7 +294,46 @@ export function App() {
           account={openDialog.account}
           onDelete={async () =>
             finishChange(await deleteAccount(openDialog.account.id), "Successfully deleted", () =>
-              describeChangedAccount(openDialog.account),
+              describeNamed(openDialog.account),
+            )
+          }
+          onClose={() => setOpenDialog(null)}
+          fallbackFocus={section}
+        />
+      )}
+      {openDialog?.action === "addBudget" && categories && (
+        <BudgetFormDialog
+          budget={openDialog.original}
+          isCopy={openDialog.original !== undefined}
+          categories={categories}
+          presets={openDialog.presets}
+          onSave={saveNewBudget}
+          onClose={() => setOpenDialog(null)}
+          fallbackFocus={section}
+        />
+      )}
+      {openDialog?.action === "editBudget" && categories && (
+        <BudgetFormDialog
+          budget={openDialog.budget}
+          categories={categories}
+          presets={openDialog.presets}
+          onSave={async (input) =>
+            finishChange(
+              await updateBudget(openDialog.budget.id, input),
+              "Successfully updated",
+              describeNamed,
+            )
+          }
+          onClose={() => setOpenDialog(null)}
+          fallbackFocus={section}
+        />
+      )}
+      {openDialog?.action === "deleteBudget" && (
+        <DeleteBudgetDialog
+          budget={openDialog.budget}
+          onDelete={async () =>
+            finishChange(await deleteBudget(openDialog.budget.id), "Successfully deleted", () =>
+              describeNamed(openDialog.budget),
             )
           }
           onClose={() => setOpenDialog(null)}

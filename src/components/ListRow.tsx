@@ -18,7 +18,7 @@ interface ListRowProps {
 const FOCUS_CLASSES =
   "rounded-control focus:-mx-2 focus:px-2 focus:outline-2 focus:-outline-offset-2 focus:outline-ink";
 
-/** One item of a list, with an icon at its start. The same in every list. */
+/** One item of a list, with an icon at its start. The same in every list, and with less space in a narrow panel. */
 export function ListRow({
   icon,
   iconColor = "text-ink",
@@ -31,7 +31,7 @@ export function ListRow({
       ref={ref}
       aria-label={focusName}
       tabIndex={focusName === undefined ? undefined : -1}
-      className={`flex gap-3 py-4 ${focusName === undefined ? "" : FOCUS_CLASSES}`}
+      className={`flex gap-2 py-4 @2xs:gap-3 ${focusName === undefined ? "" : FOCUS_CLASSES}`}
     >
       <span
         aria-hidden="true"

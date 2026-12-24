@@ -202,6 +202,14 @@ pub enum Category {
 }
 
 impl Category {
+    /// Where it is in the order in which expense categories are shown, or none for one of income only.
+    pub fn find_expense_position(self) -> Option<usize> {
+        EntryType::Expense
+            .categories()
+            .iter()
+            .position(|category| *category == self)
+    }
+
     /// The stored value, which must never change once entries use it.
     pub fn key(self) -> &'static str {
         self.key_and_label().0

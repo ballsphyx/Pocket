@@ -4,7 +4,7 @@ import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { Account } from "../api/types";
 import type { OverviewState } from "../entries/use-overview";
-import { GCASH, WALLET } from "../test-helpers";
+import { EMPTY_OVERVIEW, GCASH, WALLET } from "../test-helpers";
 import { AccountsPage } from "./AccountsPage";
 
 const EMPTY_TEXT =
@@ -13,7 +13,7 @@ const EMPTY_TEXT =
 function readyWith(accounts: Account[]): OverviewState {
   return {
     status: "ready",
-    overview: { accounts, entries: [], hasMore: false, recentlyAdded: [], balanceCentavos: 0 },
+    overview: { ...EMPTY_OVERVIEW, accounts },
   };
 }
 

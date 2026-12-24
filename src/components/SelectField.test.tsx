@@ -37,6 +37,15 @@ describe("SelectField", () => {
     );
   });
 
+  it("offers only the options without a placeholder", () => {
+    renderSelectField({ placeholder: undefined, value: "food" });
+
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "Food",
+      "Transport",
+    ]);
+  });
+
   it("reports the key of the chosen option", async () => {
     const { onChange } = renderSelectField();
 

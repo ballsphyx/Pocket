@@ -64,7 +64,28 @@ describe("Button", () => {
     }
   });
 
-  it.each(["primary", "secondary", "danger", "quiet", "icon", "page", "brand"] as const)(
+  it("can be only an icon, without a border, underline, or fill until it is pointed at", () => {
+    render(
+      <Button variant="plainIcon" accessibleName="Edit GCash">
+        <svg />
+      </Button>,
+    );
+
+    const classes = screen.getByRole("button").className.split(" ");
+    expect(classes).toContain("hover:bg-control-hover");
+    expect(classes.filter((name) => /^(glass|border|underline|bg-)/.test(name))).toEqual([]);
+  });
+
+  it.each([
+    "primary",
+    "secondary",
+    "danger",
+    "quiet",
+    "icon",
+    "plainIcon",
+    "page",
+    "brand",
+  ] as const)(
     "has the shape and text of every control as a %s button",
     (variant) => {
       render(

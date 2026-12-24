@@ -1,4 +1,4 @@
-//! Stops the app in the middle of changes (FR-012).
+//! Stops the app in the middle of changes (001 FR-012, 005 FR-032).
 //!
 //! The test starts itself again as a second process, which makes one change after another and
 //! reports each finished one. Killing that process at different moments must leave the entries as
@@ -12,7 +12,9 @@ use std::process::{Command, Stdio};
 use std::thread;
 use std::time::Duration;
 
-use common::{ACCOUNT_ID, TestApp, expense_input, insert_account, insert_income, write_balance};
+use common::{
+    ACCOUNT_ID, TestApp, budget_input, expense_input, insert_account, insert_income, write_balance,
+};
 use rusqlite::Connection;
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -33,6 +35,8 @@ enum Changes {
     EntriesAndTransfers,
     Accounts,
     Balances,
+    NewBudgets,
+    EditedBudget,
 }
 
 impl Changes {
@@ -41,6 +45,8 @@ impl Changes {
             Self::EntriesAndTransfers => "entries",
             Self::Accounts => "accounts",
             Self::Balances => "balances",
+            Self::NewBudgets => "newBudgets",
+            Self::EditedBudget => "editedBudget",
         }
     }
 }
@@ -187,6 +193,62 @@ fn expected_name_type_and_balance(finished_changes: u64) -> (String, &'static st
     )
 }
 
+const EXPENSE_CATEGORIES: [&str; 9] = [
+    "food",
+    "transport",
+    "housing",
+    "utilities",
+    "health",
+    "shopping",
+    "entertainment",
+    "education",
+    "other",
+];
+
+/// The input for a budget that plans every category, where every value depends on the version.
+fn budget_input_for(version: u64) -> Value {
+    let amount = |position: usize| format!("{}.{position:02}", version + 1);
+    let planned: Vec<Value> = EXPENSE_CATEGORIES
+        .iter()
+        .enumerate()
+        .map(|(position, category)| json!({ "category": category, "amount": amount(position) }))
+        .collect();
+    budget_input(json!({
+        "name": format!("Version {version}"),
+        "expectedIncome": amount(10),
+        "plannedExpenses": planned,
+    }))
+}
+
+fn add_budget(app: &TestApp, number: u64) {
+    app.create_budget(budget_input_for(number)).unwrap();
+}
+
+/// Replaces every value of the only budget, which starts with version 0.
+fn edit_budget(app: &TestApp, number: u64) {
+    let id = &app.get_overview(1)["budgets"][0]["id"];
+    app.update_budget(id, budget_input_for(number + 1)).unwrap();
+}
+
+/// Checks that a budget has every value of one version, with all of its planned expenses.
+fn is_version(budget: &Value, version: u64) -> bool {
+    let centavos = |position: usize| i64::try_from(version + 1).unwrap() * 100 + position as i64;
+    let planned: Vec<Value> = EXPENSE_CATEGORIES
+        .iter()
+        .enumerate()
+        .map(|(position, category)| json!([category, centavos(position)]))
+        .collect();
+    let found: Vec<Value> = budget["plannedExpenses"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|planned| json!([planned["category"], planned["plannedCentavos"]]))
+        .collect();
+    budget["name"] == format!("Version {version}")
+        && budget["expectedIncomeCentavos"] == centavos(10)
+        && found == planned
+}
+
 /// Runs in the second process until that is killed. Does nothing in a normal test run.
 #[test]
 fn make_changes_until_stopped() {
@@ -199,6 +261,11 @@ fn make_changes_until_stopped() {
     let make_change = match std::env::var(CHANGES_VARIABLE).unwrap().as_str() {
         "accounts" => change_account,
         "balances" => change_name_type_and_balance,
+        "newBudgets" => add_budget,
+        "editedBudget" => {
+            app.create_budget(budget_input_for(0)).unwrap();
+            edit_budget
+        }
         _ => {
             for account_id in [ACCOUNT_ID, OTHER_ACCOUNT_ID] {
                 insert_income(folder, account_id, START_CENTAVOS);
@@ -350,5 +417,60 @@ fn a_name_type_and_balance_change_together_or_not_at_all_when_the_app_is_stopped
             possible.contains(&(found.clone(), adjustment_count.into())),
             "after {finished} changes the account was {found} with {adjustment_count} adjustments"
         );
+    }
+}
+
+/// 005 FR-032
+#[test]
+fn a_new_budget_has_all_planned_expenses_or_is_not_there_when_the_app_is_stopped() {
+    for round in 0..ROUNDS {
+        let folder = TempDir::new().unwrap();
+        let finished =
+            make_changes_and_stop(folder.path(), running_time(round), Changes::NewBudgets);
+
+        let app = TestApp::open(folder.path());
+        let overview = app.get_overview(1);
+        let budgets = overview["budgets"].as_array().unwrap();
+
+        println!("stopped after {finished} new budgets");
+        let count = budgets.len() as u64;
+        assert!(
+            [finished, finished + 1].contains(&count),
+            "after {finished} new budgets there were {count}"
+        );
+        // Last added first, because they all have the same dates
+        for (budget, version) in budgets.iter().zip((0..count).rev()) {
+            assert!(is_version(budget, version), "version {version}: {budget}");
+        }
+
+        // The app must also still work
+        app.create_budget(budget_input(json!({}))).unwrap();
+    }
+}
+
+/// 005 FR-032
+#[test]
+fn an_edited_budget_is_fully_new_or_fully_old_when_the_app_is_stopped() {
+    for round in 0..ROUNDS {
+        let folder = TempDir::new().unwrap();
+        let finished =
+            make_changes_and_stop(folder.path(), running_time(round), Changes::EditedBudget);
+
+        let app = TestApp::open(folder.path());
+        let overview = app.get_overview(1);
+        let budgets = overview["budgets"].as_array().unwrap();
+
+        println!("stopped after {finished} edits of a budget");
+        assert_eq!(budgets.len(), 1);
+        assert!(
+            [finished, finished + 1]
+                .iter()
+                .any(|version| is_version(&budgets[0], *version)),
+            "after {finished} edits the budget was {}",
+            budgets[0]
+        );
+
+        // The app must also still work
+        app.delete_budget(&budgets[0]["id"]).unwrap();
     }
 }

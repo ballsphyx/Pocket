@@ -1,8 +1,8 @@
 import { CONTROL_CLASSES, FieldFrame, type FieldProps } from "./FieldFrame";
 
 interface SelectFieldProps extends FieldProps {
-  /** Shown until something is chosen. */
-  placeholder: string;
+  /** Shown until something is chosen. Left out when something always is. */
+  placeholder?: string;
   options: { key: string; label: string }[];
   /** The chosen option's key, or null for none. */
   value: string | null;
@@ -24,9 +24,9 @@ export function SelectField({
             {...controlAttributes}
             value={value ?? ""}
             onChange={(event) => onChange(event.target.value || null)}
-            className={`${CONTROL_CLASSES} appearance-none truncate pr-10`}
+            className={`${CONTROL_CLASSES} appearance-none truncate pr-9`}
           >
-            <option value="">{placeholder}</option>
+            {placeholder !== undefined && <option value="">{placeholder}</option>}
             {options.map(({ key, label }) => (
               <option key={key} value={key}>
                 {label}

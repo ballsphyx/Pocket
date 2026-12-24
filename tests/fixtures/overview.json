@@ -82,5 +82,60 @@
       "occurredAt": "2026-12-23T18:30"
     }
   ],
-  "balanceCentavos": 198750
+  "balanceCentavos": 198750,
+  "today": "2026-12-24",
+  "budgets": [
+    {
+      "id": 1,
+      "name": "December",
+      "startDate": "2026-12-01",
+      "endDate": "2026-12-31",
+      "dayCount": 31,
+      "status": "current",
+      "daysLeft": 8,
+      "expectedIncomeCentavos": 2000000,
+      "plannedCentavos": 600000,
+      "receivedCentavos": 200000,
+      "spentCentavos": 1250,
+      "notPlannedCentavos": 0,
+      "remainingCentavos": 1998750,
+      "plannedExpenses": [
+        {
+          "category": "food",
+          "plannedCentavos": 600000,
+          "spentCentavos": 1250,
+          "leftCentavos": 598750
+        }
+      ],
+      "mostUsedCategories": [
+        "food"
+      ],
+      "nextRange": {
+        "startDate": "2027-01-01",
+        "endDate": "2027-01-31"
+      }
+    }
+  ],
+  "budgetPresets": [
+    {
+      "key": "week",
+      "startDate": "2026-12-24",
+      "endDate": "2026-12-30"
+    },
+    {
+      "key": "halfMonth",
+      "startDate": "2026-12-24",
+      "endDate": "2027-01-07"
+    },
+    {
+      "key": "month",
+      "startDate": "2026-12-24",
+      "endDate": "2027-01-23"
+    },
+    {
+      "key": "year",
+      "startDate": "2026-12-24",
+      "endDate": "2027-12-23"
+    }
+  ]
 }

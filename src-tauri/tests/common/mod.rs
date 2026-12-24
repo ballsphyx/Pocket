@@ -4,6 +4,7 @@
 #![allow(dead_code)]
 
 use std::path::Path;
+use std::process::Command;
 
 use pocket_lib::database::Database;
 use rusqlite::{Connection, params};
@@ -141,6 +142,22 @@ impl TestApp {
         self.call("delete_entry", json!({ "id": id }))
     }
 
+    pub fn create_budget(&self, input: Value) -> Result<Value, Value> {
+        self.call("create_budget", json!({ "input": input }))
+    }
+
+    pub fn update_budget(&self, id: &Value, input: Value) -> Result<Value, Value> {
+        self.call("update_budget", json!({ "id": id, "input": input }))
+    }
+
+    pub fn delete_budget(&self, id: &Value) -> Result<Value, Value> {
+        self.call("delete_budget", json!({ "id": id }))
+    }
+
+    pub fn preview_budget(&self, input: Value) -> Result<Value, Value> {
+        self.call("preview_budget", json!({ "input": input }))
+    }
+
     pub fn get_overview(&self, limit: u32) -> Value {
         self.call("get_overview", json!({ "limit": limit }))
             .unwrap()
@@ -216,6 +233,83 @@ pub fn insert_income(data_folder: &Path, account_id: i64, amount_centavos: i64) 
             params![amount_centavos, account_id],
         )
         .unwrap();
+}
+
+/// A small generator (xorshift64), so that a failing run can be repeated.
+pub struct Random(pub u64);
+
+impl Random {
+    pub fn below(&mut self, limit: u64) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0 % limit
+    }
+
+    pub fn pick<'a, T>(&mut self, values: &'a [T]) -> &'a T {
+        &values[self.below(values.len() as u64) as usize]
+    }
+}
+
+/// The form's values for a budget of ₱20,000.00 in December 2026, with some of them replaced.
+pub fn budget_input(replacements: Value) -> Value {
+    let mut input = json!({
+        "name": "December",
+        "startDate": "2026-12-01",
+        "endDate": "2026-12-31",
+        "expectedIncome": "20,000",
+        "plannedExpenses": [
+            { "category": "food", "amount": "6,000" },
+            { "category": "transport", "amount": "2,000" },
+        ],
+    });
+    for (field, value) in replacements.as_object().unwrap() {
+        input[field] = value.clone();
+    }
+    input
+}
+
+/// Runs a test of the same file in a second process, and returns everything that it wrote.
+pub fn read_output_of(test_name: &str) -> String {
+    let output = Command::new(std::env::current_exe().unwrap())
+        .args([test_name, "--exact", "--nocapture"])
+        .output()
+        .unwrap();
+    let text = [output.stdout, output.stderr]
+        .map(|bytes| String::from_utf8(bytes).unwrap())
+        .concat();
+    assert!(text.contains("1 passed"), "{text}");
+    text
+}
+
+/// Adds a budget straight to the database, and returns its ID. `planned` has the centavos for each category.
+pub fn insert_budget(
+    data_folder: &Path,
+    (start_date, end_date): (&str, &str),
+    expected_income_centavos: i64,
+    planned: &[(&str, i64)],
+) -> i64 {
+    let mut connection = Connection::open(data_folder.join("pocket.db")).unwrap();
+    let transaction = connection.transaction().unwrap();
+    transaction
+        .execute(
+            "INSERT INTO budgets (name, start_date, end_date, expected_income_centavos)
+             VALUES ('December', ?1, ?2, ?3)",
+            params![start_date, end_date, expected_income_centavos],
+        )
+        .unwrap();
+    let id = transaction.last_insert_rowid();
+    for (category, amount_centavos) in planned {
+        transaction
+            .execute(
+                "INSERT INTO planned_expenses (budget_id, category, amount_centavos)
+                 VALUES (?1, ?2, ?3)",
+                params![id, category, amount_centavos],
+            )
+            .unwrap();
+    }
+    transaction.commit().unwrap();
+    id
 }
 
 /// Adds a balance adjustment straight to the database, and returns its ID.

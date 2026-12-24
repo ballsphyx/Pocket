@@ -1,12 +1,7 @@
-import { type Ref, useId, useImperativeHandle, useRef, useState } from "react";
+import { type Ref, useImperativeHandle, useRef } from "react";
 import { Button } from "./Button";
-import { CONTROL_CLASSES, FieldLabel, useFieldNotes } from "./FieldFrame";
-
-/**
- * Sent instead of a half-filled value. A browser reports a half-filled field as empty, which would
- * silently save the current time. Rust rejects this text, together with every other invalid field.
- */
-const INCOMPLETE = "incomplete";
+import { DateField, type DateFieldHandle } from "./DateField";
+import { useFieldNotes } from "./FieldFrame";
 
 export interface DateTimeValue {
   /** `YYYY-MM-DD`, or "" for none. */
@@ -30,10 +25,7 @@ interface DateTimeFieldProps {
   ref: Ref<DateTimeFieldHandle>;
 }
 
-/**
- * A date and a time that belong together. The browser's own fields hold the values, because only
- * they know when one is half filled.
- */
+/** A date and a time that belong together. */
 export function DateTimeField({
   initialValue = NO_VALUE,
   onChange,
@@ -41,39 +33,27 @@ export function DateTimeField({
   error,
   ref,
 }: DateTimeFieldProps) {
-  // Only a new field is sure to be empty: setting "" leaves half-filled parts in place
-  const [start, setStart] = useState({ version: 0, value: initialValue });
-  const date = useRef<HTMLInputElement>(null);
-  const time = useRef<HTMLInputElement>(null);
+  const date = useRef<DateFieldHandle>(null);
+  const time = useRef<DateFieldHandle>(null);
   const { describedBy, notes } = useFieldNotes({ hint, error });
 
-  function clear() {
-    setStart(({ version }) => ({ version: version + 1, value: NO_VALUE }));
-  }
-
   useImperativeHandle(ref, () => ({
-    read: () => ({ date: readControl(date.current), time: readControl(time.current) }),
+    read: () => ({ date: date.current?.read() ?? "", time: time.current?.read() ?? "" }),
   }));
 
-  const sharedProps = { onChange, isInvalid: error !== undefined, describedBy };
+  const sharedProps = { onChange, sharedNotes: { isInvalid: error !== undefined, describedBy } };
 
   return (
     <fieldset className="flex min-w-0 flex-col gap-1">
       <legend className="sr-only">Date and time</legend>
-      <div key={start.version} className="grid grid-cols-2 gap-3">
-        <NativeField
-          {...sharedProps}
-          ref={date}
-          label="Date"
-          type="date"
-          initialValue={start.value.date}
-        />
-        <NativeField
+      <div className="grid grid-cols-2 gap-3">
+        <DateField {...sharedProps} ref={date} label="Date" initialValue={initialValue.date} />
+        <DateField
           {...sharedProps}
           ref={time}
           label="Time"
           type="time"
-          initialValue={start.value.time}
+          initialValue={initialValue.time}
         />
       </div>
       {notes}
@@ -81,7 +61,8 @@ export function DateTimeField({
         <Button
           variant="quiet"
           onClick={() => {
-            clear();
+            date.current?.write("");
+            time.current?.write("");
             onChange();
           }}
         >
@@ -90,51 +71,4 @@ export function DateTimeField({
       </div>
     </fieldset>
   );
-}
-
-interface NativeFieldProps {
-  label: string;
-  type: "date" | "time";
-  initialValue: string;
-  onChange: () => void;
-  isInvalid: boolean;
-  describedBy: string | undefined;
-  ref: Ref<HTMLInputElement>;
-}
-
-function NativeField({
-  label,
-  type,
-  initialValue,
-  onChange,
-  isInvalid,
-  describedBy,
-  ref,
-}: NativeFieldProps) {
-  const [isEmpty, setIsEmpty] = useState(initialValue === "");
-  const id = useId();
-
-  return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <FieldLabel htmlFor={id} text={label} />
-      <input
-        ref={ref}
-        id={id}
-        type={type}
-        defaultValue={initialValue}
-        onChange={(event) => {
-          setIsEmpty(event.target.value === "");
-          onChange();
-        }}
-        aria-invalid={isInvalid}
-        aria-describedby={describedBy}
-        data-empty={isEmpty || undefined}
-        className={CONTROL_CLASSES}
-      />
-    </div>
-  );
-}
-
-function readControl(control: HTMLInputElement | null): string {
-  return control?.validity.badInput ? INCOMPLETE : (control?.value ?? "");
 }

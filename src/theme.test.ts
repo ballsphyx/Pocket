@@ -125,6 +125,15 @@ describe("the theme", () => {
     }
   });
 
+  it("keeps the filled part of a bar visible on its track", () => {
+    for (const surface of [page, panel]) {
+      const track = stack(surface(), "control-hover");
+      for (const color of ["ink", "danger"]) {
+        expect(calculateContrast(readColor(color), track), color).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+
   it("keeps a choice that cannot be used recognizable", () => {
     const field = stack(dialog(), "field");
     const [red, green, blue] = readColor("faded");

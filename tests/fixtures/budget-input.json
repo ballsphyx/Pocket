@@ -1,0 +1,16 @@
+{
+  "name": "Christmas trip",
+  "startDate": "2026-12-20",
+  "endDate": "2027-01-05",
+  "expectedIncome": "20,000.00",
+  "plannedExpenses": [
+    {
+      "category": "transport",
+      "amount": "2,000"
+    },
+    {
+      "category": null,
+      "amount": "6,000.50"
+    }
+  ]
+}

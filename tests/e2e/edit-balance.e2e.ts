@@ -178,7 +178,7 @@ describe("Balance adjustments", () => {
   });
 
   async function deleteEntryRow(position: number) {
-    await entryRow(position).$("button=Delete").click();
+    await entryRow(position).$('button[aria-label^="Delete "]').click();
     await dialog("Delete this balance adjustment?").waitForDisplayed();
     await button("Delete balance adjustment").click();
     await dialog("Delete this balance adjustment?").waitForExist({ reverse: true });
@@ -192,12 +192,12 @@ describe("Balance adjustments", () => {
     await expect(recentRow(1).$("button")).not.toExist();
     await openIncomeExpense();
     await expect(entryRow(1)).toHaveText(/Wallet\s*Balance adjustment\s*-₱150\.00/);
-    await expect(entryRow(1).$("button=Edit")).not.toExist();
-    await expect(entryRow(1).$("button=Delete")).toBeDisplayed();
+    await expect(entryRow(1).$('button[aria-label^="Edit "]')).not.toExist();
+    await expect(entryRow(1).$('button[aria-label^="Delete "]')).toBeDisplayed();
   });
 
   it("are undone by deleting them, after a question", async () => {
-    await entryRow(1).$("button=Delete").click();
+    await entryRow(1).$('button[aria-label^="Delete "]').click();
     await expect(dialog("Delete this balance adjustment?")).toHaveText(
       /Balance adjustment of -₱150\.00\s*Wallet/,
     );
@@ -219,7 +219,7 @@ describe("Balance adjustments", () => {
 
   it("keep their account from being deleted until they are", async () => {
     await editAccount(2, { balance: "80" });
-    await accountRow(2).$("button=Delete").click();
+    await accountRow(2).$('button[aria-label^="Delete "]').click();
     await expect(dialog("This account cannot be deleted.")).toHaveText(
       expect.stringContaining("GCash is used by 1 balance adjustment. Delete it first."),
     );
@@ -238,11 +238,11 @@ describe("Balance adjustments", () => {
 
     // With nothing left that uses it, the account can go
     await openIncomeExpense();
-    await entryRow(1).$("button=Delete").click();
+    await entryRow(1).$('button[aria-label^="Delete "]').click();
     await button("Delete entry").click();
     await dialog("Delete this entry?").waitForExist({ reverse: true });
     await openAccounts();
-    await accountRow(2).$("button=Delete").click();
+    await accountRow(2).$('button[aria-label^="Delete "]').click();
     await button("Delete account").click();
     await dialog("Delete this account?").waitForExist({ reverse: true });
     await expect(accountRow(2)).not.toExist();

@@ -46,8 +46,8 @@ No technical unknowns remain. These are the design choices, checked against the 
   - **Full bar, wide windows** (from 48rem, 768 pixels): a glass panel beside the page, 14rem wide and as
     high as the window.
   - **Icon strip, wide windows**: the same panel at 4rem, showing only icons with tooltips.
-  - **Narrow windows**: nothing until opened. Then the full bar slides in as floating glass over the page.
-    The page behind it is darkened with the backdrop color that dialogs use, and is `inert`.
+  - **Narrow windows**: nothing until opened. Then the bar slides in and covers the whole window. It is
+    solid, because the page would otherwise shine through behind its buttons. The page behind it is `inert`.
   - `matchMedia` with the same 48rem reports the window size. Two values are kept: whether the bar is
     expanded in wide windows (starts as yes) and whether it is open in narrow ones (starts as no, and
     returns to no when the window crosses that width).
@@ -89,7 +89,7 @@ No technical unknowns remain. These are the design choices, checked against the 
   top, as in `Theme_Sample.jpeg`. The button is called "Navigation bar" for screen readers and reports its
   state with `aria-expanded`. Its tooltip says what it will do.
 - **How**: Both are in a `<header>` that lies on the `<nav>` instead of inside it. In a narrow window, the
-  bar slides away from under them, so they stay in reach and keep their place and focus.
+  bar slides away from under them, so they stay in reach and keep their place, in the upper corners, and focus.
 - **Rationale**: The owner chose this after trying a separate header above the bar and the page. A screen
   reader name that also changed would announce the state twice.
 - **Alternatives considered**: A header above both (the first version; the bar and page did not fill the

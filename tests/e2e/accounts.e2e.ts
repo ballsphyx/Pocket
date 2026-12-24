@@ -161,7 +161,7 @@ describe("Accounts on the home page", () => {
       await expect(totalBalance()).toHaveText(/₱70\.00/);
 
       await openIncomeExpense();
-      await entryRow(1).$("button=Edit").click();
+      await entryRow(1).$('button[aria-label^="Edit "]').click();
       await field("Amount").setValue("45");
       await dialog("Edit entry").$("button=Save changes").click();
       await dialog("Edit entry").waitForExist({ reverse: true });
@@ -169,7 +169,7 @@ describe("Accounts on the home page", () => {
       await expect(accountCard(1)).toHaveText(/₱55\.00/);
 
       await openIncomeExpense();
-      await entryRow(1).$("button=Delete").click();
+      await entryRow(1).$('button[aria-label^="Delete "]').click();
       await dialog("Delete this entry?").$("button=Delete entry").click();
       await dialog("Delete this entry?").waitForExist({ reverse: true });
       await openHome();
@@ -302,7 +302,7 @@ describe("Correcting accounts", () => {
   });
 
   it("shows a new name everywhere, and changes no balance", async () => {
-    await accountRow(1).$("button=Edit").click();
+    await accountRow(1).$('button[aria-label^="Edit "]').click();
     await expect(field("Name")).toHaveValue("Gcsh");
     await field("Name").setValue("GCash");
     await button("Save changes").click();
@@ -322,7 +322,7 @@ describe("Correcting accounts", () => {
   });
 
   it("shows a new type everywhere", async () => {
-    await accountRow(1).$("button=Edit").click();
+    await accountRow(1).$('button[aria-label^="Edit "]').click();
     await dialog("Edit account").$("label=E-wallet").click();
     await button("Save changes").click();
     await dialog("Edit account").waitForExist({ reverse: true });
@@ -334,7 +334,7 @@ describe("Correcting accounts", () => {
   });
 
   it("asks before discarding changes, and then keeps the account", async () => {
-    await accountRow(1).$("button=Edit").click();
+    await accountRow(1).$('button[aria-label^="Edit "]').click();
     await field("Name").setValue("Other");
     expect(await isInReach(PAGE_BUTTON)).toEqual(OUT_OF_REACH);
     await pressEscape();
@@ -347,7 +347,7 @@ describe("Correcting accounts", () => {
   });
 
   it("explains what uses an account instead of deleting it", async () => {
-    await accountRow(1).$("button=Delete").click();
+    await accountRow(1).$('button[aria-label^="Delete "]').click();
 
     await expect(dialog("This account cannot be deleted.")).toHaveText(
       expect.stringContaining(
@@ -366,7 +366,7 @@ describe("Correcting accounts", () => {
     await expect(accountCards()).toBeElementsArrayOfSize(4);
     await openAccounts();
 
-    await accountRow(3).$("button=Delete").click();
+    await accountRow(3).$('button[aria-label^="Delete "]').click();
     await expect(dialog("Delete this account?")).toHaveText(/Maya\s*E-wallet/);
     expect(await isInReach(PAGE_BUTTON)).toEqual(OUT_OF_REACH);
     await button("Delete account").click();
@@ -383,18 +383,18 @@ describe("Correcting accounts", () => {
 
   it("deletes an account once its entries and transfers are moved or deleted", async () => {
     await openIncomeExpense();
-    await entryRow(3).$("button=Delete").click();
+    await entryRow(3).$('button[aria-label^="Delete "]').click();
     await button("Delete transfer").click();
     await dialog("Delete this transfer?").waitForExist({ reverse: true });
     for (const position of [1, 2]) {
-      await entryRow(position).$("button=Edit").click();
+      await entryRow(position).$('button[aria-label^="Edit "]').click();
       await chooseOption("Account", "BPI");
       await button("Save changes").click();
       await dialog("Edit entry").waitForExist({ reverse: true });
     }
 
     await openAccounts();
-    await accountRow(1).$("button=Delete").click();
+    await accountRow(1).$('button[aria-label^="Delete "]').click();
     await button("Delete account").click();
     await dialog("Delete this account?").waitForExist({ reverse: true });
 

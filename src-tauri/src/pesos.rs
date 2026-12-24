@@ -1,5 +1,8 @@
 //! Reading and writing amounts of money, for entries and balances alike.
 
+/// The highest amount that users can enter.
+pub const MAX_AMOUNT_CENTAVOS: i64 = 99_999_999_999;
+
 /// Why a text is not an amount.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PesosError {
@@ -25,6 +28,19 @@ fn parse_digits(text: &str) -> Option<i64> {
     // "1,250" and "5" become "125050". With only digits left, parsing fails only on huge numbers
     let digits = format!("{}{decimals:0<2}", pesos.replace(',', ""));
     Some(digits.parse().unwrap_or(i64::MAX))
+}
+
+/// Reads the amount of an entry or a planned one, or says how to fix it.
+pub fn parse_amount(text: &str) -> Result<i64, &'static str> {
+    match parse_pesos(text) {
+        Err(PesosError::Missing) => Err("Enter an amount."),
+        Err(PesosError::WrongFormat) => {
+            Err("Enter an amount with only digits and up to two decimal places, such as 1,250.50.")
+        }
+        Ok(0) => Err("Enter an amount of more than zero."),
+        Ok(centavos @ 1..=MAX_AMOUNT_CENTAVOS) => Ok(centavos),
+        Ok(_) => Err("Enter an amount of ₱999,999,999.99 or less."),
+    }
 }
 
 /// Reads pesos like `parse_pesos`, but also with a minus sign.
@@ -96,6 +112,28 @@ mod tests {
             "-5", "₱5", "12.", ".50", "12.505", "20,00", "1,,000", "1 000", "١٢",
         ] {
             assert_eq!(parse_pesos(text), Err(PesosError::WrongFormat), "{text:?}");
+        }
+    }
+
+    #[test]
+    fn an_amount_is_at_least_a_centavo_and_not_too_large() {
+        for (text, expected) in [
+            ("0.01", Ok(1)),
+            ("999,999,999.99", Ok(MAX_AMOUNT_CENTAVOS)),
+            ("", Err("Enter an amount.")),
+            ("0", Err("Enter an amount of more than zero.")),
+            (
+                "1,000,000,000",
+                Err("Enter an amount of ₱999,999,999.99 or less."),
+            ),
+            (
+                "-5",
+                Err(
+                    "Enter an amount with only digits and up to two decimal places, such as 1,250.50.",
+                ),
+            ),
+        ] {
+            assert_eq!(parse_amount(text), expected, "{text:?}");
         }
     }
 

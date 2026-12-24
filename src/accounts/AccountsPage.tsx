@@ -49,7 +49,8 @@ export function AccountsPage({
               You have no accounts yet. Add one for your cash, each e-wallet, and each bank account.
             </p>
           ) : (
-            <ul className="divide-y divide-seam">
+            // The space at the end is for the tooltips of the last row
+            <ul className="divide-y divide-seam pb-4">
               {accounts.map((account) => (
                 <AccountRow
                   key={account.id}

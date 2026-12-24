@@ -5,9 +5,8 @@ use chrono::{Datelike, NaiveDateTime, TimeDelta, Timelike};
 use super::model::{Category, EntryDetails, EntryInput, EntryKind, EntryType, OCCURRED_AT_FORMAT};
 use crate::accounts::model::Account;
 use crate::error::{CommandError, Field, FieldError, keep_valid};
-use crate::pesos::{PesosError, format_pesos, parse_pesos};
+use crate::pesos::{format_pesos, parse_amount};
 
-const MAX_AMOUNT_CENTAVOS: i64 = 99_999_999_999;
 const MAX_NOTE_CHARACTERS: usize = 500;
 const EARLIEST_YEAR: i32 = 1900;
 
@@ -177,18 +176,6 @@ fn parse_transfer(
         .zip(account_id)
 }
 
-fn parse_amount(text: &str) -> Result<i64, &'static str> {
-    match parse_pesos(text) {
-        Err(PesosError::Missing) => Err("Enter an amount."),
-        Err(PesosError::WrongFormat) => {
-            Err("Enter an amount with only digits and up to two decimal places, such as 1,250.50.")
-        }
-        Ok(0) => Err("Enter an amount of more than zero."),
-        Ok(centavos @ 1..=MAX_AMOUNT_CENTAVOS) => Ok(centavos),
-        Ok(_) => Err("Enter an amount of ₱999,999,999.99 or less."),
-    }
-}
-
 fn parse_category(entry_type: EntryType, key: Option<&str>) -> Result<Category, &'static str> {
     key.and_then(|key| entry_type.find_category(key))
         .ok_or("Choose a category.")
@@ -247,6 +234,7 @@ mod tests {
 
     use super::*;
     use crate::accounts::model::{AccountType, describe_empty};
+    use crate::pesos::MAX_AMOUNT_CENTAVOS;
 
     /// 6:30 PM and 45.5 seconds on December 23, 2026
     fn now() -> NaiveDateTime {
@@ -571,6 +559,7 @@ mod tests {
                     Err(CommandError::Validation {
                         fields: vec![FieldError {
                             field: Field::EntryType,
+                            index: None,
                             message: "A transfer cannot be changed into income or an expense, \
                                       or the other way round."
                                 .to_owned(),

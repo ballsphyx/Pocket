@@ -48,13 +48,13 @@ POCKET_DATA_DIR=/path/to/an/empty/folder npm run tauri dev
 | 8 | Point at the button beside the Pocket name, then press it twice | A tooltip says what it will do. The bar shrinks smoothly to an icon and the page widens, then the bar returns. The button moves below the Pocket symbol and back. |
 | 9 | Collapse the bar, point at the Income/Expense icon, and choose it | A tooltip says "Income/Expense". The page opens, the icon turns solid white, and the bar stays collapsed. |
 | 10 | Point at the Pocket name | It gets a soft highlight and a tooltip that says "Go to home page" |
-| 11 | Narrow the window to 360 pixels | No bar or strip is shown, everything fits, and nothing scrolls sideways |
-| 12 | Open the bar, then close it with Escape, by pressing outside it, and with its button | The full bar slides over a dimmed page and closes each time |
+| 11 | Narrow the window to 360 pixels | No bar or strip is shown, its button is in the upper right corner, everything fits, and nothing scrolls sideways |
+| 12 | Open the bar, then close it with Escape and with its button | The bar slides in, covers the whole window, and closes each time |
 | 13 | Open the bar and choose the page that is already open | The bar closes and the page stays as it was |
 | 14 | Widen the window again | The icon strip is shown, as it was left in step 9 |
-| 15 | Do steps 2, 8, 9, and 12 with only the keyboard | Every step works, except pressing outside, with visible focus and tooltips |
+| 15 | Do steps 2, 8, 9, and 12 with only the keyboard | Every step works, with visible focus and tooltips |
 | 16 | Turn on reduced motion in the system and repeat steps 8 and 12 | The bar changes instantly |
-| 17 | Turn on reduced transparency in the system, where available, and repeat step 12 | The bar is solid |
+| 17 | Turn on reduced transparency in the system, where available, and repeat step 8 | The tooltips are solid |
 | 18 | Close and reopen the app in a wide window | Home page, with the full bar |
 | 19 | Log an expense with a note of about 500 characters, then return home | The note takes up 2 lines and ends with "…". On Income/Expense it is in full. |
 | 20 | With more than 100 entries, press "Show more" on Income/Expense, go home, and come back | The older entries are still listed, and the list starts at the top |

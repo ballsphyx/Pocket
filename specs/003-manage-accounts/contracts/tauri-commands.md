@@ -89,7 +89,7 @@ type CommandError =
 | `update_account` (new) | `{ id: number, input: AccountInput }`. Since [004](../../004-edit-account-balance/contracts/tauri-commands.md), `input` also has the balance. | `Account` | `validation`, `notFound`, `storage` |
 | `delete_account` (new) | `{ id: number }` | `null` | `inUse`, `notFound`, `storage` |
 | `create_entry`, `update_entry`, `delete_entry` | As before, also for transfers | As before | As before |
-| `list_categories`, `get_overview` | As before | As before | As before |
+| `list_categories`, `get_overview` | As before | As before. Since [005](../../005-plan-budgets/contracts/tauri-commands.md), `Overview` also has the budgets, the presets, and today's date. | As before |
 
 ## Messages
 
