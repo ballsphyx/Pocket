@@ -37,10 +37,10 @@ about 928 pixels with the full bar, and of 768 pixels with the strip.
 
 | Component | Behavior |
 |---|---|
-| `AccountCards` | The cards on the home page. Each shows the name, the type with its icon, and the balance. Only to look at. |
+| `AccountCards` | The cards on the home page. Each shows the name, the type with its icon, and the balance. Since [004](../../004-edit-account-balance/contracts/ui.md), each opens its account. |
 | `AccountsPage` | The list of accounts with "Add account" above it, or an invitation when there are none |
 | `AccountRow` | The type's icon, the name, the type as text, the balance, and Edit and Delete buttons |
-| `AccountFormDialog`, `AccountForm` | Titled "New account" or "Edit account". A name and a type. Asks before closing would lose changes. |
+| `AccountFormDialog`, `AccountForm` | Titled "New account" or "Edit account". A name and a type, and since [004](../../004-edit-account-balance/contracts/ui.md) also the balance when editing. Asks before closing would lose changes. |
 | `DeleteAccountDialog` | The question before deleting, or the explanation why the account cannot be deleted |
 | `ChoiceSwitch` | One of a few choices beside each other, the chosen one solid white. Used for the type of an entry and of an account. Can start with nothing chosen, show an error, and have a choice that cannot be used. |
 | `EntryForm` | Also has an account, or "From" and "To" for a transfer |

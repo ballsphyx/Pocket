@@ -1,0 +1,10 @@
+{
+  "id": 10,
+  "entryType": "adjustment",
+  "amountCentavos": -15000,
+  "category": null,
+  "accountId": 1,
+  "toAccountId": null,
+  "note": null,
+  "occurredAt": "2026-12-23T18:30"
+}

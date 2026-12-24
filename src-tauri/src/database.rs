@@ -65,6 +65,47 @@ const MIGRATION_STEPS: &[M<'_>] = &[
     ALTER TABLE new_entries RENAME TO entries;
     CREATE INDEX entries_newest_first ON entries (occurred_at DESC, id DESC);",
     ),
+    // Balance adjustments, which have a difference of either sign and nothing else. The entries move to a
+    // new table again, for the same reason as before
+    M::up(
+        "CREATE TABLE new_entries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        entry_type TEXT NOT NULL
+            CHECK (entry_type IN ('income', 'expense', 'transfer', 'adjustment')),
+        amount_centavos INTEGER NOT NULL,
+        account_id INTEGER NOT NULL REFERENCES accounts (id),
+        to_account_id INTEGER REFERENCES accounts (id),
+        category TEXT,
+        note TEXT,
+        occurred_at TEXT NOT NULL,
+        CHECK (
+            CASE entry_type
+                WHEN 'adjustment' THEN amount_centavos <> 0
+                ELSE amount_centavos BETWEEN 1 AND 99999999999
+            END
+        ),
+        CHECK (
+            CASE entry_type
+                WHEN 'transfer' THEN
+                    to_account_id IS NOT NULL AND to_account_id <> account_id AND category IS NULL
+                WHEN 'adjustment' THEN
+                    to_account_id IS NULL AND category IS NULL AND note IS NULL
+                ELSE to_account_id IS NULL AND category IS NOT NULL
+            END
+        )
+    ) STRICT;
+    INSERT INTO new_entries
+        (id, entry_type, amount_centavos, account_id, to_account_id, category, note, occurred_at)
+        SELECT id, entry_type, amount_centavos, account_id, to_account_id, category, note, occurred_at
+        FROM entries;
+
+    DELETE FROM sqlite_sequence WHERE name = 'new_entries';
+    INSERT INTO sqlite_sequence (name, seq)
+        SELECT 'new_entries', seq FROM sqlite_sequence WHERE name = 'entries';
+    DROP TABLE entries;
+    ALTER TABLE new_entries RENAME TO entries;
+    CREATE INDEX entries_newest_first ON entries (occurred_at DESC, id DESC);",
+    ),
 ];
 const MIGRATIONS: Migrations<'_> = Migrations::from_slice(MIGRATION_STEPS);
 

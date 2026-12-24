@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { IncomeOrExpense, Transfer } from "../api/types";
-import { GCASH, WALLET } from "../test-helpers";
+import { ADJUSTMENT, GCASH, WALLET } from "../test-helpers";
 import { NotifiedAmount } from "./NotifiedAmount";
 
 const entry: IncomeOrExpense = {
@@ -39,6 +39,20 @@ describe("NotifiedAmount", () => {
 
     expect(screen.getByText("Income")).toBeVisible();
     expect(screen.getByText("₱12.50")).toHaveClass("text-income");
+  });
+
+  it.each([
+    [-15_000, "-₱150.00"],
+    [15_000, "+₱150.00"],
+  ])("shows a balance adjustment of %i with its sign and account, but no color", (amountCentavos, difference) => {
+    const { container } = render(
+      <NotifiedAmount entry={{ ...ADJUSTMENT, amountCentavos }} accounts={[WALLET, GCASH]} />,
+    );
+
+    expect(container).toHaveTextContent(`Balance adjustment ${difference} Wallet`);
+    const amount = screen.getByText(difference);
+    expect(amount).not.toHaveClass("text-danger");
+    expect(amount).not.toHaveClass("text-income");
   });
 
   it("shows a transfer without a color, with both accounts", () => {

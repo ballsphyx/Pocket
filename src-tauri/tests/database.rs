@@ -11,6 +11,7 @@ use tempfile::TempDir;
 /// The values of `insert_values`, for an expense in the first of the two accounts.
 const VALID_VALUES: &str = "'expense', 1250, 1, NULL, 'food', NULL, '2026-12-23T18:30'";
 const VALID_TRANSFER: &str = "'transfer', 1250, 1, 2, NULL, NULL, '2026-12-23T18:30'";
+const VALID_ADJUSTMENT: &str = "'adjustment', -1250, 1, NULL, NULL, NULL, '2026-12-23T18:30'";
 
 fn database_file(folder: &Path) -> PathBuf {
     folder.join("pocket.db")
@@ -98,6 +99,19 @@ fn the_table_accepts_the_smallest_and_largest_amounts() {
 }
 
 #[test]
+fn the_table_accepts_balance_adjustments_of_any_size_in_both_directions() {
+    let folder = TempDir::new().unwrap();
+    let database = create_database_with_accounts(folder.path());
+
+    for amount in ["1", "-1", "500000000000", "-500000000000"] {
+        let values = VALID_ADJUSTMENT.replace("-1250", amount);
+        database
+            .with_connection(|connection| Ok(insert_values(connection, &values)?))
+            .unwrap();
+    }
+}
+
+#[test]
 fn the_table_refuses_invalid_rows() {
     let folder = TempDir::new().unwrap();
     let database = create_database_with_accounts(folder.path());
@@ -174,6 +188,46 @@ fn the_table_refuses_invalid_rows() {
         (
             "a transfer with a category",
             "'transfer', 1250, 1, 2, 'food', NULL, '2026-12-23T18:30'",
+        ),
+        (
+            "income of zero",
+            "'income', 0, 1, NULL, 'salary', NULL, '2026-12-23T18:30'",
+        ),
+        (
+            "a negative transfer",
+            "'transfer', -1, 1, 2, NULL, NULL, '2026-12-23T18:30'",
+        ),
+        (
+            "a transfer that is too large",
+            "'transfer', 100000000000, 1, 2, NULL, NULL, '2026-12-23T18:30'",
+        ),
+        (
+            "an adjustment of zero",
+            "'adjustment', 0, 1, NULL, NULL, NULL, '2026-12-23T18:30'",
+        ),
+        (
+            "an adjustment without an amount",
+            "'adjustment', NULL, 1, NULL, NULL, NULL, '2026-12-23T18:30'",
+        ),
+        (
+            "an adjustment without an account",
+            "'adjustment', 1250, NULL, NULL, NULL, NULL, '2026-12-23T18:30'",
+        ),
+        (
+            "an adjustment of an account that does not exist",
+            "'adjustment', 1250, 3, NULL, NULL, NULL, '2026-12-23T18:30'",
+        ),
+        (
+            "an adjustment with a second account",
+            "'adjustment', 1250, 1, 2, NULL, NULL, '2026-12-23T18:30'",
+        ),
+        (
+            "an adjustment with a category",
+            "'adjustment', 1250, 1, NULL, 'other', NULL, '2026-12-23T18:30'",
+        ),
+        (
+            "an adjustment with a note",
+            "'adjustment', 1250, 1, NULL, NULL, 'Lost', '2026-12-23T18:30'",
         ),
     ];
     for (reason, values) in invalid_rows {

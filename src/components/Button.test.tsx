@@ -53,6 +53,37 @@ describe("Button", () => {
     expect(onSubmit).toHaveBeenCalledOnce();
   });
 
+  it("is a whole card of glass, without the look of a control", () => {
+    render(<Button variant="card">Wallet</Button>);
+
+    const button = screen.getByRole("button", { name: "Wallet" });
+    expect(button).toHaveClass("glass", "rounded-panel", "p-4", "text-left");
+    // The text of a card has its own weight, and a class for the same property twice would be unclear
+    for (const name of ["font-medium", "rounded-control", "py-2", "bg-ink"]) {
+      expect(button).not.toHaveClass(name);
+    }
+  });
+
+  it.each(["primary", "secondary", "danger", "quiet", "icon", "page", "brand"] as const)(
+    "has the shape and text of every control as a %s button",
+    (variant) => {
+      render(
+        <Button variant={variant} accessibleName="Name">
+          Name
+        </Button>,
+      );
+
+      expect(screen.getByRole("button")).toHaveClass(
+        "min-h-10",
+        "rounded-control",
+        "py-2",
+        "font-medium",
+        "disabled:cursor-not-allowed",
+        "disabled:opacity-60",
+      );
+    },
+  );
+
   it.each(["page", "brand"] as const)("is quiet as a %s button", (variant) => {
     render(<Button variant={variant}>Income/Expense</Button>);
 

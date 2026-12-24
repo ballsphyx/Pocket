@@ -3,9 +3,9 @@
 use chrono::Local;
 use tauri::State;
 
-use crate::accounts::model::{Account, AccountInput};
+use crate::accounts::model::{Account, AccountEdit, AccountInput};
 use crate::accounts::repository as accounts;
-use crate::accounts::validation::validate_account_input;
+use crate::accounts::validation::{validate_account_edit, validate_account_input};
 use crate::database::Database;
 use crate::entries::model::{Categories, Entry, EntryInput};
 use crate::entries::repository::{self as entries, Overview};
@@ -29,7 +29,7 @@ pub fn create_account(
 ) -> Result<Account, CommandError> {
     database.with_connection(|connection| {
         accounts::insert_account(connection, |saved_accounts| {
-            validate_account_input(&input, saved_accounts, None)
+            validate_account_input(&input, saved_accounts)
         })
     })
 }
@@ -38,11 +38,12 @@ pub fn create_account(
 pub fn update_account(
     database: State<'_, Database>,
     id: i64,
-    input: AccountInput,
+    input: AccountEdit,
 ) -> Result<Account, CommandError> {
     database.with_connection(|connection| {
-        accounts::update_account(connection, id, |saved_accounts| {
-            validate_account_input(&input, saved_accounts, Some(id))
+        let now = Local::now().naive_local();
+        accounts::update_account(connection, id, now, |saved_accounts| {
+            validate_account_edit(&input, saved_accounts, id)
         })
     })
 }

@@ -123,6 +123,28 @@ export async function addAccount({ name, type }: AccountValues) {
   await dialog("New account").waitForExist({ reverse: true });
 }
 
+/** Opens the form for a listed account, counting from 1 for the one added first. */
+export async function openEditAccount(position: number) {
+  await accountRow(position).$("button=Edit").click();
+  await dialog("Edit account").waitForDisplayed();
+}
+
+/** Changes a listed account in its form, saves it, and waits until the form is gone. */
+export async function editAccount(
+  position: number,
+  { name, balance }: { name?: string; balance?: string },
+) {
+  await openEditAccount(position);
+  if (name !== undefined) {
+    await field("Name").setValue(name);
+  }
+  if (balance !== undefined) {
+    await field("Balance").setValue(balance);
+  }
+  await button("Save changes").click();
+  await dialog("Edit account").waitForExist({ reverse: true });
+}
+
 export async function openHome() {
   await pocketName().click();
   await $('section[aria-label="Recently added"]').waitForDisplayed();
@@ -214,6 +236,32 @@ export function readFocus() {
   }, NOTHING);
 }
 
+/** Whether all of what has focus is on screen, together with its outline. */
+export function isFocusFullyVisible() {
+  return browser.execute(() => {
+    const element = document.activeElement as HTMLElement;
+    const { outlineStyle, outlineWidth, outlineOffset } = getComputedStyle(element);
+    const reach = Math.max(
+      0,
+      Number.parseFloat(outlineWidth) + Number.parseFloat(outlineOffset),
+    );
+    const { left, right, top, bottom } = element.getBoundingClientRect();
+    let isInside = outlineStyle !== "none";
+    for (let around = element.parentElement; around; around = around.parentElement) {
+      if (getComputedStyle(around).overflowY !== "visible") {
+        const box = around.getBoundingClientRect();
+        isInside &&=
+          left - reach >= box.left &&
+          right + reach <= box.right &&
+          // Positions between two pixels are rounded
+          top - reach >= box.top - 1 &&
+          bottom + reach <= box.bottom + 1;
+      }
+    }
+    return isInside;
+  });
+}
+
 /** Presses Tab until something has focus, checking that focus can always be seen on the way. */
 export async function tabTo(name: string) {
   for (let presses = 0; presses < 40; presses += 1) {
@@ -230,24 +278,26 @@ export async function tabTo(name: string) {
 /** Resizes the window, and waits until the page has adapted to it. */
 export async function setWindowSize(width: number, height: number) {
   await browser.setWindowSize(width, height);
-  await browser.waitUntil(
-    () =>
-      browser.execute(
-        (expectedWidth, expectedHeight) => {
-          const page = document.querySelector("main");
+  let found = "";
+  try {
+    await browser.waitUntil(async () => {
+      const size = await browser.execute(() => {
+        const page = document.querySelector("main");
+        return {
+          width: window.innerWidth,
+          height: window.innerHeight,
           // The page only leaves space for a bar that is beside it
-          const isBarOverPage = page !== null && getComputedStyle(page).marginRight === "0px";
-          return (
-            window.innerWidth === expectedWidth &&
-            window.innerHeight === expectedHeight &&
-            isBarOverPage === window.innerWidth < 768
-          );
-        },
-        width,
-        height,
-      ),
-    { timeoutMsg: `The window did not become ${width} by ${height} pixels` },
-  );
+          isBarOverPage: page !== null && getComputedStyle(page).marginRight === "0px",
+        };
+      });
+      found = JSON.stringify(size);
+      return (
+        size.width === width && size.height === height && size.isBarOverPage === width < 768
+      );
+    });
+  } catch (cause) {
+    throw new Error(`The window did not become ${width} by ${height} pixels: ${found}`, { cause });
+  }
 }
 
 export function entryRows() {

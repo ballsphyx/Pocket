@@ -3,7 +3,7 @@ import { findAccountName } from "../accounts/describe-account";
 import type { Account, Categories, CommandError, Entry } from "../api/types";
 import { DeleteDialog } from "../components/DeleteDialog";
 import { formatDateTime } from "../format/date-time";
-import { describeEntry, findCategoryLabel } from "./describe-entry";
+import { describeEntry, findCategoryLabel, TYPE_NOUNS } from "./describe-entry";
 import { TransferAccounts } from "./TransferAccounts";
 
 interface DeleteEntryDialogProps {
@@ -16,7 +16,7 @@ interface DeleteEntryDialogProps {
   fallbackFocus: RefObject<HTMLElement | null>;
 }
 
-/** Asks before an entry or transfer is deleted. */
+/** Asks before an entry, transfer, or balance adjustment is deleted. */
 export function DeleteEntryDialog({
   entry,
   categories,
@@ -26,17 +26,19 @@ export function DeleteEntryDialog({
   fallbackFocus,
 }: DeleteEntryDialogProps) {
   const isTransfer = entry.entryType === "transfer";
+  const category =
+    isTransfer || entry.entryType === "adjustment" ? null : findCategoryLabel(categories, entry);
   const accountName = findAccountName(accounts, entry.accountId);
 
   return (
     <DeleteDialog
-      noun={isTransfer ? "transfer" : "entry"}
+      noun={TYPE_NOUNS[entry.entryType]}
       onDelete={onDelete}
       onClose={onClose}
       fallbackFocus={fallbackFocus}
     >
       <p className="font-semibold wrap-anywhere">{describeEntry(entry)}</p>
-      {!isTransfer && <p>{findCategoryLabel(categories, entry)}</p>}
+      {category !== null && <p>{category}</p>}
       <p className="wrap-anywhere">
         {isTransfer ? (
           <TransferAccounts

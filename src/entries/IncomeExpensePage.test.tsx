@@ -4,7 +4,7 @@ import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 import categories from "../../tests/fixtures/categories.json";
 import type { Entry } from "../api/types";
-import { WALLET } from "../test-helpers";
+import { ADJUSTMENT, WALLET } from "../test-helpers";
 import { IncomeExpensePage } from "./IncomeExpensePage";
 
 const lunch: Entry = {
@@ -61,6 +61,29 @@ describe("IncomeExpensePage", () => {
     expect(onEdit).toHaveBeenCalledExactlyOnceWith(lunch);
     expect(onDelete).toHaveBeenCalledExactlyOnceWith(lunch);
     expect(onShowMore).toHaveBeenCalledOnce();
+  });
+
+  it("lists a balance adjustment with only a button to delete it", async () => {
+    const onDelete = vi.fn();
+    renderPage({
+      onDelete,
+      state: {
+        status: "ready",
+        overview: {
+          accounts: [WALLET],
+          entries: [ADJUSTMENT],
+          hasMore: false,
+          recentlyAdded: [ADJUSTMENT],
+          balanceCentavos: 20_000,
+        },
+      },
+    });
+
+    expect(screen.getByRole("listitem")).toHaveTextContent("Balance adjustment -₱150.00");
+    expect(screen.queryByRole("button", { name: /^Edit/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /^Delete Balance adjustment/ }));
+
+    expect(onDelete).toHaveBeenCalledExactlyOnceWith(ADJUSTMENT);
   });
 
   it("does not show the balance", () => {

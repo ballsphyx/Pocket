@@ -9,6 +9,7 @@ mod commands;
 pub mod database;
 pub mod entries;
 pub mod error;
+mod pesos;
 
 /// Only builds that are never released can keep entries in another folder.
 const IS_DATA_FOLDER_OVERRIDE_ALLOWED: bool = cfg!(any(debug_assertions, feature = "e2e"));

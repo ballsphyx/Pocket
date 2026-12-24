@@ -11,13 +11,21 @@ import {
   updateAccount,
   updateEntry,
 } from "./api/commands";
-import type { Account, CommandError, CommandResult, Entry, Field } from "./api/types";
+import type {
+  Account,
+  CommandError,
+  CommandResult,
+  EditableEntry,
+  Entry,
+  Field,
+} from "./api/types";
 import { Notification, type NotificationContent } from "./components/Notification";
 import { DeleteEntryDialog } from "./entries/DeleteEntryDialog";
 import { EntryFormDialog } from "./entries/EntryFormDialog";
 import { IncomeExpensePage } from "./entries/IncomeExpensePage";
 import { NotifiedAmount } from "./entries/NotifiedAmount";
 import { useOverview } from "./entries/use-overview";
+import { formatPesos } from "./format/peso";
 import { HomePage } from "./home/HomePage";
 import { NavigationBar } from "./navigation/NavigationBar";
 import { PAGE_NAMES, type Page } from "./navigation/pages";
@@ -27,7 +35,8 @@ type OpenDialog =
   | { action: "addAccount" }
   | { action: "editAccount" | "deleteAccount"; account: Account }
   | { action: "log" }
-  | { action: "edit" | "delete"; entry: Entry };
+  | { action: "edit"; entry: EditableEntry }
+  | { action: "delete"; entry: Entry };
 
 /**
  * The page makes room for the bar by sliding, and leaves the same space free at its other side. While it
@@ -54,6 +63,8 @@ export function App() {
   const { categories, accounts, state, section, tryAgain, showMore, refresh, refreshAfterChange } =
     useOverview();
   const [page, setPage] = useState<Page>("home");
+  /** The account whose card opened the Accounts page. */
+  const [startAccountId, setStartAccountId] = useState<number | null>(null);
   const [openDialog, setOpenDialog] = useState<OpenDialog | null>(null);
   const [notification, setNotification] = useState<NotificationContent | null>(null);
 
@@ -61,9 +72,13 @@ export function App() {
   const isBarOverPage = navigationBar.form === "overPage";
   const headingId = useId();
   const pageArea = useRef<HTMLElement>(null);
+  const startRow = useRef<HTMLLIElement>(null);
 
   // These stay the same, so that the rows of the list are not drawn again when the bar moves
-  const askToEdit = useCallback((entry: Entry) => setOpenDialog({ action: "edit", entry }), []);
+  const askToEdit = useCallback(
+    (entry: EditableEntry) => setOpenDialog({ action: "edit", entry }),
+    [],
+  );
   const askToDelete = useCallback((entry: Entry) => setOpenDialog({ action: "delete", entry }), []);
 
   function choosePage(chosen: Page) {
@@ -74,9 +89,17 @@ export function App() {
     // Focus can only move to the new page once it is on screen and in reach
     flushSync(() => {
       setPage(chosen);
+      setStartAccountId(null);
       navigationBar.close();
     });
     pageArea.current?.focus({ preventScroll: true });
+  }
+
+  /** Opens the Accounts page with focus on one account, or on the page if that is gone. */
+  function openAccount({ id }: Account) {
+    choosePage("accounts");
+    flushSync(() => setStartAccountId(id));
+    startRow.current?.focus();
   }
 
   function notify(title: string, details: ReactNode) {
@@ -107,6 +130,15 @@ export function App() {
   const describeChangedEntry = (entry: Entry) => <NotifiedAmount entry={entry} accounts={accounts} />;
   const describeChangedAccount = ({ name }: Account) => (
     <span className="font-semibold">{name}</span>
+  );
+  /** Also shows the balance when it is another one than the form opened with. */
+  const describeEditedAccount = (saved: Account, shown: Account) => (
+    <>
+      {describeChangedAccount(saved)}{" "}
+      {saved.balanceCentavos !== shown.balanceCentavos && (
+        <span className="font-semibold tabular-nums">{formatPesos(saved.balanceCentavos)}</span>
+      )}
+    </>
   );
 
   return (
@@ -141,6 +173,7 @@ export function App() {
               state={state}
               section={section}
               onTryAgain={tryAgain}
+              onOpenAccount={openAccount}
               onGoToAccounts={() => choosePage("accounts")}
             />
           )}
@@ -161,6 +194,8 @@ export function App() {
             <AccountsPage
               state={state}
               section={section}
+              startAccountId={startAccountId}
+              startRow={startRow}
               onTryAgain={tryAgain}
               onAdd={() => setOpenDialog({ action: "addAccount" })}
               onEdit={(account) => setOpenDialog({ action: "editAccount", account })}
@@ -186,7 +221,7 @@ export function App() {
             finishChange(
               await updateAccount(openDialog.account.id, input),
               "Successfully updated",
-              describeChangedAccount,
+              (saved) => describeEditedAccount(saved, openDialog.account),
             )
           }
           onClose={() => setOpenDialog(null)}

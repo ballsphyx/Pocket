@@ -13,6 +13,7 @@
     { "field": "note", "message": "Shorten the note." },
     { "field": "dateTime", "message": "Enter both a date and a time." },
     { "field": "name", "message": "Enter a name." },
-    { "field": "accountType", "message": "Choose a type." }
+    { "field": "accountType", "message": "Choose a type." },
+    { "field": "accountBalance", "message": "Enter a balance." }
   ]
 }

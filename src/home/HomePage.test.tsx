@@ -4,7 +4,7 @@ import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 import categories from "../../tests/fixtures/categories.json";
 import type { Entry, Overview } from "../api/types";
-import { GCASH, WALLET } from "../test-helpers";
+import { ADJUSTMENT, GCASH, WALLET } from "../test-helpers";
 import { HomePage } from "./HomePage";
 
 const lunch: Entry = {
@@ -35,6 +35,7 @@ function renderPage(props: Partial<Parameters<typeof HomePage>[0]> = {}) {
       state={{ status: "loading" }}
       section={createRef<HTMLElement>()}
       onTryAgain={() => {}}
+      onOpenAccount={() => {}}
       onGoToAccounts={() => {}}
       {...props}
     />,
@@ -95,7 +96,39 @@ describe("HomePage", () => {
     renderOverview({ entries: [lunch], hasMore: true, recentlyAdded: [lunch] });
 
     expect(screen.getByText("Lunch")).toBeVisible();
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    const list = within(screen.getByRole("region", { name: "Recently added" }));
+    expect(list.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("shows balance adjustments in the order given, without a button", () => {
+    renderOverview({ recentlyAdded: [ADJUSTMENT, lunch] });
+
+    const list = within(screen.getByRole("region", { name: "Recently added" }));
+    const rows = list.getAllByRole("listitem");
+    expect(rows[0]).toHaveTextContent(/Wallet\s*Balance adjustment -₱150\.00/);
+    expect(rows[1]).toHaveTextContent("Lunch");
+    expect(list.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("passes on the account whose card is pressed", async () => {
+    const onOpenAccount = vi.fn();
+    const onGoToAccounts = vi.fn();
+    renderOverview({ accounts: [WALLET, GCASH] }, { onOpenAccount, onGoToAccounts });
+
+    await userEvent.click(screen.getByRole("button", { name: /^GCash/ }));
+
+    expect(onOpenAccount).toHaveBeenCalledExactlyOnceWith(GCASH);
+    expect(onGoToAccounts).not.toHaveBeenCalled();
+  });
+
+  it("has nothing to press or focus in the Total Balance", () => {
+    renderOverview({ accounts: [WALLET], balanceCentavos: 20_000 });
+
+    const total = screen.getByRole("region", { name: "Total Balance" });
+    expect(within(total).queryByRole("button")).not.toBeInTheDocument();
+    expect(within(total).queryByRole("textbox")).not.toBeInTheDocument();
+    expect(total).not.toHaveAttribute("tabindex");
+    expect(total.querySelector("[tabindex]")).toBeNull();
   });
 
   it("shortens notes", () => {

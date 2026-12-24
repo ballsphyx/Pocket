@@ -34,6 +34,8 @@ pub enum Field {
     DateTime,
     Name,
     AccountType,
+    /// The balance of an edited account.
+    AccountBalance,
 }
 
 impl From<rusqlite::Error> for CommandError {
@@ -92,6 +94,7 @@ mod tests {
                 field_error(Field::DateTime, "Enter both a date and a time."),
                 field_error(Field::Name, "Enter a name."),
                 field_error(Field::AccountType, "Choose a type."),
+                field_error(Field::AccountBalance, "Enter a balance."),
             ],
         };
 

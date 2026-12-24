@@ -22,6 +22,8 @@ function renderPage(props: Partial<Parameters<typeof AccountsPage>[0]> = {}) {
     <AccountsPage
       state={readyWith([WALLET, GCASH])}
       section={createRef<HTMLElement>()}
+      startAccountId={null}
+      startRow={createRef<HTMLLIElement>()}
       onTryAgain={() => {}}
       onAdd={() => {}}
       onEdit={() => {}}
@@ -39,6 +41,22 @@ function listMainActions() {
 }
 
 describe("AccountsPage", () => {
+  it.each([
+    { opened: "at an account", startAccountId: GCASH.id, focusable: ["GCash, E-wallet, ₱900.00"] },
+    { opened: "at one that is gone", startAccountId: 99, focusable: [] },
+    { opened: "in another way", startAccountId: null, focusable: [] },
+  ])("lets the row of only that account have focus when opened $opened", ({
+    startAccountId,
+    focusable,
+  }) => {
+    const startRow = createRef<HTMLLIElement>();
+    renderPage({ startAccountId, startRow });
+
+    const rows = screen.getAllByRole("listitem").filter((row) => row.hasAttribute("tabindex"));
+    expect(rows.map((row) => row.getAttribute("aria-label"))).toEqual(focusable);
+    expect(startRow.current).toBe(rows[0] ?? null);
+  });
+
   it("lists the accounts in the given order", () => {
     renderPage();
 

@@ -3,9 +3,8 @@ import type {
   Account,
   Categories,
   CommandError,
-  Entry,
+  EditableEntry,
   EntryInput,
-  EntryType,
   Field,
 } from "../api/types";
 import { AmountField } from "../components/AmountField";
@@ -34,13 +33,13 @@ const EMPTY_INPUT: EntryInput = {
 };
 
 /** A saved entry can only change between these. */
-const ENTRY_TYPES: EntryType[] = ["expense", "income"];
+const ENTRY_TYPES: EntryInput["entryType"][] = ["expense", "income"];
 
 interface EntryFormProps {
   categories: Categories;
   accounts: Account[];
   /** The entry to edit. Without one, the form is for a new entry. */
-  entry?: Entry;
+  entry?: EditableEntry;
   /** Saves the values, and returns the error if that fails. */
   onSave: (input: EntryInput) => Promise<CommandError | null>;
   /** Adds a "Cancel" button. */
@@ -95,7 +94,7 @@ export function EntryForm({ categories, accounts, entry, onSave, onCancel, ref }
   }
 
   /** The account stays, and becomes the one a transfer comes from or the other way round. */
-  function changeType(entryType: EntryType) {
+  function changeType(entryType: EntryInput["entryType"]) {
     changeValues("category", { entryType, category: null, toAccountId: null });
     if ((entryType === "transfer") !== isTransfer) {
       form.clearFieldMessages("account", "toAccount");
@@ -230,7 +229,7 @@ function readAccountKey(key: string | null): number | null {
 }
 
 /** What the form shows for a saved entry. */
-function readEntryInput(entry: Entry): EntryInput {
+function readEntryInput(entry: EditableEntry): EntryInput {
   const [date = "", time = ""] = entry.occurredAt.split("T");
   return {
     entryType: entry.entryType,

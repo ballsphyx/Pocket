@@ -3,11 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 import categories from "../../tests/fixtures/categories.json";
-import type { CommandError, Entry } from "../api/types";
+import type { CommandError, EditableEntry } from "../api/types";
 import { GCASH, pressEscape, WALLET } from "../test-helpers";
 import { EntryFormDialog } from "./EntryFormDialog";
 
-const lunch: Entry = {
+const lunch: EditableEntry = {
   id: 7,
   entryType: "expense",
   amountCentavos: 125_050,
@@ -262,7 +262,7 @@ describe("EntryFormDialog", () => {
   });
 
   describe("for a transfer", () => {
-    const topUp: Entry = {
+    const topUp: EditableEntry = {
       ...lunch,
       entryType: "transfer",
       category: null,

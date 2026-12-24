@@ -54,7 +54,7 @@ The arrangement of the home page and its cards does not change.
   goes to its "Edit" button.
 - If the account is no longer in the list, focus goes to the start of the page, as from the navigation bar.
 - "See more", "Go to Accounts", and the navigation bar do not move focus to an account.
-- A card gets lighter when it is pointed at. With keyboard focus, it has the same outline as every control.
+- A card and its edge get lighter when it is pointed at. With keyboard focus, it has the same outline as every control.
 - The edit form starts with focus on the name, like every form. After it closes, focus returns to "Edit".
 - The balance field has the same typing help as an amount: commas appear by themselves. A typed minus sign stays, so that
   saving can explain it.
@@ -83,5 +83,5 @@ How this feature meets the rules in [Designs/design.md](../../../Designs/design.
 | Most important content is most prominent | The Total Balance keeps the largest text. The cards look the same until they are pointed at. | Existing end-to-end check of text and card sizes |
 | At most one main action in each group | "Save changes" in the form. Cards are not solid white. | Integration tests |
 | Color only for meaning | Adjustments have no color. A negative balance stays red with a minus sign. | Component tests |
-| Shared glass styles | Cards keep `glass`, and get lighter with the shared hover color | Contrast in `theme.test.ts` |
+| Shared glass styles | Cards keep `glass`, and get lighter with a weaker hover color than controls, so that their gray text stays readable | Contrast in `theme.test.ts` |
 | Notifications | Same component, place, and time. An account shows its name; an adjustment has no color. | Integration tests |

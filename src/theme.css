@@ -26,6 +26,7 @@
 
   --color-control: rgb(255 255 255 / 7%);
   --color-control-hover: rgb(255 255 255 / 14%);
+  --color-card-hover: rgb(255 255 255 / 4%); /* less, because cards have secondary text */
   --color-field: rgb(0 0 0 / 35%);
   --color-outline: #999999; /* field borders */
   --color-seam: rgb(255 255 255 / 10%); /* dividers */

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import categories from "../../tests/fixtures/categories.json";
 import type { Entry } from "../api/types";
-import { GCASH, WALLET } from "../test-helpers";
+import { ADJUSTMENT, GCASH, WALLET } from "../test-helpers";
 import { EntryList } from "./EntryList";
 
 function createExpense(id: number, note: string): Entry {
@@ -77,6 +77,22 @@ describe("EntryList", () => {
     const rows = screen.getAllByRole("listitem");
     expect(rows).toHaveLength(3);
     expect(rows[1]).toHaveTextContent("GCash → Wallet");
+  });
+
+  it("shows a balance adjustment between entries, which can only be deleted", () => {
+    renderList({
+      entries: [
+        createExpense(12, "Third"),
+        { ...ADJUSTMENT, accountId: 2 },
+        createExpense(1, "First"),
+      ],
+    });
+
+    const rows = screen.getAllByRole("listitem");
+    expect(rows).toHaveLength(3);
+    expect(rows[1]).toHaveTextContent(/^GCash\s*Balance adjustment -₱150\.00/);
+    expect(screen.getAllByRole("button", { name: /^Edit/ })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: /^Delete/ })).toHaveLength(3);
   });
 
   it("shows the message of its page when there are no entries", () => {

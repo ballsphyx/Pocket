@@ -127,6 +127,19 @@ fn each_change_is_shown_within_a_second() {
         change_and_refresh(&app, "delete a transfer", || app.delete_entry(&saved["id"]));
     assert_eq!(first_balances(&overview), [first, from, to]);
 
+    let (_, overview) = change_and_refresh(&app, "change a balance", || {
+        app.edit_account(&json!(FROM), "Account 2", "bank", "5", from)
+    });
+    assert_eq!(first_balances(&overview), [first, 500, to]);
+    assert_eq!(overview["balanceCentavos"], total - from + 500);
+    let adjustment = &overview["recentlyAdded"][0];
+    assert_eq!(adjustment["entryType"], "adjustment");
+    let (_, overview) = change_and_refresh(&app, "delete a balance adjustment", || {
+        app.delete_entry(&adjustment["id"])
+    });
+    assert_eq!(first_balances(&overview), [first, from, to]);
+    assert_eq!(overview["balanceCentavos"], total);
+
     let (account, overview) =
         change_and_refresh(&app, "add an account", || app.create_account("New", "cash"));
     assert_eq!(overview["accounts"][ACCOUNT_COUNT], account);

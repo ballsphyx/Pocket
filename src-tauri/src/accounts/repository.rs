@@ -1,10 +1,15 @@
 //! Reading and changing saved accounts.
 
+use chrono::NaiveDateTime;
 use rusqlite::{Connection, Row, TransactionBehavior, params};
 
-use super::model::{Account, AccountDetails, AccountType, describe_empty, describe_use};
+use super::model::{
+    Account, AccountChanges, AccountDetails, AccountType, describe_empty, describe_use,
+};
 use super::validation::make_name_key;
 use crate::database::read_known_text;
+use crate::entries::model::{EntryDetails, EntryKind};
+use crate::entries::repository::add_entry;
 use crate::error::CommandError;
 
 /// Saves the account that `create` makes. It is given the accounts as they are at that moment.
@@ -31,23 +36,43 @@ pub fn insert_account(
     })
 }
 
-/// Replaces the name and type of a saved account with what `revise` makes. It is given all accounts as they
-/// are at that moment. An error leaves the account unchanged.
+/// Changes a saved account to what `revise` makes. It is given all accounts as they are at that moment. A new
+/// balance is recorded as an adjustment of the saved one, at the time `now`. An error leaves everything
+/// unchanged.
 pub fn update_account(
     connection: &mut Connection,
     id: i64,
-    revise: impl FnOnce(&[Account]) -> Result<AccountDetails, CommandError>,
+    now: NaiveDateTime,
+    revise: impl FnOnce(&[Account]) -> Result<AccountChanges, CommandError>,
 ) -> Result<Account, CommandError> {
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let accounts = read_accounts(&transaction)?;
-    if accounts.iter().all(|account| account.id != id) {
-        return Err(account_not_found());
-    }
-    let AccountDetails { name, account_type } = revise(&accounts)?;
+    let saved_balance_centavos = accounts
+        .iter()
+        .find(|account| account.id == id)
+        .ok_or_else(account_not_found)?
+        .balance_centavos;
+    let AccountChanges {
+        details: AccountDetails { name, account_type },
+        new_balance_centavos,
+    } = revise(&accounts)?;
     transaction.execute(
         "UPDATE accounts SET name = ?2, name_key = ?3, account_type = ?4 WHERE id = ?1",
         params![id, name, make_name_key(&name), account_type.key()],
     )?;
+    let difference = new_balance_centavos.map_or(0, |centavos| centavos - saved_balance_centavos);
+    if difference != 0 {
+        add_entry(
+            &transaction,
+            EntryDetails {
+                kind: EntryKind::Adjustment,
+                amount_centavos: difference,
+                account_id: id,
+                note: None,
+                occurred_at: now,
+            },
+        )?;
+    }
     let edited = read_account_by_id(&transaction, id)?;
     transaction.commit()?;
     Ok(edited)
@@ -82,20 +107,23 @@ fn account_not_found() -> CommandError {
 pub fn read_accounts(connection: &Connection) -> Result<Vec<Account>, rusqlite::Error> {
     connection
         .prepare(
-            "WITH changes (account_id, centavos, is_transfer) AS (
+            "WITH changes (account_id, centavos, entry_type) AS (
                  SELECT account_id,
-                        CASE entry_type WHEN 'income' THEN amount_centavos ELSE -amount_centavos END,
-                        entry_type = 'transfer'
+                        CASE WHEN entry_type IN ('income', 'adjustment') THEN amount_centavos
+                             ELSE -amount_centavos
+                        END,
+                        entry_type
                  FROM entries
                  UNION ALL
-                 SELECT to_account_id, amount_centavos, TRUE
+                 SELECT to_account_id, amount_centavos, entry_type
                  FROM entries
                  WHERE entry_type = 'transfer'
              )
              SELECT id, name, account_type,
                     COALESCE(SUM(centavos), 0) AS balance_centavos,
-                    COUNT(*) FILTER (WHERE NOT is_transfer) AS entry_count,
-                    COUNT(*) FILTER (WHERE is_transfer) AS transfer_count
+                    COUNT(*) FILTER (WHERE entry_type IN ('income', 'expense')) AS entry_count,
+                    COUNT(*) FILTER (WHERE entry_type = 'transfer') AS transfer_count,
+                    COUNT(*) FILTER (WHERE entry_type = 'adjustment') AS adjustment_count
              FROM accounts LEFT JOIN changes ON changes.account_id = accounts.id
              GROUP BY id
              ORDER BY id",
@@ -111,7 +139,12 @@ fn read_account(row: &Row<'_>) -> Result<Account, rusqlite::Error> {
         id: row.get("id")?,
         account_type: read_known_text(row, "account_type", AccountType::from_key)?,
         balance_centavos,
-        in_use_message: describe_use(&name, row.get("entry_count")?, row.get("transfer_count")?),
+        in_use_message: describe_use(
+            &name,
+            row.get("entry_count")?,
+            row.get("transfer_count")?,
+            row.get("adjustment_count")?,
+        ),
         empty_message: describe_empty(balance_centavos),
         name,
     })

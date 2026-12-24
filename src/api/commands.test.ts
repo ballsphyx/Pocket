@@ -1,7 +1,9 @@
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import account from "../../tests/fixtures/account.json";
+import accountEditInput from "../../tests/fixtures/account-edit-input.json";
 import accountInput from "../../tests/fixtures/account-input.json";
+import adjustment from "../../tests/fixtures/adjustment.json";
 import categories from "../../tests/fixtures/categories.json";
 import entry from "../../tests/fixtures/entry.json";
 import entryInput from "../../tests/fixtures/entry-input.json";
@@ -15,7 +17,17 @@ import transfer from "../../tests/fixtures/transfer.json";
 import transferInput from "../../tests/fixtures/transfer-input.json";
 import validationError from "../../tests/fixtures/validation-error.json";
 import { runCommand } from "./commands";
-import type { Account, AccountInput, Categories, Entry, EntryInput, FieldError, Overview } from "./types";
+import type {
+  Account,
+  AccountEdit,
+  AccountInput,
+  BalanceAdjustment,
+  Categories,
+  Entry,
+  EntryInput,
+  FieldError,
+  Overview,
+} from "./types";
 
 afterEach(clearMocks);
 
@@ -70,6 +82,10 @@ describe("types shared with Rust", () => {
     expectTypeOf(entryWithoutNote).toExtend<AsRead<Entry>>();
     expectTypeOf<keyof typeof transfer>().toEqualTypeOf<keyof Entry>();
     expectTypeOf(transfer).toExtend<AsRead<Entry>>();
+    expectTypeOf<keyof typeof adjustment>().toEqualTypeOf<keyof Entry>();
+    expectTypeOf(adjustment).toExtend<AsRead<BalanceAdjustment>>();
+    expectTypeOf<BalanceAdjustment>().toExtend<Entry>();
+    expectTypeOf<"adjustment">().not.toExtend<EntryInput["entryType"]>();
     expectTypeOf(transferInput).toExtend<AsRead<EntryInput>>();
     expectTypeOf<keyof typeof entryInput>().toEqualTypeOf<keyof EntryInput>();
     expectTypeOf(entryInput).toExtend<AsRead<EntryInput>>();
@@ -80,7 +96,10 @@ describe("types shared with Rust", () => {
     expectTypeOf(account).toExtend<AsRead<Account>>();
     expectTypeOf<keyof typeof accountInput>().toEqualTypeOf<keyof AccountInput>();
     expectTypeOf(accountInput).toExtend<AsRead<AccountInput>>();
+    expectTypeOf<keyof typeof accountEditInput>().toEqualTypeOf<keyof AccountEdit>();
+    expectTypeOf(accountEditInput).toExtend<AsRead<AccountEdit>>();
     expectTypeOf(categories).toExtend<AsRead<Categories>>();
     expectTypeOf(validationError.fields).toExtend<AsRead<FieldError[]>>();
+    expectTypeOf<"accountBalance">().toExtend<FieldError["field"]>();
   });
 });

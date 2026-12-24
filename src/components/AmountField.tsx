@@ -8,6 +8,7 @@ import {
 import { CONTROL_CLASSES, FieldFrame, type FieldProps } from "./FieldFrame";
 
 interface AmountFieldProps extends FieldProps {
+  hint?: string;
   /** The amount as shown, without ₱. */
   value: string;
   onChange: (value: string) => void;

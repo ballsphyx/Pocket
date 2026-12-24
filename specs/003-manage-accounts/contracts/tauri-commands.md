@@ -86,7 +86,7 @@ type CommandError =
 | Command | Arguments | Returns | Errors |
 |---|---|---|---|
 | `create_account` (new) | `{ input: AccountInput }` | `Account` | `validation`, `storage` |
-| `update_account` (new) | `{ id: number, input: AccountInput }` | `Account` | `validation`, `notFound`, `storage` |
+| `update_account` (new) | `{ id: number, input: AccountInput }`. Since [004](../../004-edit-account-balance/contracts/tauri-commands.md), `input` also has the balance. | `Account` | `validation`, `notFound`, `storage` |
 | `delete_account` (new) | `{ id: number }` | `null` | `inUse`, `notFound`, `storage` |
 | `create_entry`, `update_entry`, `delete_entry` | As before, also for transfers | As before | As before |
 | `list_categories`, `get_overview` | As before | As before | As before |
@@ -112,8 +112,9 @@ type CommandError =
 | `notFound`, entry or transfer | This no longer exists. |
 | `storage`, when reading or changing fails | Your saved data could not be read or changed. Please try again. |
 
-The `inUse` message leaves out a count of 0, and says "1 entry" or "1 transfer" for one. An account named "GCash"
-is an example. The taken name is shown as it was saved.
+The `inUse` message leaves out a count of 0, and says "1 entry" or "1 transfer" for one. Since
+[004](../../004-edit-account-balance/contracts/tauri-commands.md#messages), it also counts balance adjustments. An
+account named "GCash" is an example. The taken name is shown as it was saved.
 
 The last two replace today's texts, which say "entry" and "entries". Once a row is gone, Rust cannot know whether it was an
 entry or a transfer, and `storage` can now also be about an account.

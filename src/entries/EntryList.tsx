@@ -1,5 +1,5 @@
 import { findAccountName } from "../accounts/describe-account";
-import type { Account, Categories, Entry } from "../api/types";
+import type { Account, Categories, EditableEntry, Entry } from "../api/types";
 import { Button } from "../components/Button";
 import { EntryRow } from "./EntryRow";
 
@@ -13,7 +13,7 @@ interface EntryListProps {
   /** Whether to offer more entries than those given. */
   hasMore?: boolean;
   onShowMore?: () => void;
-  onEdit?: (entry: Entry) => void;
+  onEdit?: (entry: EditableEntry) => void;
   onDelete?: (entry: Entry) => void;
 }
 

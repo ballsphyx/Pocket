@@ -20,8 +20,14 @@ pub fn describe_empty(balance_centavos: i64) -> Option<String> {
         .then(|| "This account is empty. Choose another one, or log income to it first.".to_owned())
 }
 
-/// Says how many entries and transfers use an account, or nothing if none do.
-pub fn describe_use(name: &str, entry_count: u32, transfer_count: u32) -> Option<String> {
+/// Says how many entries, transfers, and balance adjustments use an account and what to do about them, or
+/// nothing if none do.
+pub fn describe_use(
+    name: &str,
+    entry_count: u32,
+    transfer_count: u32,
+    adjustment_count: u32,
+) -> Option<String> {
     let count = |number: u32, one: &str, many: &str| match number {
         0 => None,
         1 => Some(format!("1 {one}")),
@@ -30,17 +36,31 @@ pub fn describe_use(name: &str, entry_count: u32, transfer_count: u32) -> Option
     let uses: Vec<String> = [
         count(entry_count, "entry", "entries"),
         count(transfer_count, "transfer", "transfers"),
+        count(
+            adjustment_count,
+            "balance adjustment",
+            "balance adjustments",
+        ),
     ]
     .into_iter()
     .flatten()
     .collect();
+    let uses = match uses.as_slice() {
+        [] => return None,
+        [first, second, third] => format!("{first}, {second}, and {third}"),
+        one_or_two => one_or_two.join(" and "),
+    };
 
-    (!uses.is_empty()).then(|| {
-        format!(
-            "{name} is used by {}. Move them to another account or delete them first.",
-            uses.join(" and ")
-        )
-    })
+    // An adjustment belongs to its account, so it cannot be moved
+    let has_others = entry_count + transfer_count > 0;
+    let advice = match (has_others, adjustment_count) {
+        (_, 0) => "Move them to another account or delete them first.",
+        (false, 1) => "Delete it first.",
+        (false, _) => "Delete them first.",
+        (true, 1) => "Delete the balance adjustment, and move or delete the rest first.",
+        (true, _) => "Delete the balance adjustments, and move or delete the rest first.",
+    };
+    Some(format!("{name} is used by {uses}. {advice}"))
 }
 
 /// Everything about an account that users decide, already checked against every rule.
@@ -56,6 +76,26 @@ pub struct AccountDetails {
 pub struct AccountInput {
     pub name: String,
     pub account_type: Option<AccountType>,
+}
+
+/// The values of the form for a saved account, which also has its balance.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountEdit {
+    #[serde(flatten)]
+    pub account: AccountInput,
+    pub balance: String,
+    /// The balance that the form opened with. Only a different one is a change, so that a change from
+    /// another window is not undone by accident.
+    pub shown_balance_centavos: i64,
+}
+
+/// An edited account, already checked against every rule.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AccountChanges {
+    pub details: AccountDetails,
+    /// None when the user did not change it.
+    pub new_balance_centavos: Option<i64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -115,14 +155,60 @@ mod tests {
             (1, 1, "1 entry and 1 transfer"),
         ] {
             assert_eq!(
-                describe_use("GCash", entries, transfers),
+                describe_use("GCash", entries, transfers, 0),
                 Some(format!(
                     "GCash is used by {expected}. \
                      Move them to another account or delete them first."
                 ))
             );
         }
-        assert_eq!(describe_use("GCash", 0, 0), None);
+        assert_eq!(describe_use("GCash", 0, 0, 0), None);
+    }
+
+    #[test]
+    fn says_that_balance_adjustments_can_only_be_deleted() {
+        for (adjustments, expected) in [
+            (1, "1 balance adjustment. Delete it first."),
+            (2, "2 balance adjustments. Delete them first."),
+        ] {
+            assert_eq!(
+                describe_use("GCash", 0, 0, adjustments),
+                Some(format!("GCash is used by {expected}"))
+            );
+        }
+
+        for (entries, transfers, adjustments, uses, them) in [
+            (
+                3,
+                1,
+                2,
+                "3 entries, 1 transfer, and 2 balance adjustments",
+                "adjustments",
+            ),
+            (
+                1,
+                2,
+                1,
+                "1 entry, 2 transfers, and 1 balance adjustment",
+                "adjustment",
+            ),
+            (
+                3,
+                0,
+                2,
+                "3 entries and 2 balance adjustments",
+                "adjustments",
+            ),
+            (0, 1, 1, "1 transfer and 1 balance adjustment", "adjustment"),
+        ] {
+            assert_eq!(
+                describe_use("GCash", entries, transfers, adjustments),
+                Some(format!(
+                    "GCash is used by {uses}. \
+                     Delete the balance {them}, and move or delete the rest first."
+                ))
+            );
+        }
     }
 
     #[test]
@@ -147,7 +233,7 @@ mod tests {
             name: "GCash".to_owned(),
             account_type: AccountType::EWallet,
             balance_centavos: -3_000,
-            in_use_message: describe_use("GCash", 3, 1),
+            in_use_message: describe_use("GCash", 3, 1, 0),
             empty_message: describe_empty(-3_000),
         };
 
@@ -172,5 +258,25 @@ mod tests {
             }
         );
         assert_eq!(without_type.account_type, None);
+    }
+
+    #[test]
+    fn values_of_an_edited_account_are_read_from_the_shared_example() {
+        let edit: AccountEdit = serde_json::from_str(include_str!(
+            "../../../tests/fixtures/account-edit-input.json"
+        ))
+        .unwrap();
+
+        assert_eq!(
+            edit,
+            AccountEdit {
+                account: AccountInput {
+                    name: " GCash ".to_owned(),
+                    account_type: Some(AccountType::EWallet),
+                },
+                balance: "2,000.50".to_owned(),
+                shown_balance_centavos: -3_000,
+            }
+        );
     }
 }
