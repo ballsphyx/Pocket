@@ -8,6 +8,7 @@ import {
   startWithoutEntries,
 } from "./support/app";
 import {
+  accountCard,
   accountRow,
   accountRows,
   barButton,
@@ -16,12 +17,14 @@ import {
   chooseType,
   confirmation,
   dialog,
+  editAccount,
   entryRow,
   entryRows,
   field,
   logEntry,
   logTransfer,
   openAccounts,
+  openEditAccount,
   openHome,
   openIncomeExpense,
   openNewAccount,
@@ -146,11 +149,19 @@ describe("Accessibility", () => {
       const header = ["Pocket, go to home page", "Navigation bar"];
       await setWindowSize(1000, 760);
       await openHome();
-      expect(await listTabStops()).toEqual([...header, "Income/Expense", "Accounts", "Home"]);
+      expect(await listTabStops()).toEqual([
+        ...header,
+        "Home",
+        "Income/Expense",
+        "Accounts",
+        "Home",
+        "Wallet, Cash, ₱7.50, go to account",
+      ]);
 
       await openIncomeExpense();
-      expect((await listTabStops()).slice(0, 5)).toEqual([
+      expect((await listTabStops()).slice(0, 6)).toEqual([
         ...header,
+        "Home",
         "Income/Expense",
         "Accounts",
         "Log entry",
@@ -159,6 +170,7 @@ describe("Accessibility", () => {
       await openAccounts();
       expect(await listTabStops()).toEqual([
         ...header,
+        "Home",
         "Income/Expense",
         "Accounts",
         "Add account",
@@ -168,10 +180,14 @@ describe("Accessibility", () => {
 
       await setWindowSize(360, 640);
       await openHome();
-      expect(await listTabStops()).toEqual([...header, "Home"]);
+      expect(await listTabStops()).toEqual([
+        ...header,
+        "Home",
+        "Wallet, Cash, ₱7.50, go to account",
+      ]);
 
       await barButton().click();
-      expect(await listTabStops()).toEqual([...header, "Income/Expense", "Accounts"]);
+      expect(await listTabStops()).toEqual([...header, "Home", "Income/Expense", "Accounts"]);
       await barButton().click();
     });
 
@@ -192,8 +208,8 @@ describe("Accessibility", () => {
         await setWindowSize(width, 640);
         await openHome();
         const { balance, balanceLabel, heading, category, note, dateTime } = await readTextLooks({
-          balance: 'section[aria-label="Total Balance"] p:last-child',
-          balanceLabel: 'section[aria-label="Total Balance"] p:first-child',
+          balance: 'section[aria-label="Total Balance"] > :last-child',
+          balanceLabel: 'section[aria-label="Total Balance"] > :first-child',
           heading: "h2",
           category: "li p",
           note: "li p.whitespace-pre-line",
@@ -222,7 +238,7 @@ describe("Accessibility", () => {
         await setWindowSize(width, 760);
         await openHome();
         for (const [open, expected] of [
-          [openHome, []],
+          [openHome, ["Home"]],
           [openIncomeExpense, ["Income/Expense"]],
           [openAccounts, ["Accounts"]],
         ] as const) {
@@ -284,6 +300,7 @@ describe("Accessibility", () => {
       expect(await listTabStops()).toEqual([
         "Pocket, go to home page",
         "Navigation bar",
+        "Home",
         "Income/Expense",
         "Accounts",
         "Home",
@@ -342,6 +359,34 @@ describe("Accessibility", () => {
       await expectNoProblems("Delete this account?");
       await pressEscape();
       await dialog("Delete this account?").waitForExist({ reverse: true });
+    });
+
+    it("are met by cards, an account with focus, and everything about balance adjustments", async () => {
+      await openHome();
+      await pointAt('main ul[aria-label="Accounts"] button');
+      expect(await findAccessibilityProblems()).toEqual(NO_PROBLEMS);
+      await accountCard(2).$("button").click();
+      await expect(accountRow(2)).toBeFocused();
+      expect(await findAccessibilityProblems()).toEqual(NO_PROBLEMS);
+
+      await openEditAccount(2);
+      await field("Balance").setValue("-50");
+      await button("Save changes").click();
+      await expect($("p=The balance cannot be negative. Enter ₱0.00 or more.")).toBeDisplayed();
+      expect(await findAccessibilityProblems()).toEqual(NO_PROBLEMS);
+      await pressEscape();
+      await button("Discard changes").click();
+      await dialog("Edit account").waitForExist({ reverse: true });
+
+      await editAccount(2, { balance: "5" });
+      for (const open of [openHome, openIncomeExpense]) {
+        await open();
+        await expect($("main")).toHaveText(/Balance adjustment/);
+        expect(await findAccessibilityProblems()).toEqual(NO_PROBLEMS);
+      }
+      await entryRow(1).$("button=Delete").click();
+      await expect(dialog("Delete this balance adjustment?")).toBeDisplayed();
+      expect(await findAccessibilityProblems()).toEqual(NO_PROBLEMS);
     });
 
     it("are met when only one account exists, so that Transfer cannot be chosen", async () => {
@@ -509,6 +554,36 @@ describe("Accessibility", () => {
 
       await dialog("This account cannot be deleted.").waitForExist({ reverse: true });
       expect((await readFocus()).name).toBe("Delete GCash, E-wallet");
+    });
+
+    it("changes a balance, goes to its account from the home page, and undoes the change", async () => {
+      await press("Edit GCash, E-wallet");
+      await tabTo("Balance");
+      await browser.keys([Key.Ctrl, "a"]);
+      await browser.keys("350");
+      await browser.keys(Key.Enter);
+      await expect(confirmation()).toHaveText(/Successfully updated\s*GCash\s*₱350\.00/);
+      expect((await readFocus()).name).toBe("Edit GCash, E-wallet");
+
+      await press("Home");
+      await press("GCash, E-wallet, ₱350.00, go to account");
+      expect(await readFocus()).toEqual({ name: "GCash, E-wallet, ₱350.00", isVisible: true });
+      await browser.keys(Key.Tab);
+      expect((await readFocus()).name).toBe("Edit GCash, E-wallet");
+      await browser.keys(Key.Enter);
+      await dialog("Edit account").waitForDisplayed();
+      await press("Cancel");
+      await dialog("Edit account").waitForExist({ reverse: true });
+
+      await press("Income/Expense");
+      await press("Delete Balance adjustment of -₱150.00");
+      await expect(button("Keep balance adjustment")).toBeFocused();
+      await press("Delete balance adjustment");
+      await expect(confirmation()).toHaveText(
+        /Successfully deleted\s*Balance adjustment\s*-₱150\.00\s*GCash/,
+      );
+      await press("Accounts");
+      await expect(accountRow(2)).toHaveText(/GCash.*₱500\.00/s);
     });
   });
 });

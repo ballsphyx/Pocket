@@ -8,6 +8,10 @@ import { AccountRow } from "./AccountRow";
 interface AccountsPageProps {
   state: OverviewState;
   section: RefObject<HTMLElement | null>;
+  /** The account at which the page was opened, if any. */
+  startAccountId: number | null;
+  /** Holds the row of that account, if it is still there. */
+  startRow: RefObject<HTMLLIElement | null>;
   onTryAgain: () => void;
   onAdd: () => void;
   onEdit: (account: Account) => void;
@@ -18,6 +22,8 @@ interface AccountsPageProps {
 export function AccountsPage({
   state,
   section,
+  startAccountId,
+  startRow,
   onTryAgain,
   onAdd,
   onEdit,
@@ -48,6 +54,7 @@ export function AccountsPage({
                 <AccountRow
                   key={account.id}
                   account={account}
+                  startRow={account.id === startAccountId ? startRow : undefined}
                   onEdit={onEdit}
                   onDelete={onDelete}
                 />

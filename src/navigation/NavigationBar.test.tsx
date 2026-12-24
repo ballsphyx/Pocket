@@ -20,25 +20,28 @@ function pageButton() {
 }
 
 describe("NavigationBar", () => {
-  it("has a button with an icon for Income/Expense, and then one for Accounts", async () => {
+  it("has a button with an icon for Home, Income/Expense, and Accounts, in that order", async () => {
     const onChoosePage = vi.fn();
     render(createBar({ onChoosePage }));
 
     const bar = screen.getByRole("navigation", { name: "Main" });
     const buttons = within(bar).getAllByRole("button");
-    expect(buttons).toHaveLength(2);
-    const [incomeExpense, accounts] = buttons as [HTMLElement, HTMLElement];
+    expect(buttons).toHaveLength(3);
+    const [home, incomeExpense, accounts] = buttons as [HTMLElement, HTMLElement, HTMLElement];
+    expect(home).toHaveAccessibleName("Home");
     expect(incomeExpense).toHaveAccessibleName("Income/Expense");
     expect(accounts).toHaveAccessibleName("Accounts");
-    for (const button of [incomeExpense, accounts]) {
+    for (const button of [home, incomeExpense, accounts]) {
       expect(button.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
     }
 
+    await userEvent.click(home);
+    expect(onChoosePage).toHaveBeenLastCalledWith("home");
     await userEvent.click(incomeExpense);
     expect(onChoosePage).toHaveBeenLastCalledWith("incomeExpense");
     await userEvent.click(accounts);
     expect(onChoosePage).toHaveBeenLastCalledWith("accounts");
-    expect(onChoosePage).toHaveBeenCalledTimes(2);
+    expect(onChoosePage).toHaveBeenCalledTimes(3);
   });
 
   it.each(["full", "strip"] as const)("marks only the open page when %s", (form) => {

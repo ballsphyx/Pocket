@@ -4,7 +4,7 @@ mod common;
 
 use std::collections::BTreeMap;
 
-use common::{TestApp, expense_input, insert_account};
+use common::{TestApp, expense_input, insert_account, write_balance};
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -368,9 +368,10 @@ impl Random {
     }
 }
 
-/// What the test itself knows about a saved entry or transfer.
+/// What the test itself knows about a saved entry, transfer, or balance adjustment.
 struct Movement {
     is_transfer: bool,
+    is_adjustment: bool,
     /// The centavos that each account gains or loses.
     changes: Vec<(i64, i64)>,
 }
@@ -408,9 +409,19 @@ fn random_input(random: &mut Random, is_transfer: bool, account_ids: &[i64]) -> 
         input,
         Movement {
             is_transfer,
+            is_adjustment: false,
             changes,
         },
     )
+}
+
+fn add_up_balance(saved: &BTreeMap<i64, Movement>, account_id: i64) -> i64 {
+    saved
+        .values()
+        .flat_map(|movement| &movement.changes)
+        .filter(|(id, _)| *id == account_id)
+        .map(|(_, centavos)| centavos)
+        .sum()
 }
 
 /// The field that has to be refused because the account does not have enough, if any. `saved` is everything
@@ -431,12 +442,7 @@ fn find_refused_field(
     let is_same_or_less = replaced
         .and_then(taken_by)
         .is_some_and(|(id, replaced)| id == account_id && change >= replaced);
-    let balance: i64 = saved
-        .values()
-        .flat_map(|movement| &movement.changes)
-        .filter(|(id, _)| *id == account_id)
-        .map(|(_, centavos)| centavos)
-        .sum();
+    let balance = add_up_balance(saved, account_id);
     let replaced_from_here = replaced
         .and_then(taken_by)
         .is_some_and(|(id, _)| id == account_id);
@@ -453,19 +459,15 @@ fn assert_balances(app: &TestApp, saved: &BTreeMap<i64, Movement>, context: &str
     let overview = app.get_overview(1);
     let mut total = 0;
     for account in overview["accounts"].as_array().unwrap() {
-        let expected: i64 = saved
-            .values()
-            .flat_map(|movement| &movement.changes)
-            .filter(|(account_id, _)| account["id"] == *account_id)
-            .map(|(_, centavos)| centavos)
-            .sum();
+        let expected = add_up_balance(saved, account["id"].as_i64().unwrap());
         assert_eq!(account["balanceCentavos"], expected, "{context}: {account}");
         total += expected;
     }
     assert_eq!(overview["balanceCentavos"], total, "{context}: the total");
 }
 
-/// SC-004: whatever changes, every balance is what the saved entries and transfers add up to.
+/// SC-004 and 004 SC-003: whatever changes, every balance is what the saved entries, transfers, and balance
+/// adjustments add up to.
 #[test]
 fn balances_add_up_after_every_one_of_1000_random_changes() {
     const START_VALUE: u64 = 20_261_223;
@@ -479,6 +481,8 @@ fn balances_add_up_after_every_one_of_1000_random_changes() {
     let mut random = Random(START_VALUE);
     let mut saved: BTreeMap<i64, Movement> = BTreeMap::new();
     let mut refused_count = 0;
+    let mut changed_balance_count = 0;
+    let mut deleted_adjustment_count = 0;
     let mut assert_refused = |result: Result<Value, Value>, field: &str, context: &str| {
         let error = result.expect_err(context);
         assert_eq!(error["fields"][0]["field"], field, "{context}: {error}");
@@ -488,10 +492,42 @@ fn balances_add_up_after_every_one_of_1000_random_changes() {
 
     for change in 1..=CHANGE_COUNT {
         let context = format!("start value {START_VALUE}, change {change}");
-        // Half of the changes add something, so that there is always more to edit and delete
-        let action = random.below(4);
+        // More than half of the changes add something, so that there is always more to edit and delete
+        let action = random.below(5);
         let ids: Vec<i64> = saved.keys().copied().collect();
-        if ids.is_empty() || action < 2 {
+        if action == 4 {
+            let account_id = *random.pick(&account_ids);
+            let shown_centavos = add_up_balance(&saved, account_id);
+            // Now and then the balance stays the same
+            let centavos = match random.below(8) {
+                0 => shown_centavos,
+                _ => random.below(100_000_000_000) as i64,
+            };
+            let account = app
+                .edit_account(
+                    &json!(account_id),
+                    &format!("Account {account_id}"),
+                    "bank",
+                    &write_balance(centavos),
+                    shown_centavos,
+                )
+                .expect(&context);
+            assert_eq!(account["balanceCentavos"], centavos, "{context}");
+            if centavos != shown_centavos {
+                let added = app.get_overview(1)["recentlyAdded"][0].clone();
+                let difference = centavos - shown_centavos;
+                assert_eq!(added["amountCentavos"], difference, "{context}");
+                saved.insert(
+                    added["id"].as_i64().unwrap(),
+                    Movement {
+                        is_transfer: false,
+                        is_adjustment: true,
+                        changes: vec![(account_id, difference)],
+                    },
+                );
+                changed_balance_count += 1;
+            }
+        } else if ids.is_empty() || action < 2 {
             let is_transfer = random.below(2) == 0;
             let (input, movement) = random_input(&mut random, is_transfer, &account_ids);
             let result = app.create_entry(input);
@@ -503,7 +539,10 @@ fn balances_add_up_after_every_one_of_1000_random_changes() {
             }
         } else {
             let id = *random.pick(&ids);
-            if action == 2 {
+            if action == 2 && saved[&id].is_adjustment {
+                let (input, _) = random_input(&mut random, false, &account_ids);
+                assert_refused(app.update_entry(&json!(id), input), "entryType", &context);
+            } else if action == 2 {
                 let is_transfer = saved[&id].is_transfer;
                 let (input, movement) = random_input(&mut random, is_transfer, &account_ids);
                 let result = app.update_entry(&json!(id), input);
@@ -517,7 +556,9 @@ fn balances_add_up_after_every_one_of_1000_random_changes() {
                 }
             } else {
                 app.delete_entry(&json!(id)).expect(&context);
-                saved.remove(&id);
+                if saved.remove(&id).unwrap().is_adjustment {
+                    deleted_adjustment_count += 1;
+                }
             }
         }
         assert_balances(&app, &saved, &context);
@@ -527,6 +568,9 @@ fn balances_add_up_after_every_one_of_1000_random_changes() {
         (100..CHANGE_COUNT - 100).contains(&refused_count),
         "{refused_count} changes were refused"
     );
+
+    assert!(changed_balance_count > 100, "{changed_balance_count}");
+    assert!(deleted_adjustment_count > 20, "{deleted_adjustment_count}");
 
     drop(app);
     let app = TestApp::open(folder.path());

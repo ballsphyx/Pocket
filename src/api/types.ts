@@ -1,9 +1,9 @@
 /** The shapes shared with Rust, described in contracts/tauri-commands.md. */
 
-export type EntryType = "income" | "expense" | "transfer";
+export type EntryType = "income" | "expense" | "transfer" | "adjustment";
 
 export interface EntryInput {
-  entryType: EntryType;
+  entryType: EditableEntry["entryType"];
   /** As shown in the form, without ₱, such as "2,000.50". */
   amount: string;
   /** A category key, or null for none. Ignored for a transfer. */
@@ -42,7 +42,20 @@ export interface Transfer extends SavedEntry {
   toAccountId: number;
 }
 
-export type Entry = IncomeOrExpense | Transfer;
+/** What changed the balance of an account when the user edited it. */
+export interface BalanceAdjustment extends SavedEntry {
+  entryType: "adjustment";
+  /** The difference: never 0, and negative when the balance went down. */
+  amountCentavos: number;
+  category: null;
+  toAccountId: null;
+  note: null;
+}
+
+/** What the entry form can change. A balance adjustment can only be deleted. */
+export type EditableEntry = IncomeOrExpense | Transfer;
+
+export type Entry = EditableEntry | BalanceAdjustment;
 
 export type AccountType = "cash" | "eWallet" | "bank";
 
@@ -60,6 +73,14 @@ export interface Account {
 export interface AccountInput {
   name: string;
   accountType: AccountType | null;
+}
+
+/** The values of the form for a saved account, which also has its balance. */
+export interface AccountEdit extends AccountInput {
+  /** As shown in the form, without ₱, such as "2,000.50". */
+  balance: string;
+  /** The balance that the form opened with. Only a different one is a change. */
+  shownBalanceCentavos: number;
 }
 
 export interface Overview {
@@ -92,7 +113,9 @@ export type Field =
   | "note"
   | "dateTime"
   | "name"
-  | "accountType";
+  | "accountType"
+  /** The balance of an edited account. */
+  | "accountBalance";
 
 export interface FieldError {
   field: Field;

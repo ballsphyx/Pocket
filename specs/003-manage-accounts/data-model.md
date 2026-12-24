@@ -22,7 +22,7 @@ SQLite table `entries`. A row is income, an expense, or a transfer.
 
 | Column | Change |
 |---|---|
-| `entry_type` | Also accepts `transfer` |
+| `entry_type` | Also accepts `transfer`, and since [004](../004-edit-account-balance/data-model.md) `adjustment` |
 | `account_id` | New. Required; refers to `accounts`. For a transfer, the account it comes from. |
 | `to_account_id` | New. Refers to `accounts`. Only for a transfer: the account it goes to. |
 | `category` | Now empty for a transfer; still required for income and expenses |
@@ -45,6 +45,8 @@ Total Balance         = sum of the balances of all accounts, or 0 without accoun
 ```
 
 A transfer adds and subtracts the same amount, so it never changes the Total Balance.
+
+Since [004](../004-edit-account-balance/data-model.md), balance adjustments are also part of the balance of an account.
 
 ## Existing data
 

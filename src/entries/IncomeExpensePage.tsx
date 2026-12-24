@@ -1,5 +1,5 @@
 import type { RefObject } from "react";
-import type { Categories, Entry } from "../api/types";
+import type { Categories, EditableEntry, Entry } from "../api/types";
 import { Button } from "../components/Button";
 import { EntryList } from "./EntryList";
 import { OverviewSection } from "./OverviewSection";
@@ -15,7 +15,7 @@ interface IncomeExpensePageProps {
   onLog: () => void;
   /** Opens the page where accounts can be added. */
   onGoToAccounts: () => void;
-  onEdit: (entry: Entry) => void;
+  onEdit: (entry: EditableEntry) => void;
   onDelete: (entry: Entry) => void;
 }
 

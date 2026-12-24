@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
   Account,
+  AccountEdit,
   AccountInput,
   Categories,
   CommandError,
@@ -27,7 +28,7 @@ export function createAccount(input: AccountInput): Promise<CommandResult<Accoun
   return runCommand("create_account", { input });
 }
 
-export function updateAccount(id: number, input: AccountInput): Promise<CommandResult<Account>> {
+export function updateAccount(id: number, input: AccountEdit): Promise<CommandResult<Account>> {
   return runCommand("update_account", { id, input });
 }
 

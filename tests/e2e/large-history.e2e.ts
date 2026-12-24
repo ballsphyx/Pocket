@@ -13,6 +13,7 @@ import {
   field,
   fillInEntry,
   openAccounts,
+  openEditAccount,
   openIncomeExpense,
   openNewAccount,
   openNewEntry,
@@ -140,6 +141,26 @@ describe("With 10,000 entries, 1,000 transfers, and 20 accounts", () => {
       expect(time).toBeLessThan(1_000);
     }
     await openIncomeExpense();
+  });
+
+  it("shows a changed balance and its deleted adjustment within a second", async () => {
+    await openAccounts();
+    await openEditAccount(2);
+    await field("Balance").setValue("5");
+    const changing = await timeChange(() => button("Save changes").click(), "₱5.00", () =>
+      accountRow(2),
+    );
+    await dialog("Edit account").waitForExist({ reverse: true });
+
+    await openIncomeExpense();
+    await expect(entryRow(1)).toHaveText(/Balance adjustment\s*-₱18,995\.00/);
+    await entryRow(1).$("button=Delete").click();
+    const deleting = await timeChange(() => button("Delete balance adjustment").click(), "₱1.00");
+
+    console.log("Milliseconds:", { changing, deleting });
+    for (const time of [changing, deleting]) {
+      expect(time).toBeLessThan(1_000);
+    }
   });
 
   it("shows 100 more at a time", async () => {

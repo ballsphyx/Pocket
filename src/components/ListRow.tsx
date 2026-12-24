@@ -1,17 +1,38 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { LineIcon } from "./LineIcon";
 
 interface ListRowProps {
   /** The path of the icon at its start. */
   icon: string;
   iconColor?: string;
+  /** Lets code, but not Tab, move focus to the row with `ref`. Screen readers then say this name. */
+  focusName?: string;
+  ref?: Ref<HTMLLIElement>;
   children: ReactNode;
 }
 
+/**
+ * Shows any focus, because browsers hide it after a mouse press. The outline is inside the row, where the edge
+ * of the list cannot cut it off, and the row gets wider at both sides, so that it does not touch the content.
+ */
+const FOCUS_CLASSES =
+  "rounded-control focus:-mx-2 focus:px-2 focus:outline-2 focus:-outline-offset-2 focus:outline-ink";
+
 /** One item of a list, with an icon at its start. The same in every list. */
-export function ListRow({ icon, iconColor = "text-ink", children }: ListRowProps) {
+export function ListRow({
+  icon,
+  iconColor = "text-ink",
+  focusName,
+  ref,
+  children,
+}: ListRowProps) {
   return (
-    <li className="flex gap-3 py-4">
+    <li
+      ref={ref}
+      aria-label={focusName}
+      tabIndex={focusName === undefined ? undefined : -1}
+      className={`flex gap-3 py-4 ${focusName === undefined ? "" : FOCUS_CLASSES}`}
+    >
       <span
         aria-hidden="true"
         className="flex size-9 shrink-0 items-center justify-center rounded-control glass"

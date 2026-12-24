@@ -4,7 +4,7 @@ import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 import categories from "../../tests/fixtures/categories.json";
 import type { CommandError, Entry } from "../api/types";
-import { GCASH, pressEscape, WALLET } from "../test-helpers";
+import { ADJUSTMENT, GCASH, pressEscape, WALLET } from "../test-helpers";
 import { DeleteEntryDialog } from "./DeleteEntryDialog";
 
 const lunch: Entry = {
@@ -78,6 +78,34 @@ describe("DeleteEntryDialog", () => {
     expect(dialog).toHaveAccessibleDescription(/Transfer of ₱1,000\.00 From GCash to Wallet/);
     expect(screen.getByRole("button", { name: "Keep transfer" })).toHaveFocus();
     expect(screen.getByRole("button", { name: "Delete transfer" })).toBeVisible();
+  });
+
+  it.each([
+    [-15_000, "-₱150.00"],
+    [15_000, "+₱150.00"],
+  ])("calls a balance adjustment that, and shows its difference of %i", (amountCentavos, difference) => {
+    render(
+      <DeleteEntryDialog
+        entry={{ ...ADJUSTMENT, amountCentavos }}
+        categories={categories}
+        accounts={[WALLET, GCASH]}
+        onDelete={async () => null}
+        onClose={() => {}}
+        fallbackFocus={createRef()}
+      />,
+    );
+
+    const dialog = screen.getByRole("dialog", { name: "Delete this balance adjustment?" });
+    for (const text of [
+      `Balance adjustment of ${difference}`,
+      "Wallet",
+      "Dec 23, 2026, 6:30 PM",
+      "This cannot be undone.",
+    ]) {
+      expect(dialog).toHaveTextContent(text);
+    }
+    expect(screen.getByRole("button", { name: "Keep balance adjustment" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Delete balance adjustment" })).toBeVisible();
   });
 
   it("starts on the button that keeps the entry", () => {

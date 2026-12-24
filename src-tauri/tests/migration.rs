@@ -1,4 +1,5 @@
-//! Opening databases from before accounts existed (FR-017).
+//! Opening databases from before accounts existed (003 FR-017), and from before balances could be changed
+//! (004 FR-023).
 
 mod common;
 
@@ -25,6 +26,46 @@ const OLD_SCHEMA: &str = "CREATE TABLE entries (
     ) STRICT;
     CREATE INDEX entries_newest_first ON entries (occurred_at DESC, id DESC);
     PRAGMA user_version = 1;";
+
+/// The second migration step, exactly as it was released.
+const ACCOUNTS_SCHEMA: &str = "CREATE TABLE accounts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        name_key TEXT NOT NULL UNIQUE,
+        account_type TEXT NOT NULL CHECK (account_type IN ('cash', 'eWallet', 'bank'))
+    ) STRICT;
+    INSERT INTO accounts (name, name_key, account_type)
+        SELECT 'Cash', 'cash', 'cash' WHERE EXISTS (SELECT 1 FROM entries);
+
+    CREATE TABLE new_entries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        entry_type TEXT NOT NULL CHECK (entry_type IN ('income', 'expense', 'transfer')),
+        amount_centavos INTEGER NOT NULL CHECK (amount_centavos BETWEEN 1 AND 99999999999),
+        account_id INTEGER NOT NULL REFERENCES accounts (id),
+        to_account_id INTEGER REFERENCES accounts (id),
+        category TEXT,
+        note TEXT,
+        occurred_at TEXT NOT NULL,
+        CHECK (
+            CASE entry_type
+                WHEN 'transfer' THEN
+                    to_account_id IS NOT NULL AND to_account_id <> account_id AND category IS NULL
+                ELSE to_account_id IS NULL AND category IS NOT NULL
+            END
+        )
+    ) STRICT;
+    INSERT INTO new_entries
+        (id, entry_type, amount_centavos, account_id, category, note, occurred_at)
+        SELECT entries.id, entry_type, amount_centavos, accounts.id, category, note, occurred_at
+        FROM entries CROSS JOIN accounts;
+
+    DELETE FROM sqlite_sequence WHERE name = 'new_entries';
+    INSERT INTO sqlite_sequence (name, seq)
+        SELECT 'new_entries', seq FROM sqlite_sequence WHERE name = 'entries';
+    DROP TABLE entries;
+    ALTER TABLE new_entries RENAME TO entries;
+    CREATE INDEX entries_newest_first ON entries (occurred_at DESC, id DESC);
+    PRAGMA user_version = 2;";
 
 const FOLDER_VARIABLE: &str = "POCKET_MIGRATION_TEST_FOLDER";
 const REPORT: &str = "about to move the entries";
@@ -279,6 +320,24 @@ fn move_entries_until_stopped() {
     }
 }
 
+/// Opens the database in a second process, and kills that after the given time.
+fn open_and_stop(folder: &Path, running_time: Duration) {
+    let mut process = Command::new(std::env::current_exe().unwrap())
+        .args(["move_entries_until_stopped", "--exact", "--nocapture"])
+        .env(FOLDER_VARIABLE, folder)
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    BufReader::new(process.stdout.take().unwrap())
+        .lines()
+        .find(|line| line.as_ref().unwrap().contains(REPORT))
+        .expect("the second process must start")
+        .unwrap();
+    thread::sleep(running_time);
+    process.kill().unwrap();
+    process.wait().unwrap();
+}
+
 #[test]
 fn entries_are_unchanged_when_the_app_is_stopped_while_moving_them() {
     let original = TempDir::new().unwrap();
@@ -289,29 +348,206 @@ fn entries_are_unchanged_when_the_app_is_stopped_while_moving_them() {
     for round in 0..ROUNDS {
         let folder = TempDir::new().unwrap();
         fs::copy(database_file(original.path()), database_file(folder.path())).unwrap();
-        let mut process = Command::new(std::env::current_exe().unwrap())
-            .args(["move_entries_until_stopped", "--exact", "--nocapture"])
-            .env(FOLDER_VARIABLE, folder.path())
-            .stdout(Stdio::piped())
-            .spawn()
-            .unwrap();
-        BufReader::new(process.stdout.take().unwrap())
-            .lines()
-            .find(|line| line.as_ref().unwrap().contains(REPORT))
-            .expect("the second process must start")
-            .unwrap();
-        thread::sleep(Duration::from_millis(5 * round));
-        process.kill().unwrap();
-        process.wait().unwrap();
+        open_and_stop(folder.path(), Duration::from_millis(5 * round));
 
-        let version: i64 = connect(folder.path())
-            .query_row("PRAGMA user_version", [], |row| row.get(0))
-            .unwrap();
-        if version == 1 {
+        if read_version(folder.path()) == 1 {
             stopped_before_the_end += 1;
         }
         assert_all_in_cash(folder.path(), &before);
     }
+    println!("stopped before the end in {stopped_before_the_end} of {ROUNDS} rounds");
+    assert!(stopped_before_the_end > 0, "no round stopped it early");
+}
+
+/// Every row with all of its values, as text.
+fn read_rows(folder: &Path, table: &str) -> Vec<Vec<String>> {
+    let connection = connect(folder);
+    let mut statement = connection
+        .prepare(&format!("SELECT * FROM {table} ORDER BY id"))
+        .unwrap();
+    let column_count = statement.column_count();
+    statement
+        .query_map([], |row| {
+            (0..column_count)
+                .map(|column| Ok(format!("{:?}", row.get_ref(column)?)))
+                .collect()
+        })
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap()
+}
+
+/// Creates a database as the version before balances could be changed left it, with three accounts and rows
+/// of every kind.
+fn create_database_with_accounts(folder: &Path, row_count: i64) {
+    let mut connection = connect(folder);
+    connection.execute_batch(OLD_SCHEMA).unwrap();
+    connection.execute_batch(ACCOUNTS_SCHEMA).unwrap();
+    let transaction = connection.transaction().unwrap();
+    for name in ["Wallet", "GCash", "BPI"] {
+        transaction
+            .execute(
+                "INSERT INTO accounts (name, name_key, account_type) VALUES (?1, ?2, 'bank')",
+                params![name, name.to_lowercase()],
+            )
+            .unwrap();
+    }
+    for number in 0..row_count {
+        let account_id = number % 3 + 1;
+        let (entry_type, to_account_id, category) = match number % 4 {
+            0 => ("income", None, Some("salary")),
+            1 | 2 => ("expense", None, Some("food")),
+            _ => ("transfer", Some((number + 1) % 3 + 1), None),
+        };
+        transaction
+            .execute(
+                "INSERT INTO entries
+                     (entry_type, amount_centavos, account_id, to_account_id, category, note, occurred_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![
+                    entry_type,
+                    number * 7 + 1,
+                    account_id,
+                    to_account_id,
+                    category,
+                    (number % 2 == 0).then(|| format!("Rice\nFish 🐟 {number}")),
+                    format!("2026-11-{:02}T{:02}:00", number % 28 + 1, number % 24),
+                ],
+            )
+            .unwrap();
+    }
+    transaction.commit().unwrap();
+}
+
+/// The balance of each account, worked out from rows of the kinds that existed before.
+fn add_up_balances(folder: &Path) -> Vec<i64> {
+    let connection = connect(folder);
+    (1..=3)
+        .map(|account_id| {
+            connection
+                .query_row(
+                    "SELECT COALESCE(SUM(
+                         CASE
+                             WHEN entry_type = 'income' OR to_account_id = ?1 THEN amount_centavos
+                             ELSE -amount_centavos
+                         END
+                     ), 0)
+                     FROM entries WHERE account_id = ?1 OR to_account_id = ?1",
+                    [account_id],
+                    |row| row.get(0),
+                )
+                .unwrap()
+        })
+        .collect()
+}
+
+fn read_version(folder: &Path) -> i64 {
+    connect(folder)
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .unwrap()
+}
+
+/// Opens the database with the app, and checks that this changed no row, account, or balance.
+fn assert_opens_unchanged(folder: &Path, entries: &[Vec<String>], accounts: &[Vec<String>]) {
+    let expected_balances = add_up_balances(folder);
+
+    let overview = TestApp::open(folder).get_overview(100);
+
+    assert_eq!(read_version(folder), 3);
+    assert!(read_rows(folder, "entries") == entries, "a row has changed");
+    assert_eq!(read_rows(folder, "accounts"), accounts);
+    let balances: Vec<i64> = overview["accounts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|account| account["balanceCentavos"].as_i64().unwrap())
+        .collect();
+    assert_eq!(balances, expected_balances);
+}
+
+#[test]
+fn a_database_with_accounts_is_unchanged_when_balance_adjustments_become_possible() {
+    for row_count in [0, 1, 10_000] {
+        let folder = TempDir::new().unwrap();
+        create_database_with_accounts(folder.path(), row_count);
+        let entries = read_rows(folder.path(), "entries");
+        let accounts = read_rows(folder.path(), "accounts");
+        assert_eq!(entries.len() as i64, row_count);
+
+        assert_opens_unchanged(folder.path(), &entries, &accounts);
+        assert_opens_unchanged(folder.path(), &entries, &accounts);
+    }
+}
+
+#[test]
+fn an_id_from_before_balance_adjustments_is_not_used_again() {
+    for kept in [1, 0] {
+        let folder = TempDir::new().unwrap();
+        create_database_with_accounts(folder.path(), 3);
+        connect(folder.path())
+            .execute("DELETE FROM entries WHERE id > ?1", [kept])
+            .unwrap();
+        let app = TestApp::open(folder.path());
+
+        let entry = app
+            .create_entry(expense_input(json!({
+                "entryType": "income", "category": "salary",
+            })))
+            .unwrap();
+
+        assert_eq!(read_version(folder.path()), 3);
+        assert_eq!(entry["id"], 4, "with {kept} rows left");
+    }
+}
+
+#[test]
+fn a_failure_to_allow_balance_adjustments_changes_nothing_and_can_be_tried_again() {
+    let folder = TempDir::new().unwrap();
+    create_database_with_accounts(folder.path(), 5);
+    connect(folder.path())
+        .execute_batch("CREATE TABLE new_entries (in_the_way TEXT)")
+        .unwrap();
+    let entries = read_rows(folder.path(), "entries");
+    let accounts = read_rows(folder.path(), "accounts");
+    let app = TestApp::open(folder.path());
+
+    for error in [
+        get_overview_error(&app),
+        app.create_account("Maya", "eWallet").unwrap_err(),
+        app.create_entry(expense_input(json!({}))).unwrap_err(),
+        app.delete_entry(&json!(1)).unwrap_err(),
+    ] {
+        assert_eq!(error["kind"], "storage", "{error}");
+    }
+    assert_eq!(read_version(folder.path()), 2);
+    assert_eq!(read_rows(folder.path(), "entries"), entries);
+    assert_eq!(read_rows(folder.path(), "accounts"), accounts);
+
+    connect(folder.path())
+        .execute_batch("DROP TABLE new_entries")
+        .unwrap();
+    app.get_overview(1);
+    assert_opens_unchanged(folder.path(), &entries, &accounts);
+}
+
+#[test]
+fn rows_are_unchanged_when_the_app_is_stopped_while_allowing_balance_adjustments() {
+    let original = TempDir::new().unwrap();
+    create_database_with_accounts(original.path(), 10_000);
+    let entries = read_rows(original.path(), "entries");
+    let accounts = read_rows(original.path(), "accounts");
+
+    let stopped_before_the_end = (0..ROUNDS)
+        .filter(|round| {
+            let folder = TempDir::new().unwrap();
+            fs::copy(database_file(original.path()), database_file(folder.path())).unwrap();
+            open_and_stop(folder.path(), Duration::from_millis(5 * round));
+
+            let version = read_version(folder.path());
+            assert_opens_unchanged(folder.path(), &entries, &accounts);
+            version == 2
+        })
+        .count();
     println!("stopped before the end in {stopped_before_the_end} of {ROUNDS} rounds");
     assert!(stopped_before_the_end > 0, "no round stopped it early");
 }

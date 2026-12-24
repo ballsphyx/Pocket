@@ -110,6 +110,14 @@ describe("the theme", () => {
     });
   });
 
+  it("keeps everything on a card readable while it is pointed at", () => {
+    // Its glass lies on the color that it gets then
+    const card = stack(page(), "card-hover", "glass-bright");
+    for (const text of ["ink", "faded", "danger"]) {
+      expect(calculateContrast(readColor(text), card), text).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it("keeps the icons of entries and accounts visible on their own glass", () => {
     const icon = stack(panel(), "glass-bright");
     for (const color of ["ink", "income", "danger"]) {

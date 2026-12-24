@@ -8,6 +8,7 @@ import {
   startWithoutEntries,
 } from "./support/app";
 import {
+  accountCard,
   accountRow,
   barButton,
   button,
@@ -15,11 +16,14 @@ import {
   chooseType,
   confirmation,
   dialog,
+  editAccount,
   entryRow,
   field,
+  isFocusFullyVisible,
   logEntry,
   logTransfer,
   openAccounts,
+  openEditAccount,
   openHome,
   openIncomeExpense,
   openNewAccount,
@@ -46,7 +50,9 @@ function findLayoutProblems() {
       `<${element.localName}> "${(element.getAttribute("aria-label") ?? element.textContent ?? "").slice(0, 40)}"`;
 
     const items = [
-      ...container.querySelectorAll("h1, h2, p, legend, label, input, select, textarea, button"),
+      ...container.querySelectorAll(
+        "h1, h2, p, legend, label, input, select, textarea, button, .break-all",
+      ),
     ].filter((element) => {
       const { width, height } = element.getBoundingClientRect();
       // Text and controls for screen readers only are 1 pixel in size. What is inert is out of reach
@@ -353,7 +359,7 @@ async function expectPagesToFit() {
 /** For each negative balance, on how many lines its minus sign and the peso sign after it are. */
 function countLinesOfMinusSigns() {
   return browser.execute(() =>
-    [...document.querySelectorAll("main p")]
+    [...document.querySelectorAll("main .break-all")]
       .filter((element) => element.textContent?.startsWith("-₱"))
       .map((element) => {
         const signs = document.createRange();
@@ -425,6 +431,66 @@ describe("With 7 accounts, the longest name, and the largest balances", () => {
         await expect(field("Name")).toBeFocused();
         await expectDialogToFit("Edit account");
         await discardChanges();
+      });
+
+      it("the balance in the form fits, with each of its errors", async () => {
+        await openEditAccount(1);
+        await expect(field("Balance")).toHaveValue("-11,000,999,999,889.99");
+        await expectDialogToFit("Edit account");
+        for (const [balance, message] of [
+          ["-50", "The balance cannot be negative. Enter ₱0.00 or more."],
+          [
+            "1.234",
+            "Enter a balance with only digits and up to two decimal places, such as 1,250.50.",
+          ],
+          ["1000000000", "Enter a balance of ₱999,999,999.99 or less."],
+        ] as const) {
+          await field("Balance").setValue(balance);
+          await button("Save changes").click();
+          await expect(field("Balance")).toBeFocused();
+          await expect($(`p=${message}`)).toBeDisplayed();
+          await expectDialogToFit("Edit account");
+        }
+        await field("Balance").clearValue();
+        await button("Save changes").click();
+        await expect($("p=Enter a balance.")).toBeDisplayed();
+        await expectDialogToFit("Edit account");
+        await discardChanges();
+      });
+
+      it("the account that a card opens is fully visible, with its outline", async () => {
+        for (const position of [1, 4]) {
+          await openHome();
+          await accountCard(position).$("button").click();
+          await waitUntilBarStops();
+
+          await expect(accountRow(position)).toBeFocused();
+          // The longest name is higher than the smallest window has room for
+          if (position === 4) {
+            expect(await isFocusFullyVisible()).toBe(true);
+          }
+          expect(await findLayoutProblems()).toEqual([]);
+        }
+      });
+
+      it("the largest balance adjustment, its question, and its confirmation fit", async () => {
+        await editAccount(1, { balance: "999999999.99" });
+        await expect(confirmation()).toHaveText(/₱999,999,999\.99/);
+        expect(await findLayoutProblems()).toEqual([]);
+        for (const open of [openHome, openIncomeExpense]) {
+          await open();
+          await expect($("main")).toHaveText(/\+₱11,001,999,999,889\.98/);
+          expect(await findLayoutProblems()).toEqual([]);
+        }
+
+        await entryRow(1).$("button=Delete").click();
+        await expectDialogToFit("Delete this balance adjustment?");
+        // Gives the account its balance back for the next size
+        await button("Delete balance adjustment").click();
+        await dialog("Delete this balance adjustment?").waitForExist({ reverse: true });
+        await expect(confirmation()).toHaveText(/\+₱11,001,999,999,889\.98/);
+        expect(await findLayoutProblems()).toEqual([]);
+        await openAccounts();
       });
 
       it("the question and the explanation before deleting an account fit", async () => {

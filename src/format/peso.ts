@@ -4,10 +4,16 @@ export function formatPesos(centavos: number): string {
   return `${sign}₱${formatAmount(Math.abs(centavos))}`;
 }
 
-/** Shows whole centavos without a sign or ₱, as in the amount field, such as 1,987.50. */
+/** Shows by how much a balance changed, always with a sign, such as +₱150.00 or -₱150.00. */
+export function formatDifference(centavos: number): string {
+  return `${centavos > 0 ? "+" : ""}${formatPesos(centavos)}`;
+}
+
+/** Shows whole centavos without ₱, as in the field for an amount, such as 1,987.50 or -30.00. */
 export function formatAmount(centavos: number): string {
-  const digits = String(centavos).padStart(3, "0");
-  return `${groupThousands(digits.slice(0, -2))}.${digits.slice(-2)}`;
+  const sign = centavos < 0 ? "-" : "";
+  const digits = String(Math.abs(centavos)).padStart(3, "0");
+  return `${sign}${groupThousands(digits.slice(0, -2))}.${digits.slice(-2)}`;
 }
 
 /** Puts a comma between every three digits of a whole number. */

@@ -84,13 +84,44 @@ impl TestApp {
         self.call("create_account", json!({ "input": input }))
     }
 
+    /// Changes the name and type, and leaves the balance as it is.
     pub fn update_account(
         &self,
         id: &Value,
         name: &str,
         account_type: &str,
     ) -> Result<Value, Value> {
-        let input = json!({ "name": name, "accountType": account_type });
+        let accounts = self.get_overview(1)["accounts"].clone();
+        let shown_balance_centavos = accounts
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|account| account["id"] == *id)
+            .map_or(0, |account| account["balanceCentavos"].as_i64().unwrap());
+        self.edit_account(
+            id,
+            name,
+            account_type,
+            &write_balance(shown_balance_centavos),
+            shown_balance_centavos,
+        )
+    }
+
+    /// Saves the form for a saved account, which opened with `shown_balance_centavos`.
+    pub fn edit_account(
+        &self,
+        id: &Value,
+        name: &str,
+        account_type: &str,
+        balance: &str,
+        shown_balance_centavos: i64,
+    ) -> Result<Value, Value> {
+        let input = json!({
+            "name": name,
+            "accountType": account_type,
+            "balance": balance,
+            "shownBalanceCentavos": shown_balance_centavos,
+        });
         self.call("update_account", json!({ "id": id, "input": input }))
     }
 
@@ -137,6 +168,13 @@ impl TestApp {
     }
 }
 
+/// A balance as the form for a saved account shows it, without commas.
+pub fn write_balance(centavos: i64) -> String {
+    let sign = if centavos < 0 { "-" } else { "" };
+    let centavos = centavos.abs();
+    format!("{sign}{}.{:02}", centavos / 100, centavos % 100)
+}
+
 /// The form's values for an expense of ₱12.50 in Food, with some of them replaced.
 pub fn expense_input(replacements: Value) -> Value {
     let mut input = json!({
@@ -178,6 +216,24 @@ pub fn insert_income(data_folder: &Path, account_id: i64, amount_centavos: i64) 
             params![amount_centavos, account_id],
         )
         .unwrap();
+}
+
+/// Adds a balance adjustment straight to the database, and returns its ID.
+pub fn insert_adjustment(
+    data_folder: &Path,
+    account_id: i64,
+    amount_centavos: i64,
+    occurred_at: &str,
+) -> i64 {
+    let connection = Connection::open(data_folder.join("pocket.db")).unwrap();
+    connection
+        .execute(
+            "INSERT INTO entries (entry_type, amount_centavos, account_id, occurred_at)
+             VALUES ('adjustment', ?1, ?2, ?3)",
+            params![amount_centavos, account_id, occurred_at],
+        )
+        .unwrap();
+    connection.last_insert_rowid()
 }
 
 /// Adds entries straight to the database, for dates or numbers that the form cannot produce quickly.

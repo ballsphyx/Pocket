@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize, Serializer};
 /// How an entry's date and time is stored and sent to the frontend.
 pub const OCCURRED_AT_FORMAT: &str = "%Y-%m-%dT%H:%M";
 
-/// A saved entry: income, an expense, or a transfer.
+/// A saved entry: income, an expense, a transfer, or a balance adjustment.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Entry {
     pub id: i64,
@@ -19,6 +19,7 @@ pub struct Entry {
 pub struct EntryDetails {
     #[serde(flatten)]
     pub kind: EntryKind,
+    /// Above zero, except that a balance adjustment can also take money away.
     pub amount_centavos: i64,
     /// For a transfer, the account the money comes from.
     pub account_id: i64,
@@ -32,7 +33,9 @@ impl EntryDetails {
     pub fn change_to(&self, account_id: i64) -> i64 {
         let is_own_account = self.account_id == account_id;
         match self.kind {
-            EntryKind::Income { .. } if is_own_account => self.amount_centavos,
+            EntryKind::Income { .. } | EntryKind::Adjustment if is_own_account => {
+                self.amount_centavos
+            }
             EntryKind::Expense { .. } | EntryKind::Transfer { .. } if is_own_account => {
                 -self.amount_centavos
             }
@@ -47,9 +50,17 @@ impl EntryDetails {
 /// The type of an entry, with what only that type has.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EntryKind {
-    Income { category: Category },
-    Expense { category: Category },
-    Transfer { to_account_id: i64 },
+    Income {
+        category: Category,
+    },
+    Expense {
+        category: Category,
+    },
+    Transfer {
+        to_account_id: i64,
+    },
+    /// The user changed the balance of the account itself.
+    Adjustment,
 }
 
 impl EntryKind {
@@ -58,19 +69,20 @@ impl EntryKind {
             Self::Income { .. } => EntryType::Income,
             Self::Expense { .. } => EntryType::Expense,
             Self::Transfer { .. } => EntryType::Transfer,
+            Self::Adjustment => EntryType::Adjustment,
         }
     }
 
     pub fn category(self) -> Option<Category> {
         match self {
             Self::Income { category } | Self::Expense { category } => Some(category),
-            Self::Transfer { .. } => None,
+            Self::Transfer { .. } | Self::Adjustment => None,
         }
     }
 
     pub fn to_account_id(self) -> Option<i64> {
         match self {
-            Self::Income { .. } | Self::Expense { .. } => None,
+            Self::Income { .. } | Self::Expense { .. } | Self::Adjustment => None,
             Self::Transfer { to_account_id } => Some(to_account_id),
         }
     }
@@ -114,6 +126,7 @@ pub enum EntryType {
     Income,
     Expense,
     Transfer,
+    Adjustment,
 }
 
 impl EntryType {
@@ -122,13 +135,19 @@ impl EntryType {
             Self::Income => "income",
             Self::Expense => "expense",
             Self::Transfer => "transfer",
+            Self::Adjustment => "adjustment",
         }
     }
 
     pub fn from_key(key: &str) -> Option<Self> {
-        [Self::Income, Self::Expense, Self::Transfer]
-            .into_iter()
-            .find(|entry_type| entry_type.key() == key)
+        [
+            Self::Income,
+            Self::Expense,
+            Self::Transfer,
+            Self::Adjustment,
+        ]
+        .into_iter()
+        .find(|entry_type| entry_type.key() == key)
     }
 
     /// The categories an entry of this type can have, in display order.
@@ -152,7 +171,7 @@ impl EntryType {
                 Category::Education,
                 Category::Other,
             ],
-            Self::Transfer => &[],
+            Self::Transfer | Self::Adjustment => &[],
         }
     }
 
@@ -285,6 +304,11 @@ mod tests {
         assert_eq!(EntryType::Transfer.key(), "transfer");
         assert_eq!(EntryType::from_key("transfer"), Some(EntryType::Transfer));
         assert_eq!(EntryType::from_key("Transfer"), None);
+        assert_eq!(EntryType::Adjustment.key(), "adjustment");
+        assert_eq!(
+            EntryType::from_key("adjustment"),
+            Some(EntryType::Adjustment)
+        );
     }
 
     #[test]
@@ -328,9 +352,10 @@ mod tests {
     }
 
     #[test]
-    fn no_category_fits_a_transfer() {
+    fn no_category_fits_a_transfer_or_adjustment() {
         for key in EXPENSE_KEYS.into_iter().chain(INCOME_KEYS) {
             assert_eq!(EntryType::Transfer.find_category(key), None);
+            assert_eq!(EntryType::Adjustment.find_category(key), None);
         }
     }
 
@@ -394,6 +419,38 @@ mod tests {
                 "../../../tests/fixtures/entry-without-note.json"
             ))
         );
+    }
+
+    fn adjustment(amount_centavos: i64) -> EntryDetails {
+        EntryDetails {
+            kind: EntryKind::Adjustment,
+            amount_centavos,
+            account_id: 1,
+            note: None,
+            occurred_at: NaiveDateTime::parse_from_str("2026-12-23T18:30", OCCURRED_AT_FORMAT)
+                .unwrap(),
+        }
+    }
+
+    #[test]
+    fn a_saved_adjustment_matches_the_shared_example() {
+        let entry = Entry {
+            id: 10,
+            details: adjustment(-15_000),
+        };
+
+        assert_eq!(
+            json!(entry),
+            parse_fixture(include_str!("../../../tests/fixtures/adjustment.json"))
+        );
+    }
+
+    #[test]
+    fn an_adjustment_changes_only_its_own_account_by_its_amount() {
+        for amount_centavos in [-15_000, 15_000] {
+            assert_eq!(adjustment(amount_centavos).change_to(1), amount_centavos);
+            assert_eq!(adjustment(amount_centavos).change_to(2), 0);
+        }
     }
 
     #[test]

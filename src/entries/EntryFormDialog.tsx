@@ -1,11 +1,11 @@
 import type { RefObject } from "react";
-import type { Account, Categories, CommandError, Entry, EntryInput } from "../api/types";
+import type { Account, Categories, CommandError, EditableEntry, EntryInput } from "../api/types";
 import { FormDialog } from "../components/FormDialog";
 import { EntryForm } from "./EntryForm";
 
 interface EntryFormDialogProps {
   /** The entry to edit. Without one, the dialog is for a new entry. */
-  entry?: Entry;
+  entry?: EditableEntry;
   categories: Categories;
   accounts: Account[];
   /** Saves the values, and returns the error if that fails. */

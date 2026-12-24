@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import categories from "../../tests/fixtures/categories.json";
 import type { Entry, IncomeOrExpense, Transfer } from "../api/types";
+import { ADJUSTMENT } from "../test-helpers";
 import { EntryRow } from "./EntryRow";
 
 const expense: IncomeOrExpense = {
@@ -185,6 +186,56 @@ describe("EntryRow", () => {
 
       expect(onEdit).toHaveBeenCalledExactlyOnceWith(transfer);
       expect(onDelete).toHaveBeenCalledExactlyOnceWith(transfer);
+    });
+  });
+
+  describe("for a balance adjustment", () => {
+    it.each([
+      [-15_000, "-₱150.00"],
+      [15_000, "+₱150.00"],
+    ])("shows the account and a difference of %i with its sign, but no color", (amountCentavos, difference) => {
+      const row = renderRow({ ...ADJUSTMENT, amountCentavos });
+
+      expect(screen.getByText("Wallet")).toHaveClass("wrap-anywhere");
+      const amount = screen.getByText(new RegExp(difference.replace("+", "\\+")));
+      expect(amount).toHaveTextContent(`Balance adjustment ${difference}`);
+      expect(amount).toHaveClass("text-ink");
+      expect(row).toHaveTextContent("Dec 23, 2026, 6:30 PM");
+      // The name of the account is not repeated beside the date
+      expect(screen.getAllByText(/Wallet/)).toHaveLength(1);
+    });
+
+    it("has its own icon", () => {
+      const icons = [expense, { ...expense, entryType: "income" } as const, transfer, ADJUSTMENT].map(
+        (entry) => {
+          const { container, unmount } = render(
+            <ul>
+              <EntryRow entry={entry} categories={categories} accountName="Wallet" />
+            </ul>,
+          );
+          const icon = container.querySelector("path")?.getAttribute("d");
+          unmount();
+          return icon;
+        },
+      );
+
+      expect(new Set(icons).size).toBe(4);
+    });
+
+    it("can be deleted but not edited, even when editing is offered", async () => {
+      const onEdit = vi.fn();
+      const onDelete = vi.fn();
+      renderRow(ADJUSTMENT, { onEdit, onDelete });
+
+      expect(screen.queryByRole("button", { name: /^Edit/ })).not.toBeInTheDocument();
+      await userEvent.click(
+        screen.getByRole("button", {
+          name: "Delete Balance adjustment of -₱150.00, Wallet, Dec 23, 2026, 6:30 PM",
+        }),
+      );
+
+      expect(onDelete).toHaveBeenCalledExactlyOnceWith(ADJUSTMENT);
+      expect(onEdit).not.toHaveBeenCalled();
     });
   });
 });

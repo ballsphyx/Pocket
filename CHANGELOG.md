@@ -26,3 +26,6 @@ All your entries stay as they are, and so does your Total Balance. They will be 
 - Log transfers between your accounts. They do not change your Total Balance.
 - Expenses and transfers can no longer be more than the account has. If an account is empty, log income to it first.
 - See the balances of your first 4 accounts on the home page.
+- Change the balance of an account directly when you lost track. The difference is listed as a balance adjustment,
+  which you can delete to undo it.
+- Press the card of an account on the home page to go to that account.

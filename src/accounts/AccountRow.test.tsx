@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { Account } from "../api/types";
 import { GCASH } from "../test-helpers";
@@ -15,6 +16,32 @@ function renderRow(account: Account, { onEdit = vi.fn(), onDelete = vi.fn() } = 
 }
 
 describe("AccountRow", () => {
+  it("can have focus only when it is where the page was opened, and only from code", async () => {
+    const start = createRef<HTMLLIElement>();
+    render(
+      <ul>
+        <AccountRow account={GCASH} startRow={start} onEdit={vi.fn()} onDelete={vi.fn()} />
+      </ul>,
+    );
+    const row = screen.getByRole("listitem", { name: "GCash, E-wallet, ₱900.00" });
+    expect(start.current).toBe(row);
+
+    await userEvent.tab();
+    expect(screen.getByRole("button", { name: "Edit GCash, E-wallet" })).toHaveFocus();
+    start.current?.focus();
+
+    expect(row).toHaveFocus();
+    // Also after a mouse press, when a browser would not show it
+    expect(row).toHaveClass("focus:outline-2");
+  });
+
+  it("cannot have focus otherwise, and has no name that replaces its text", () => {
+    const row = renderRow(GCASH);
+
+    expect(row).not.toHaveAttribute("tabindex");
+    expect(row).not.toHaveAttribute("aria-label");
+  });
+
   it("shows the name, type, and balance", () => {
     const row = renderRow(GCASH);
 

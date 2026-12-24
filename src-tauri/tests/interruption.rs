@@ -12,19 +12,38 @@ use std::process::{Command, Stdio};
 use std::thread;
 use std::time::Duration;
 
-use common::{ACCOUNT_ID, TestApp, expense_input, insert_account, insert_income};
+use common::{ACCOUNT_ID, TestApp, expense_input, insert_account, insert_income, write_balance};
+use rusqlite::Connection;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
 const FOLDER_VARIABLE: &str = "POCKET_INTERRUPTION_TEST_FOLDER";
-/// Set when the second process has to change accounts instead of entries and transfers.
-const ACCOUNTS_VARIABLE: &str = "POCKET_INTERRUPTION_TEST_ACCOUNTS";
+/// Which of `Changes` the second process has to make.
+const CHANGES_VARIABLE: &str = "POCKET_INTERRUPTION_TEST_CHANGES";
 const REPORT: &str = "finished change ";
 const ROUNDS: u64 = 12;
 /// The account that is added after the one with `ACCOUNT_ID`.
 const OTHER_ACCOUNT_ID: i64 = ACCOUNT_ID + 1;
 /// What both accounts start with, which is more than all changes together can take.
 const START_CENTAVOS: i64 = 99_999_999_999;
+
+/// What the second process changes, by the name it is told.
+#[derive(Clone, Copy)]
+enum Changes {
+    EntriesAndTransfers,
+    Accounts,
+    Balances,
+}
+
+impl Changes {
+    fn key(self) -> &'static str {
+        match self {
+            Self::EntriesAndTransfers => "entries",
+            Self::Accounts => "accounts",
+            Self::Balances => "balances",
+        }
+    }
+}
 
 /// The input for the entry or transfer that is changed, where every value depends on the version.
 fn input_for(version: u64) -> Value {
@@ -136,6 +155,38 @@ fn expected_account(finished_changes: u64) -> Option<(String, &'static str)> {
     }
 }
 
+/// Changes the name, type, and balance of the second account at once.
+fn change_name_type_and_balance(app: &TestApp, number: u64) {
+    let (name, account_type, centavos) = expected_name_type_and_balance(number + 1);
+    let shown_centavos = app.read_account_balance(OTHER_ACCOUNT_ID);
+    app.edit_account(
+        &json!(OTHER_ACCOUNT_ID),
+        &name,
+        account_type,
+        &write_balance(centavos),
+        shown_centavos,
+    )
+    .unwrap();
+}
+
+/// What the second account has after a number of finished changes. The balance goes up and down.
+fn expected_name_type_and_balance(finished_changes: u64) -> (String, &'static str, i64) {
+    if finished_changes == 0 {
+        return ("GCash".to_owned(), "eWallet", 0);
+    }
+    let is_even = finished_changes.is_multiple_of(2);
+    let centavos = i64::try_from(finished_changes).unwrap() * 100;
+    (
+        format!("Account {finished_changes}"),
+        if is_even { "cash" } else { "bank" },
+        if is_even {
+            centavos
+        } else {
+            5_000_000 - centavos
+        },
+    )
+}
+
 /// Runs in the second process until that is killed. Does nothing in a normal test run.
 #[test]
 fn make_changes_until_stopped() {
@@ -145,13 +196,15 @@ fn make_changes_until_stopped() {
     let folder = Path::new(&folder);
     let app = TestApp::open_with_account(folder);
     assert_eq!(insert_account(folder, "GCash", "eWallet"), OTHER_ACCOUNT_ID);
-    let make_change = if std::env::var_os(ACCOUNTS_VARIABLE).is_some() {
-        change_account
-    } else {
-        for account_id in [ACCOUNT_ID, OTHER_ACCOUNT_ID] {
-            insert_income(folder, account_id, START_CENTAVOS);
+    let make_change = match std::env::var(CHANGES_VARIABLE).unwrap().as_str() {
+        "accounts" => change_account,
+        "balances" => change_name_type_and_balance,
+        _ => {
+            for account_id in [ACCOUNT_ID, OTHER_ACCOUNT_ID] {
+                insert_income(folder, account_id, START_CENTAVOS);
+            }
+            make_change
         }
-        make_change
     };
     let mut finished_changes = 0;
     loop {
@@ -163,14 +216,11 @@ fn make_changes_until_stopped() {
 }
 
 /// Lets a second process make changes for a while, kills it, and returns its last finished change.
-fn make_changes_and_stop(folder: &Path, running_time: Duration, changes_accounts: bool) -> u64 {
-    let mut command = Command::new(std::env::current_exe().unwrap());
-    if changes_accounts {
-        command.env(ACCOUNTS_VARIABLE, "yes");
-    }
-    let mut process = command
+fn make_changes_and_stop(folder: &Path, running_time: Duration, changes: Changes) -> u64 {
+    let mut process = Command::new(std::env::current_exe().unwrap())
         .args(["make_changes_until_stopped", "--exact", "--nocapture"])
         .env(FOLDER_VARIABLE, folder)
+        .env(CHANGES_VARIABLE, changes.key())
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
@@ -200,7 +250,11 @@ fn running_time(round: u64) -> Duration {
 fn a_change_is_fully_applied_or_not_applied_when_the_app_is_stopped() {
     for round in 0..ROUNDS {
         let folder = TempDir::new().unwrap();
-        let finished = make_changes_and_stop(folder.path(), running_time(round), false);
+        let finished = make_changes_and_stop(
+            folder.path(),
+            running_time(round),
+            Changes::EntriesAndTransfers,
+        );
 
         let app = TestApp::open(folder.path());
         let mut overview = app.get_overview(100);
@@ -237,7 +291,7 @@ fn a_change_to_an_account_is_fully_applied_or_not_applied_when_the_app_is_stoppe
     let mut most_changes = 0;
     for round in 0..ROUNDS {
         let folder = TempDir::new().unwrap();
-        let finished = make_changes_and_stop(folder.path(), running_time(round), true);
+        let finished = make_changes_and_stop(folder.path(), running_time(round), Changes::Accounts);
 
         most_changes = most_changes.max(finished);
 
@@ -265,4 +319,36 @@ fn a_change_to_an_account_is_fully_applied_or_not_applied_when_the_app_is_stoppe
         most_changes >= 3,
         "the app never got as far as editing and deleting an account"
     );
+}
+
+/// 004 FR-006
+#[test]
+fn a_name_type_and_balance_change_together_or_not_at_all_when_the_app_is_stopped() {
+    for round in 0..ROUNDS {
+        let folder = TempDir::new().unwrap();
+        let finished = make_changes_and_stop(folder.path(), running_time(round), Changes::Balances);
+
+        let app = TestApp::open(folder.path());
+        let account = app.get_overview(1)["accounts"][1].clone();
+        let adjustment_count: u32 = Connection::open(folder.path().join("pocket.db"))
+            .unwrap()
+            .query_row("SELECT COUNT(*) FROM entries", [], |row| row.get(0))
+            .unwrap();
+
+        println!("stopped after {finished} changed balances");
+        let possible = [finished, finished + 1].map(|changes| {
+            let (name, account_type, centavos) = expected_name_type_and_balance(changes);
+            (json!([name, account_type, centavos]), changes)
+        });
+        let found = json!([
+            account["name"],
+            account["accountType"],
+            account["balanceCentavos"]
+        ]);
+        // Every change adds one adjustment
+        assert!(
+            possible.contains(&(found.clone(), adjustment_count.into())),
+            "after {finished} changes the account was {found} with {adjustment_count} adjustments"
+        );
+    }
 }

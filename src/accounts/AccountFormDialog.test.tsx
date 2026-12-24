@@ -2,17 +2,23 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
+import type { Account, CommandError } from "../api/types";
 import { GCASH, pressEscape } from "../test-helpers";
 import { AccountFormDialog } from "./AccountFormDialog";
 
-function renderDialog(props: Partial<Parameters<typeof AccountFormDialog>[0]> = {}) {
+interface DialogOptions {
+  account?: Account;
+  onSave?: () => Promise<CommandError | null>;
+}
+
+function renderDialog({ account, onSave = async () => null }: DialogOptions = {}) {
   const onClose = vi.fn();
   render(
     <AccountFormDialog
-      onSave={async () => null}
+      account={account}
+      onSave={onSave}
       onClose={onClose}
       fallbackFocus={createRef()}
-      {...props}
     />,
   );
   return { onClose };
@@ -93,6 +99,7 @@ describe("AccountFormDialog for a saved account", () => {
   it.each([
     ["the name", () => userEvent.type(editForm().getByRole("textbox", { name: "Name" }), "!")],
     ["the type", () => userEvent.click(editForm().getByRole("radio", { name: "Bank" }))],
+    ["the balance", () => userEvent.type(editForm().getByRole("textbox", { name: "Balance" }), "1")],
   ])("asks before losing a change of %s", async (_, change) => {
     const { onClose } = renderDialog({ account: GCASH });
     await change();

@@ -1,5 +1,5 @@
 import { act, createEvent, fireEvent, screen } from "@testing-library/react";
-import type { Account } from "./api/types";
+import type { Account, BalanceAdjustment } from "./api/types";
 
 /** Examples for tests that need accounts. */
 export const WALLET: Account = {
@@ -17,6 +17,18 @@ export const GCASH: Account = {
   balanceCentavos: 90_000,
   inUseMessage: null,
   emptyMessage: null,
+};
+
+/** "Wallet" was changed to have ₱150.00 less. */
+export const ADJUSTMENT: BalanceAdjustment = {
+  id: 10,
+  entryType: "adjustment",
+  amountCentavos: -15_000,
+  category: null,
+  accountId: WALLET.id,
+  toAccountId: null,
+  note: null,
+  occurredAt: "2026-12-23T18:30",
 };
 
 /** The same account without any money, or with less than none. */

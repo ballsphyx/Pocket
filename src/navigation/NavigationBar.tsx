@@ -15,8 +15,9 @@ const FORM_CLASSES: Record<NavigationBarForm, string> = {
   hidden: "invisible -translate-x-full glass-side-floating",
 };
 
-/** The home page has the Pocket name instead. */
 const PAGE_BUTTONS: { page: Page; icon: string }[] = [
+  // A house with a door
+  { page: "home", icon: "M2.25 7.25 8 2.5l5.75 4.75v6.25H2.25zM6.25 13.5V9.75h3.5v3.75" },
   // One arrow into the pocket and one out of it, like those that mark entries
   { page: "incomeExpense", icon: "M7.5 3.5l-5 5M2.5 4.5v4h4M8.5 12.5l5-5M9.5 7.5h4v4" },
   // A wallet

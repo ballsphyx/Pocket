@@ -5,6 +5,7 @@ use chrono::{Datelike, NaiveDateTime, TimeDelta, Timelike};
 use super::model::{Category, EntryDetails, EntryInput, EntryKind, EntryType, OCCURRED_AT_FORMAT};
 use crate::accounts::model::Account;
 use crate::error::{CommandError, Field, FieldError, keep_valid};
+use crate::pesos::{PesosError, format_pesos, parse_pesos};
 
 const MAX_AMOUNT_CENTAVOS: i64 = 99_999_999_999;
 const MAX_NOTE_CHARACTERS: usize = 500;
@@ -32,7 +33,7 @@ pub fn validate_entry_input(
         Some(EntryType::Expense | EntryType::Transfer) => {
             find_account(accounts, input.account_id).map(|account| find_limit(account, stored))
         }
-        Some(EntryType::Income) | None => None,
+        Some(EntryType::Income | EntryType::Adjustment) | None => None,
     };
     let amount_centavos = keep_valid(&mut errors, Field::Amount, parse_amount(&input.amount))
         .and_then(|centavos| {
@@ -66,12 +67,18 @@ pub fn validate_entry_input(
     }
 }
 
-/// Income and expenses can change into each other, but not into a transfer or back.
+/// Income and expenses can change into each other, but not into a transfer or back. A balance adjustment is not
+/// for this form at all.
 fn check_entry_type(
     entry_type: EntryType,
     stored: Option<EntryType>,
 ) -> Result<EntryType, &'static str> {
     let is_transfer = |entry_type| entry_type == EntryType::Transfer;
+    if [Some(entry_type), stored].contains(&Some(EntryType::Adjustment)) {
+        return Err(
+            "A balance adjustment can only be made by editing an account, and cannot be changed.",
+        );
+    }
     match stored {
         Some(stored) if is_transfer(stored) != is_transfer(entry_type) => {
             Err("A transfer cannot be changed into income or an expense, or the other way round.")
@@ -111,19 +118,6 @@ fn check_account(account: &Account, limit: Option<i64>) -> Result<i64, String> {
     }
 }
 
-/// Writes an amount above zero like the frontend does, such as ₱1,250.50.
-fn format_pesos(centavos: i64) -> String {
-    let pesos = (centavos / 100).to_string();
-    let mut text = String::from("₱");
-    for (index, digit) in pesos.chars().enumerate() {
-        if index > 0 && (pesos.len() - index).is_multiple_of(3) {
-            text.push(',');
-        }
-        text.push(digit);
-    }
-    format!("{text}.{:02}", centavos % 100)
-}
-
 /// Reads what depends on the type: the category and account, or both accounts of a transfer. `limit` is the
 /// most that can be taken from the account, or none for income.
 fn parse_kind(
@@ -137,6 +131,7 @@ fn parse_kind(
         EntryType::Income => |category| EntryKind::Income { category },
         EntryType::Expense => |category| EntryKind::Expense { category },
         EntryType::Transfer => return parse_transfer(errors, input, accounts, limit),
+        EntryType::Adjustment => return None,
     };
     let category = keep_valid(
         errors,
@@ -182,45 +177,16 @@ fn parse_transfer(
         .zip(account_id)
 }
 
-/// Reads pesos as whole centavos, without the rounding that floating point would bring.
 fn parse_amount(text: &str) -> Result<i64, &'static str> {
-    const WRONG_FORMAT: &str =
-        "Enter an amount with only digits and up to two decimal places, such as 1,250.50.";
-
-    let text = text.trim();
-    if text.is_empty() {
-        return Err("Enter an amount.");
-    }
-    let (pesos, decimals) = text.split_once('.').unwrap_or((text, "00"));
-    if !is_whole_number(pesos) || !is_digits(decimals) || decimals.len() > 2 {
-        return Err(WRONG_FORMAT);
-    }
-
-    // "1,250" and "5" become "125050". With only digits left, parsing fails only on huge numbers
-    let digits = format!("{}{decimals:0<2}", pesos.replace(',', ""));
-    match digits.parse().unwrap_or(i64::MAX) {
-        0 => Err("Enter an amount of more than zero."),
-        centavos @ 1..=MAX_AMOUNT_CENTAVOS => Ok(centavos),
-        _ => Err("Enter an amount of ₱999,999,999.99 or less."),
-    }
-}
-
-/// Whether the text is all digits, with commas either absent or between every three digits.
-fn is_whole_number(text: &str) -> bool {
-    match text.split_once(',') {
-        None => is_digits(text),
-        Some((first_group, other_groups)) => {
-            is_digits(first_group)
-                && first_group.len() <= 3
-                && other_groups
-                    .split(',')
-                    .all(|group| is_digits(group) && group.len() == 3)
+    match parse_pesos(text) {
+        Err(PesosError::Missing) => Err("Enter an amount."),
+        Err(PesosError::WrongFormat) => {
+            Err("Enter an amount with only digits and up to two decimal places, such as 1,250.50.")
         }
+        Ok(0) => Err("Enter an amount of more than zero."),
+        Ok(centavos @ 1..=MAX_AMOUNT_CENTAVOS) => Ok(centavos),
+        Ok(_) => Err("Enter an amount of ₱999,999,999.99 or less."),
     }
-}
-
-fn is_digits(text: &str) -> bool {
-    !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit())
 }
 
 fn parse_category(entry_type: EntryType, key: Option<&str>) -> Result<Category, &'static str> {
@@ -612,6 +578,45 @@ mod tests {
                     })
                 );
             }
+        }
+    }
+
+    #[test]
+    fn a_balance_adjustment_can_be_neither_made_nor_edited_as_an_entry() {
+        let adjustment_input = EntryInput {
+            entry_type: EntryType::Adjustment,
+            ..expense_input()
+        };
+        let stored_adjustment = EntryDetails {
+            kind: EntryKind::Adjustment,
+            amount_centavos: -15_000,
+            ..stored_expense(parse_date_and_time("2026-12-01T09:05"))
+        };
+        let stored_transfer = validate(&transfer_input()).unwrap();
+        for (input, stored) in [
+            (&adjustment_input, None),
+            (
+                &adjustment_input,
+                Some(stored_expense(parse_date_and_time("2026-12-01T09:05"))),
+            ),
+            (&adjustment_input, Some(stored_transfer)),
+            (&adjustment_input, Some(stored_adjustment.clone())),
+            (&expense_input(), Some(stored_adjustment.clone())),
+            (&income_input(), Some(stored_adjustment.clone())),
+            (&transfer_input(), Some(stored_adjustment)),
+        ] {
+            let result = validate_entry_input(input, &accounts(), stored.as_ref(), now());
+
+            assert_eq!(
+                messages_in(result),
+                [(
+                    Field::EntryType,
+                    "A balance adjustment can only be made by editing an account, \
+                     and cannot be changed."
+                        .to_owned()
+                )],
+                "{input:?} for {stored:?}"
+            );
         }
     }
 

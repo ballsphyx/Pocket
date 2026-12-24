@@ -125,7 +125,7 @@ describe("Accounts on the home page", () => {
           const balance = document.querySelector(selector);
           return balance ? Number.parseFloat(getComputedStyle(balance).fontSize) : Number.NaN;
         }),
-      [`${TOTAL} p:last-child`, `${CARD} p:last-child`],
+      [`${TOTAL} > :last-child`, `${CARD} > button > :last-child`],
     );
   }
 
@@ -267,7 +267,7 @@ describe("Accounts on the home page", () => {
 
     await expect(accountCards()).toBeElementsArrayOfSize(4);
     for (const position of [1, 2, 3, 4]) {
-      await expect(accountCard(position).$("p=₱0.00")).toBeDisplayed({ withinViewport: true });
+      await expect(accountCard(position).$("span=₱0.00")).toBeDisplayed({ withinViewport: true });
     }
     await expect(button("See more")).not.toBeExisting();
   });

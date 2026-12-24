@@ -1,4 +1,5 @@
 import type { Account, AccountType } from "../api/types";
+import { formatPesos } from "../format/peso";
 
 interface AccountTypeDescription {
   label: string;
@@ -23,6 +24,11 @@ export const ACCOUNT_TYPES: Record<AccountType, AccountTypeDescription> = {
     icon: "M2 6 8 2.25 14 6zM3.75 6v5.5M6.5 6v5.5M9.5 6v5.5M12.25 6v5.5M2 13.75h12",
   },
 };
+
+/** Names an account together with what it has, such as "Wallet, Cash, ₱500.00". */
+export function describeAccount({ name, accountType, balanceCentavos }: Account): string {
+  return `${name}, ${ACCOUNT_TYPES[accountType].label}, ${formatPesos(balanceCentavos)}`;
+}
 
 export function findAccountName(accounts: Account[], id: number): string {
   // Rust never sends an entry without its account

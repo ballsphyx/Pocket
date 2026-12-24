@@ -1,32 +1,46 @@
 import { type Ref, useState } from "react";
-import type { Account, AccountInput, CommandError } from "../api/types";
+import type { Account, AccountEdit, AccountInput, CommandError } from "../api/types";
+import { AmountField } from "../components/AmountField";
 import { ChoiceSwitch } from "../components/ChoiceSwitch";
 import { Form } from "../components/Form";
 import { TextField } from "../components/TextField";
 import { type FormHandle, useForm } from "../components/use-form";
+import { formatAmount } from "../format/peso";
 import { ACCOUNT_TYPE_CHOICES } from "./describe-account";
 
-const EMPTY_INPUT: AccountInput = { name: "", accountType: null };
+/** What this form keeps, whether the account is new or saved. Only a saved one shows its balance. */
+type FormValues = AccountInput & Pick<AccountEdit, "balance">;
 
-interface AccountFormProps {
-  /** The account to edit. Without one, the form is for a new account. */
-  account?: Account;
-  /** Saves the values, and returns the error if that fails. */
-  onSave: (input: AccountInput) => Promise<CommandError | null>;
+const EMPTY_VALUES: FormValues = { name: "", accountType: null, balance: "" };
+
+/** The account that the form is for, and what saves its values and returns the error if that fails. */
+export type AccountToSave =
+  | { account?: undefined; onSave: (input: AccountInput) => Promise<CommandError | null> }
+  /** `account` is as it was when the form opened. */
+  | { account: Account; onSave: (input: AccountEdit) => Promise<CommandError | null> };
+
+type AccountFormProps = AccountToSave & {
   /** Adds a "Cancel" button. */
   onCancel?: () => void;
   ref?: Ref<FormHandle>;
-}
+};
 
-export function AccountForm({ account, onSave, onCancel, ref }: AccountFormProps) {
-  const [startInput] = useState<AccountInput>(
-    account ? { name: account.name, accountType: account.accountType } : EMPTY_INPUT,
-  );
-  const [values, setValues] = useState(startInput);
+/** The form for a new account or, when it is given an account, for editing that one. */
+export function AccountForm({ onCancel, ref, ...toSave }: AccountFormProps) {
+  const { account } = toSave;
+  const [startValues] = useState(() => (account ? readFormValues(account) : EMPTY_VALUES));
+  const [values, setValues] = useState(startValues);
   const form = useForm({
-    startInput,
+    startInput: startValues,
     readInput: () => values,
-    onSave,
+    onSave: ({ balance, ...input }) =>
+      toSave.account
+        ? toSave.onSave({
+            ...input,
+            balance,
+            shownBalanceCentavos: toSave.account.balanceCentavos,
+          })
+        : toSave.onSave(input),
     discardMessage: account
       ? "The account will stay as it was before you opened it."
       : "The new account will not be saved.",
@@ -61,6 +75,24 @@ export function AccountForm({ account, onSave, onCancel, ref }: AccountFormProps
         }}
         error={form.fieldMessages.accountType}
       />
+      {account && (
+        <AmountField
+          label="Balance"
+          required
+          hint="If you change this, the difference is recorded as a balance adjustment, not as income or an expense."
+          value={values.balance}
+          onChange={(balance) => {
+            setValues({ ...values, balance });
+            form.clearFieldMessages("accountBalance");
+          }}
+          onPasteRefused={(message) => form.showFieldMessage("accountBalance", message)}
+          error={form.fieldMessages.accountBalance}
+        />
+      )}
     </Form>
   );
+}
+
+function readFormValues({ name, accountType, balanceCentavos }: Account): FormValues {
+  return { name, accountType, balance: formatAmount(balanceCentavos) };
 }

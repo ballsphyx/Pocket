@@ -35,7 +35,14 @@ pub fn insert_entry(
     // Starting as a writer keeps the accounts from changing before the entry is saved
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let details = create(&read_accounts(&transaction)?)?;
-    transaction.execute(
+    let entry = add_entry(&transaction, details)?;
+    transaction.commit()?;
+    Ok(entry)
+}
+
+/// Adds an entry as a part of the transaction that `connection` is in.
+pub fn add_entry(connection: &Connection, details: EntryDetails) -> Result<Entry, rusqlite::Error> {
+    connection.execute(
         "INSERT INTO entries
              (entry_type, amount_centavos, category, account_id, to_account_id, note, occurred_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
@@ -49,9 +56,10 @@ pub fn insert_entry(
             details.occurred_at.format(OCCURRED_AT_FORMAT).to_string(),
         ],
     )?;
-    let id = transaction.last_insert_rowid();
-    transaction.commit()?;
-    Ok(Entry { id, details })
+    Ok(Entry {
+        id: connection.last_insert_rowid(),
+        details,
+    })
 }
 
 /// Replaces a saved entry with what `revise` makes of it and the accounts. An error leaves the entry
@@ -179,6 +187,7 @@ fn read_entry(row: &Row<'_>) -> Result<Entry, rusqlite::Error> {
         EntryType::Transfer => EntryKind::Transfer {
             to_account_id: row.get("to_account_id")?,
         },
+        EntryType::Adjustment => EntryKind::Adjustment,
     };
     Ok(Entry {
         id: row.get("id")?,
@@ -253,7 +262,7 @@ mod tests {
                     "Wallet",
                     AccountType::Cash,
                     48_750,
-                    describe_use("Wallet", 1, 1),
+                    describe_use("Wallet", 1, 1, 0),
                 ),
                 account(2, "GCash", AccountType::EWallet, 150_000, None),
             ],

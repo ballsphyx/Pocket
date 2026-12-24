@@ -265,16 +265,19 @@ and that no balance has changed. Remove an account that was never used, and conf
 - **FR-003**: Every new account MUST start with a balance of ₱0.00. There MUST NOT be a field for a starting
   balance. The form MUST say that money already in the account can be logged as income.
 - **FR-004**: On the Accounts page, users MUST be able to change the name and type of any account. Entries and
-  transfers MUST stay with the account and show its new name.
+  transfers MUST stay with the account and show its new name. *(Extended by
+  [004 FR-001](../004-edit-account-balance/spec.md): they can also change its balance.)*
 - **FR-005**: On the Accounts page, users MUST be able to delete an account that no entry or transfer uses, after
   a confirmation that shows its name and type. The system MUST NOT delete an account in use, whatever its balance. It MUST say how
-  many entries and transfers use it, and that they have to be moved to another account or deleted first.
+  many entries and transfers use it, and that they have to be moved to another account or deleted first. *(Extended by
+  [004 FR-019](../004-edit-account-balance/spec.md): balance adjustments use an account too.)*
 - **FR-006**: The balance of an account MUST be calculated, exact to two decimal places, as its income and
   incoming transfers minus its expenses and outgoing transfers. Users MUST NOT be able to set it directly. It
   MAY be negative, although new expenses and transfers cannot make it so (FR-041). Balances and the Total Balance MUST be exact up to at least ₱11,000,000,000,000.00 above or
   below zero, which covers the 11,000 entries and transfers of SC-007 at the largest amount. A negative balance
   MUST have a minus sign everywhere, including the cards, the Accounts page, and the form, so that color is never
-  its only sign.
+  its only sign. *(Changed by [004 FR-020](../004-edit-account-balance/spec.md): users can set it in the edit form, and
+  balance adjustments are part of it.)*
 - **FR-007**: The Total Balance MUST always equal the sum of the balances of all accounts.
 
 **Accounts page**
@@ -331,7 +334,8 @@ and that no balance has changed. Remove an account that was never used, and conf
 - **FR-020**: When there are no accounts, the home page MUST say so and that they can be added on the Accounts
   page, and MUST offer the same "Go to Accounts" button as the Income/Expense page (FR-014).
 - **FR-021**: The home page MUST only display accounts, with no action on them. "See more" and "Go to Accounts" only
-  change the page.
+  change the page. *(Changed by [004 FR-011](../004-edit-account-balance/spec.md): pressing a card opens the Accounts
+  page with focus on its account.)*
 
 **Transfers**
 
@@ -361,7 +365,8 @@ and that no balance has changed. Remove an account that was never used, and conf
   balances MUST be corrected.
 - **FR-028**: "Recently added" on the home page MUST list the 10 most recently added items, entries and transfers
   together, last added first. Transfers MUST look the same there as on the Income/Expense page, except that long
-  notes are shortened as for entries and there are no actions on them.
+  notes are shortened as for entries and there are no actions on them. *(FR-026 and FR-028 are extended by
+  [004 FR-016](../004-edit-account-balance/spec.md): both lists also show balance adjustments.)*
 
 **Enough money**
 
@@ -395,7 +400,8 @@ and that no balance has changed. Remove an account that was never used, and conf
   error and a way to try again, and MUST NOT show an empty list or a zero balance.
 - **FR-032**: Finished actions MUST be confirmed by a notification that names the account, or shows the amount
   and both accounts of a transfer. The amount of a transfer MUST have the normal text color, because green and red
-  are only for income and expenses.
+  are only for income and expenses. *(Extended by [004 FR-008](../004-edit-account-balance/spec.md): it also shows a
+  changed balance.)*
 - **FR-033**: Everything in this feature MUST be fully usable at every window width from 360 pixels and window
   height from 480 pixels up, with no horizontal scrolling, clipping, or unintended overlap.
 - **FR-034**: Every action MUST be possible with the keyboard alone, with visible focus. Errors, confirmations,
@@ -419,7 +425,7 @@ These replace rules in [Log Income and Expenses](../001-log-income-expenses/spec
 
 | Earlier rule | Now |
 |---|---|
-| 002 FR-010: the navigation bar has exactly one page button | It has two: "Income/Expense" and "Accounts" |
+| 002 FR-010: the navigation bar has exactly one page button | It has three: "Home", "Income/Expense", and "Accounts" |
 | 002 FR-002: the list is directly below the Total Balance | The accounts are beside or below the Total Balance, and the list is below both |
 | 002 FR-003: "Recently added" lists the last 10 entries | It lists the last 10 entries and transfers together |
 | 002 FR-004: each listed entry shows its type, amount, category, date and time, and note | It also shows its account. A transfer shows both accounts and no category. |
