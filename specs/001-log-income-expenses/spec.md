@@ -234,7 +234,8 @@ restart.
   other field empty. After a deletion, the system MUST also show a confirmation message. Each message
   MUST be a pop-up at the top of the window that says what happened and shows the entry's type and
   amount, in green for income and red for an expense. It MUST disappear on its own after 5 seconds, or
-  when the next message replaces it, and clicking MUST NOT close it.
+  when the next message replaces it, and clicking MUST NOT close it. *(Extended by
+  [006 FR-042](../006-track-loans/spec.md): a message about a loan has a button that opens it.)*
 - **FR-011**: If saving fails, the system MUST tell the user and keep the entered values.
 - **FR-012**: Saved entries MUST remain available after the app is closed and reopened. If the app stops
   during a save, edit, or deletion, that action MUST be either fully applied or not applied. If saved

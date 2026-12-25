@@ -11,6 +11,7 @@ const entry: IncomeOrExpense = {
   category: "food",
   accountId: 1,
   toAccountId: null,
+  loanId: null,
   note: null,
   occurredAt: "2026-12-23T18:30",
 };
@@ -22,6 +23,7 @@ const transfer: Transfer = {
   category: null,
   accountId: 2,
   toAccountId: 1,
+  loanId: null,
   note: "For the week",
   occurredAt: "2026-12-23T18:30",
 };

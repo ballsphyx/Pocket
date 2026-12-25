@@ -14,6 +14,7 @@ const lunch: EditableEntry = {
   category: "food",
   accountId: 1,
   toAccountId: null,
+  loanId: null,
   note: "Lunch with Sam",
   occurredAt: "2026-12-22T18:30",
 };

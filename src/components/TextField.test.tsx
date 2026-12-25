@@ -74,6 +74,33 @@ describe("TextField", () => {
     expect(screen.getByRole("textbox", { name: "Note" })).toHaveValue("Lunch");
   });
 
+  it("can ask for a number keyboard", () => {
+    const { rerender } = render(<TextField label="Total" value="" onChange={() => {}} isNumber />);
+    expect(screen.getByRole("textbox", { name: "Total" })).toHaveAttribute("inputmode", "numeric");
+
+    rerender(<TextField label="Total" value="" onChange={() => {}} />);
+    expect(screen.getByRole("textbox", { name: "Total" })).not.toHaveAttribute("inputmode");
+  });
+
+  it("can also be described by a text elsewhere", () => {
+    render(
+      <>
+        <TextField
+          label="Total"
+          value=""
+          onChange={() => {}}
+          hint="A number."
+          descriptionId="amounts"
+        />
+        <p id="amounts">₱1.00 each</p>
+      </>,
+    );
+
+    expect(screen.getByRole("textbox", { name: "Total" })).toHaveAccessibleDescription(
+      "A number. ₱1.00 each",
+    );
+  });
+
   it("accepts line breaks when it has several lines", async () => {
     render(<EditableTextField multiline />);
 

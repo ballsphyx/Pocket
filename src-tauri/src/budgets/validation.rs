@@ -1,31 +1,34 @@
 //! Turns the form's values into a budget that follows every rule in data-model.md.
 
-use std::ops::RangeInclusive;
-
-use chrono::NaiveDate;
-
-use super::date_range::{DateRange, EARLIEST_YEAR, LATEST_YEAR};
+use super::date_range::DateRange;
 use super::model::{
-    BudgetDetails, BudgetInput, BudgetPreview, PlannedExpense, PlannedExpenseInput,
+    BudgetCategory, BudgetDetails, BudgetInput, BudgetPreview, PlannedExpense, PlannedExpenseInput,
 };
-use crate::entries::model::{Category, EntryType};
+use super::owed_loans::OwedLoans;
+use crate::dates::parse_any_date;
+use crate::entries::model::EntryType;
 use crate::error::{CommandError, Field, FieldError, keep_valid};
+use crate::loans::model::read_loan_key;
 use crate::names::parse_name;
 use crate::pesos::parse_amount;
 
-const YEARS: RangeInclusive<i32> = EARLIEST_YEAR..=LATEST_YEAR;
-
-/// Checks every value, and either returns the budget or reports each invalid field once.
-pub fn validate_budget_input(input: &BudgetInput) -> Result<BudgetDetails, CommandError> {
+/// Checks every value, and either returns the budget or reports each invalid field once. `already_planned` is what
+/// the saved budget plans, whose loans can stay even when they are paid or deleted.
+pub fn validate_budget_input(
+    input: &BudgetInput,
+    loans: &OwedLoans,
+    already_planned: &[PlannedExpense],
+) -> Result<BudgetDetails, CommandError> {
     let mut errors = Vec::new();
     let name = keep_valid(&mut errors, Field::Name, parse_name(&input.name));
-    let range = check_range(&mut errors, input);
+    let range = check_range(&mut errors, &input.start_date, &input.end_date);
     let expected_income_centavos = keep_valid(
         &mut errors,
         Field::ExpectedIncome,
         parse_amount(&input.expected_income),
     );
-    let planned_expenses = check_planned_expenses(&mut errors, &input.planned_expenses);
+    let planned_expenses =
+        check_planned_expenses(&mut errors, &input.planned_expenses, loans, already_planned);
 
     match (name, range, expected_income_centavos) {
         (Some(name), Some(range), Some(expected_income_centavos)) if errors.is_empty() => {
@@ -48,7 +51,7 @@ pub fn preview_budget_input(input: &BudgetInput) -> BudgetPreview {
         .filter_map(|planned| parse_amount(&planned.amount).ok())
         .sum();
     BudgetPreview {
-        day_count: check_range(&mut Vec::new(), input).map(|range| range.count_days()),
+        day_count: parse_range(&input.start_date, &input.end_date).map(|range| range.count_days()),
         planned_centavos,
         left_to_plan_centavos: parse_amount(&input.expected_income)
             .ok()
@@ -56,17 +59,26 @@ pub fn preview_budget_input(input: &BudgetInput) -> BudgetPreview {
     }
 }
 
+/// The range of two dates from the form, or none unless both are valid and in order.
+pub fn parse_range(start_date: &str, end_date: &str) -> Option<DateRange> {
+    check_range(&mut Vec::new(), start_date, end_date)
+}
+
 /// The order of the dates is only checked when both are valid.
-fn check_range(errors: &mut Vec<FieldError>, input: &BudgetInput) -> Option<DateRange> {
+fn check_range(
+    errors: &mut Vec<FieldError>,
+    start_date: &str,
+    end_date: &str,
+) -> Option<DateRange> {
     let start_date = keep_valid(
         errors,
         Field::StartDate,
-        parse_date(&input.start_date, "Enter a start date that exists."),
+        parse_any_date(start_date, "Enter a start date that exists."),
     );
     let end_date = keep_valid(
         errors,
         Field::EndDate,
-        parse_date(&input.end_date, "Enter an end date that exists.").and_then(|end_date| {
+        parse_any_date(end_date, "Enter an end date that exists.").and_then(|end_date| {
             if start_date.is_some_and(|start_date| end_date < start_date) {
                 Err("The end date cannot be before the start date.")
             } else {
@@ -82,33 +94,12 @@ fn check_range(errors: &mut Vec<FieldError>, input: &BudgetInput) -> Option<Date
         })
 }
 
-/// Reads a date as the browser's own field gives it, which allows years with more than four digits.
-fn parse_date(text: &str, not_a_date: &'static str) -> Result<NaiveDate, &'static str> {
-    let is_number = |part: &str| part.bytes().all(|byte| byte.is_ascii_digit());
-    let mut parts = text.split('-');
-    let (Some(year), Some(month), Some(day), None) =
-        (parts.next(), parts.next(), parts.next(), parts.next())
-    else {
-        return Err(not_a_date);
-    };
-    if year.len() < 4 || month.len() != 2 || day.len() != 2 {
-        return Err(not_a_date);
-    }
-    if ![year, month, day].into_iter().all(is_number) {
-        return Err(not_a_date);
-    }
-    match (year.parse(), month.parse(), day.parse()) {
-        (Ok(year), Ok(month), Ok(day)) if YEARS.contains(&year) => {
-            NaiveDate::from_ymd_opt(year, month, day).ok_or(not_a_date)
-        }
-        _ => Err("Enter a date from January 1, 1900 to December 31, 9999."),
-    }
-}
-
 /// Returns the valid rows, in display order.
 fn check_planned_expenses(
     errors: &mut Vec<FieldError>,
     rows: &[PlannedExpenseInput],
+    loans: &OwedLoans,
+    already_planned: &[PlannedExpense],
 ) -> Vec<PlannedExpense> {
     if rows.is_empty() {
         errors.push(FieldError {
@@ -124,7 +115,13 @@ fn check_planned_expenses(
         let category = keep_valid(
             &mut row_errors,
             Field::PlannedCategory,
-            parse_category(row.category.as_deref(), &seen_categories),
+            find_category(row.category.as_deref(), loans, already_planned).and_then(|category| {
+                if seen_categories.contains(&category) {
+                    Err("This category is already in the budget. Choose another one.")
+                } else {
+                    Ok(category)
+                }
+            }),
         );
         let amount_centavos = keep_valid(
             &mut row_errors,
@@ -140,29 +137,49 @@ fn check_planned_expenses(
             planned_expenses.push(PlannedExpense {
                 category,
                 amount_centavos,
+                deleted_loan_label: already_planned
+                    .iter()
+                    .find(|planned| planned.category == category)
+                    .and_then(|planned| planned.deleted_loan_label.clone()),
             });
         }
     }
-    planned_expenses.sort_by_key(|planned| planned.category.find_expense_position());
+    planned_expenses.sort_by_key(|planned| planned.category.display_position());
     planned_expenses
 }
 
-fn parse_category(key: Option<&str>, seen: &[Category]) -> Result<Category, &'static str> {
-    match key.and_then(|key| EntryType::Expense.find_category(key)) {
-        None => Err("Choose a category."),
-        Some(category) if seen.contains(&category) => {
-            Err("This category is already in the budget. Choose another one.")
+/// A category, a loan that still has to be paid, or one that is already in the budget.
+fn find_category(
+    key: Option<&str>,
+    loans: &OwedLoans,
+    already_planned: &[PlannedExpense],
+) -> Result<BudgetCategory, &'static str> {
+    let find = |key: &str| {
+        if let Some(category) = EntryType::Expense.find_category(key) {
+            return Some(BudgetCategory::Expense(category));
         }
-        Some(category) => Ok(category),
-    }
+        let id = read_loan_key(key)?;
+        let category = BudgetCategory::Loan(id);
+        let is_owed = loans.find(id).is_some_and(|loan| !loan.is_paid);
+        let is_planned = || {
+            already_planned
+                .iter()
+                .any(|planned| planned.category == category)
+        };
+        (is_owed || is_planned()).then_some(category)
+    };
+    key.and_then(find).ok_or("Choose a category.")
 }
 
 #[cfg(test)]
 mod tests {
+    use chrono::NaiveDate;
     use serde_json::{Value, json};
 
     use super::*;
     use crate::budgets::model::Budget;
+    use crate::entries::model::{Category, LoanMovement};
+    use crate::loans::model::{LoanKind, LoanTerms, MovementSum, Origin, SavedLoan};
 
     const NO_AMOUNT: &str = "Enter an amount.";
     const NOT_AN_AMOUNT: &str =
@@ -205,6 +222,41 @@ mod tests {
         }
     }
 
+    /// Without any loans.
+    fn validate(input: &BudgetInput) -> Result<BudgetDetails, CommandError> {
+        validate_budget_input(input, &OwedLoans::default(), &[])
+    }
+
+    /// ₱200.00 borrowed or lent, of which some is paid back.
+    fn personal_loan(id: i64, is_lent: bool, paid_centavos: i64) -> SavedLoan {
+        let origin = Origin {
+            account_id: 1,
+            date: day(2026, 12, 1),
+        };
+        SavedLoan {
+            id,
+            terms: LoanTerms {
+                name: "Ana".to_owned(),
+                amount_centavos: 20_000,
+                kind: if is_lent {
+                    LoanKind::Lent { origin }
+                } else {
+                    LoanKind::Borrowed { origin, plan: None }
+                },
+            },
+            movements: vec![MovementSum {
+                movement: if is_lent {
+                    LoanMovement::Repayment
+                } else {
+                    LoanMovement::Payment
+                },
+                account_id: 1,
+                count: 1,
+                centavos: paid_centavos,
+            }],
+        }
+    }
+
     /// Checks which fields are reported, in which order, for which row, and with which message.
     fn assert_rejects(input: &BudgetInput, expected: &[(Field, Option<usize>, &str)]) {
         let expected = expected
@@ -216,7 +268,7 @@ mod tests {
             })
             .collect();
         assert_eq!(
-            validate_budget_input(input),
+            validate(input),
             Err(CommandError::Validation { fields: expected }),
             "{input:?}"
         );
@@ -238,7 +290,11 @@ mod tests {
                 start_date: "2026-12-20".to_owned(),
                 end_date: "2027-01-05".to_owned(),
                 expected_income: "20,000.00".to_owned(),
-                planned_expenses: rows(&[(Some("transport"), "2,000"), (None, "6,000.50")]),
+                planned_expenses: rows(&[
+                    (Some("transport"), "2,000"),
+                    (None, "6,000.50"),
+                    (Some("loan-3"), "1,500.00")
+                ]),
             }
         );
 
@@ -251,11 +307,12 @@ mod tests {
     #[test]
     fn keeps_every_value_with_the_planned_expenses_in_display_order() {
         let planned = |category, amount_centavos| PlannedExpense {
-            category,
+            category: BudgetCategory::Expense(category),
             amount_centavos,
+            deleted_loan_label: None,
         };
         assert_eq!(
-            validate_budget_input(&BudgetInput {
+            validate(&BudgetInput {
                 name: "  December \n pay ".to_owned(),
                 ..valid_input()
             }),
@@ -274,6 +331,160 @@ mod tests {
         );
     }
 
+    /// Loan 1 is owed, 2 is lent, 3 is paid, and 4 is gone.
+    fn some_loans() -> OwedLoans {
+        OwedLoans::new(&[
+            personal_loan(1, false, 5_000),
+            personal_loan(2, true, 0),
+            personal_loan(3, false, 20_000),
+            personal_loan(12, false, 0),
+        ])
+    }
+
+    fn list_planned(details: &BudgetDetails) -> Vec<(String, i64, Option<&str>)> {
+        details
+            .planned_expenses
+            .iter()
+            .map(|planned| {
+                (
+                    planned.category.key(),
+                    planned.amount_centavos,
+                    planned.deleted_loan_label.as_deref(),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn accepts_loans_that_are_owed_after_the_categories() {
+        let input = with_planned(&[
+            (Some("loan-12"), "2"),
+            (Some("loan-1"), "999,999,999.99"),
+            (Some("other"), "1"),
+        ]);
+        let details = validate_budget_input(&input, &some_loans(), &[]).unwrap();
+        assert_eq!(
+            list_planned(&details),
+            [
+                ("other".to_owned(), 100, None),
+                ("loan-1".to_owned(), 99_999_999_999, None),
+                ("loan-12".to_owned(), 200, None),
+            ]
+        );
+
+        // Also without any category
+        let input = with_planned(&[(Some("loan-1"), "1")]);
+        assert!(validate_budget_input(&input, &some_loans(), &[]).is_ok());
+    }
+
+    #[test]
+    fn rejects_loans_that_are_lent_paid_gone_or_no_loans_at_all() {
+        for key in [
+            "loan-2",
+            "loan-3",
+            "loan-4",
+            "loan-",
+            "loan-x",
+            "loan-01",
+            "loan-+1",
+            "loan--1",
+            "Loan-1",
+            "1",
+            "loan-99999999999999999999",
+        ] {
+            assert_eq!(
+                validate_budget_input(
+                    &with_planned(&[(Some("food"), "1"), (Some(key), "1")]),
+                    &some_loans(),
+                    &[]
+                ),
+                Err(CommandError::Validation {
+                    fields: vec![FieldError {
+                        field: Field::PlannedCategory,
+                        index: Some(1),
+                        message: NO_CATEGORY.to_owned(),
+                    }]
+                }),
+                "{key}"
+            );
+        }
+    }
+
+    #[test]
+    fn loans_that_the_budget_already_has_can_stay_when_they_are_paid_or_deleted() {
+        let planned = |id, label: Option<&str>| PlannedExpense {
+            category: BudgetCategory::Loan(id),
+            amount_centavos: 5,
+            deleted_loan_label: label.map(str::to_owned),
+        };
+        let input = with_planned(&[(Some("loan-4"), "2"), (Some("loan-3"), "1")]);
+
+        let details = validate_budget_input(
+            &input,
+            &some_loans(),
+            &[planned(3, None), planned(4, Some("Ben's debt"))],
+        )
+        .unwrap();
+
+        assert_eq!(
+            list_planned(&details),
+            [
+                ("loan-3".to_owned(), 100, None),
+                ("loan-4".to_owned(), 200, Some("Ben's debt")),
+            ]
+        );
+    }
+
+    #[test]
+    fn rejects_the_same_loan_twice_beside_the_later_one() {
+        let input = with_planned(&[
+            (Some("loan-1"), "1"),
+            (Some("food"), "1"),
+            (Some("loan-1"), ""),
+        ]);
+        assert_eq!(
+            validate_budget_input(&input, &some_loans(), &[]),
+            Err(CommandError::Validation {
+                fields: vec![
+                    FieldError {
+                        field: Field::PlannedCategory,
+                        index: Some(2),
+                        message: "This category is already in the budget. Choose another one."
+                            .to_owned(),
+                    },
+                    FieldError {
+                        field: Field::PlannedAmount,
+                        index: Some(2),
+                        message: NO_AMOUNT.to_owned(),
+                    },
+                ]
+            })
+        );
+    }
+
+    #[test]
+    fn accepts_every_category_together_with_many_loans() {
+        let loans: Vec<SavedLoan> = (1..=100).map(|id| personal_loan(id, false, 0)).collect();
+        let mut keys: Vec<String> = EntryType::Expense
+            .categories()
+            .iter()
+            .map(|category| category.key().to_owned())
+            .collect();
+        keys.extend((1..=100).map(|id| format!("loan-{id}")));
+        let planned: Vec<(Option<&str>, &str)> =
+            keys.iter().map(|key| (Some(key.as_str()), "1")).collect();
+
+        let details =
+            validate_budget_input(&with_planned(&planned), &OwedLoans::new(&loans), &[]).unwrap();
+
+        let saved: Vec<String> = details
+            .planned_expenses
+            .iter()
+            .map(|planned| planned.category.key())
+            .collect();
+        assert_eq!(saved, keys);
+    }
+
     #[test]
     fn accepts_the_lowest_and_highest_values() {
         for input in [
@@ -290,7 +501,7 @@ mod tests {
                 ..with_dates("1900-01-01", "9999-12-31")
             },
         ] {
-            assert!(validate_budget_input(&input).is_ok(), "{input:?}");
+            assert!(validate(&input).is_ok(), "{input:?}");
         }
     }
 
@@ -298,7 +509,7 @@ mod tests {
     fn a_plan_above_the_expected_income_is_accepted() {
         let input = with_planned(&[(Some("food"), "15,000"), (Some("transport"), "6,000")]);
 
-        assert!(validate_budget_input(&input).is_ok());
+        assert!(validate(&input).is_ok());
         assert_eq!(
             preview_budget_input(&input).left_to_plan_centavos,
             Some(-100_000)
@@ -484,8 +695,8 @@ mod tests {
     #[test]
     fn the_preview_is_the_same_after_saving() {
         let input = valid_input();
-        let details = validate_budget_input(&input).unwrap();
-        let saved = Budget::calculate(1, details, &[], day(2026, 12, 24));
+        let details = validate(&input).unwrap();
+        let saved = Budget::calculate(1, details, &[], &OwedLoans::default(), day(2026, 12, 24));
 
         assert_eq!(
             preview_budget_input(&input),

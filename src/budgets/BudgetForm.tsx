@@ -7,6 +7,9 @@ import type {
   Categories,
   CommandError,
   DateRange,
+  DueLoan,
+  Loan,
+  PlannedExpense,
   PlannedExpenseInput,
 } from "../api/types";
 import { AmountField } from "../components/AmountField";
@@ -26,24 +29,37 @@ import {
   describePlanned,
   PRESET_LABELS,
 } from "./describe-budget";
+import {
+  addEmptyRow,
+  changeRow,
+  fillDueLoans,
+  type PlannedRows,
+  readRows,
+  removeRow,
+  startRows,
+} from "./fill-due-loans";
 import { PlannedExpenseFields } from "./PlannedExpenseFields";
+import { listPlanOptions } from "./plan-options";
 import { useBudgetPreview } from "./use-budget-preview";
+import { useDueLoans } from "./use-due-loans";
 
-/** The ID only tells the rows on screen apart. */
-type Row = PlannedExpenseInput & { id: number };
-
-const EMPTY_PLANNED_EXPENSE: PlannedExpenseInput = { category: null, amount: "" };
 const NO_DATES: DateRange = { startDate: "", endDate: "" };
 /** The choice for dates that the user fills in, beside the keys of the presets. */
 const CUSTOM_RANGE = "custom";
+/** Refuses to save without a message of its own, because one is already shown. */
+const NOT_READY: CommandError = { kind: "validation", fields: [] };
 
 interface BudgetFormProps {
   /** The saved budget with whose values the form starts. */
   budget?: Budget;
   /** Whether they are for a new budget, right after that one. */
   isCopy?: boolean;
+  /** Whether the loans that are due and not planned in the saved budget are filled in as further rows. */
+  addsDueLoans?: boolean;
   categories: Categories;
   presets: BudgetPreset[];
+  /** Every loan. */
+  loans: Loan[];
   /** Saves the values, and returns the error if that fails. */
   onSave: (input: BudgetInput) => Promise<CommandError | null>;
   /** Adds a "Cancel" button. */
@@ -55,24 +71,31 @@ interface BudgetFormProps {
 export function BudgetForm({
   budget,
   isCopy = false,
+  addsDueLoans = false,
   categories,
   presets,
+  loans,
   onSave,
   onCancel,
   ref,
 }: BudgetFormProps) {
   const isEdit = budget !== undefined && !isCopy;
-  const [startInput] = useState(() =>
-    budget ? createInputFrom(budget, isCopy) : createNewInput(presets),
-  );
+  const [start] = useState(() => {
+    if (!budget) {
+      return createNewStart(presets);
+    }
+    return isCopy ? createCopyStart(budget, loans) : createSavedStart(budget, addsDueLoans);
+  });
+  const [startInput] = useState<BudgetInput>(() => ({
+    ...start.input,
+    plannedExpenses: readRows(start.planned),
+  }));
   const [texts, setTexts] = useState({
     name: startInput.name,
     expectedIncome: startInput.expectedIncome,
   });
-  const [rows, setRows] = useState<Row[]>(() =>
-    startInput.plannedExpenses.map((planned, id) => ({ ...planned, id })),
-  );
-  const nextRowId = useRef(rows.length);
+  const [planned, setPlanned] = useState(start.planned);
+  const { rows } = planned;
   /** Those of the preset, or what the two fields showed when they last changed. The fields hold their own. */
   const [dates, setDates] = useState<DateRange>(startInput);
   // Not worked out from the dates, because the fields would go away while the user fills in those of a preset
@@ -81,21 +104,23 @@ export function BudgetForm({
   );
   const startDate = useRef<DateFieldHandle>(null);
   const endDate = useRef<DateFieldHandle>(null);
+  const rangeArea = useRef<HTMLDivElement>(null);
   const rowList = useRef<HTMLDivElement>(null);
   const totalsId = useId();
 
   const values = {
     ...texts,
-    plannedExpenses: rows.map(({ category, amount }) => ({ category, amount })),
+    plannedExpenses: readRows(planned),
   };
   const readDates = () => ({
     startDate: startDate.current?.read() ?? dates.startDate,
     endDate: endDate.current?.read() ?? dates.endDate,
   });
+  const dueLoans = useDueLoans(followDates);
   const form = useForm<BudgetInput>({
     startInput,
     readInput: () => ({ ...values, ...readDates() }),
-    onSave,
+    onSave: saveOnceFilled,
     discardMessage: isEdit
       ? "The budget will stay as it was before you opened it."
       : "The new budget will not be saved.",
@@ -107,6 +132,7 @@ export function BudgetForm({
     startDate: dates.startDate,
     endDate: dates.endDate,
   });
+  const options = listPlanOptions(categories, loans, isEdit ? budget : undefined);
   const isCustomRange = chosenRange === CUSTOM_RANGE;
   const dayCount = preview?.dayCount ?? null;
   const rangeTexts = [
@@ -122,7 +148,35 @@ export function BudgetForm({
       // form are in order when their texts are
       form.clearFieldMessages("endDate");
     }
-    setDates(readDates());
+    const changedDates = readDates();
+    setDates(changedDates);
+    if (!isEdit) {
+      void dueLoans.load(changedDates);
+    }
+  }
+
+  /** Fills in what is due on the chosen dates. */
+  function followDates(due: DueLoan[]) {
+    setPlanned((current) => fillDueLoans(current, due));
+    form.clearRowMessages();
+  }
+
+  async function tryAgain() {
+    if (await dueLoans.load(readDates())) {
+      // The button goes away, and would take focus with it
+      rangeArea.current?.querySelector("select")?.focus();
+    }
+  }
+
+  /** Waits for the loans that are due on the dates in `input`. */
+  async function saveOnceFilled(input: BudgetInput): Promise<CommandError | null> {
+    const due = await dueLoans.readLatest();
+    if (due === null) {
+      return onSave(input);
+    }
+    return due.ok
+      ? onSave({ ...input, plannedExpenses: readRows(fillDueLoans(planned, due.value)) })
+      : NOT_READY;
   }
 
   /** The fields of a custom range start with the dates that were chosen before. */
@@ -132,35 +186,20 @@ export function BudgetForm({
     if (preset) {
       setDates({ startDate: preset.startDate, endDate: preset.endDate });
       form.clearFieldMessages("startDate", "endDate");
+      if (!isEdit) {
+        dueLoans.forget();
+        followDates(preset.dueLoans);
+      }
     }
   }
 
-  function changeRow(index: number, changes: Partial<PlannedExpenseInput>) {
-    setRows((current) =>
-      current.map((row, position) => (position === index ? { ...row, ...changes } : row)),
-    );
-  }
-
   /** Shows other rows, and moves focus to the category of one of them. */
-  function replaceRows(newRows: Row[], focusedIndex: number) {
+  function replaceRows(changed: PlannedRows, focusedIndex: number) {
     flushSync(() => {
-      setRows(newRows);
+      setPlanned(changed);
       form.clearRowMessages();
     });
     rowList.current?.querySelectorAll("select")[focusedIndex]?.focus();
-  }
-
-  function addRow() {
-    const id = nextRowId.current;
-    nextRowId.current += 1;
-    replaceRows([...rows, { ...EMPTY_PLANNED_EXPENSE, id }], rows.length);
-  }
-
-  function removeRow(index: number) {
-    replaceRows(
-      rows.filter((_, position) => position !== index),
-      Math.max(index - 1, 0),
-    );
   }
 
   return (
@@ -175,7 +214,7 @@ export function BudgetForm({
         }}
         error={fieldMessages.name}
       />
-      <div className="flex flex-col gap-1">
+      <div ref={rangeArea} className="flex flex-col gap-1">
         <SelectField
           label="Date range"
           required
@@ -211,6 +250,14 @@ export function BudgetForm({
         <p aria-live="polite" className="min-h-6 text-faded">
           {rangeTexts.join(" · ")}
         </p>
+        {dueLoans.hasFailed && (
+          <div data-before-saving className="flex flex-col items-start gap-3">
+            <ErrorMessage>
+              The loans that are due on these dates could not be loaded.
+            </ErrorMessage>
+            <Button onClick={tryAgain}>Try again</Button>
+          </div>
+        )}
       </div>
       <AmountField
         label="Expected income"
@@ -235,28 +282,34 @@ export function BudgetForm({
               key={row.id}
               number={index + 1}
               planned={row}
-              options={categories.expense.filter(
+              options={options.filter(
                 ({ key }) => key === row.category || rows.every(({ category }) => category !== key),
               )}
               categoryError={fieldMessages[inRow("plannedCategory", index)]}
               amountError={fieldMessages[inRow("plannedAmount", index)]}
               onChangeCategory={(category) => {
-                changeRow(index, { category });
+                setPlanned((current) => changeRow(current, row.id, { category }));
                 form.clearFieldMessages(inRow("plannedCategory", index));
               }}
               onChangeAmount={(amount) => {
-                changeRow(index, { amount });
+                setPlanned((current) => changeRow(current, row.id, { amount }));
                 form.clearFieldMessages(inRow("plannedAmount", index));
               }}
               onPasteRefused={(message) =>
                 form.showFieldMessage(inRow("plannedAmount", index), message)
               }
-              onRemove={rows.length > 1 ? () => removeRow(index) : undefined}
+              onRemove={
+                rows.length > 1
+                  ? () => replaceRows(removeRow(planned, row.id), Math.max(index - 1, 0))
+                  : undefined
+              }
             />
           ))}
         </div>
-        {rows.length < categories.expense.length && (
-          <Button onClick={addRow}>Add category</Button>
+        {rows.length < options.length && (
+          <Button onClick={() => replaceRows(addEmptyRow(planned), rows.length)}>
+            Add category
+          </Button>
         )}
         {fieldMessages.plannedExpenses !== undefined && (
           <ErrorMessage>{fieldMessages.plannedExpenses}</ErrorMessage>
@@ -278,31 +331,62 @@ export function BudgetForm({
   );
 }
 
+/** What the form shows when it opens. */
+interface FormStart {
+  input: Omit<BudgetInput, "plannedExpenses">;
+  planned: PlannedRows;
+}
+
 /** A new budget is for a month from today until the user chooses something else. */
-function createNewInput(presets: BudgetPreset[]): BudgetInput {
-  const { startDate, endDate } = presets.find(({ key }) => key === "month") ?? NO_DATES;
+function createNewStart(presets: BudgetPreset[]): FormStart {
+  const month = presets.find(({ key }) => key === "month");
+  const { startDate, endDate } = month ?? NO_DATES;
   return {
-    name: "",
-    startDate,
-    endDate,
-    expectedIncome: "",
-    plannedExpenses: [EMPTY_PLANNED_EXPENSE],
+    input: { name: "", startDate, endDate, expectedIncome: "" },
+    planned: fillDueLoans(addEmptyRow(startRows([])), month?.dueLoans ?? []),
   };
 }
 
-/** The values of a saved budget. A copy is for the range after it, or has no dates when there is none. */
-function createInputFrom(budget: Budget, isCopy: boolean): BudgetInput {
-  const { startDate, endDate } = isCopy ? (budget.nextRange ?? NO_DATES) : budget;
+/** The values of a saved budget, with the loans that it does not plan if the user asked for them. */
+function createSavedStart(budget: Budget, addsDueLoans: boolean): FormStart {
+  const due = addsDueLoans ? budget.dueNotPlanned : [];
+  return {
+    input: createInputFrom(budget, budget),
+    planned: startRows([
+      ...budget.plannedExpenses.map(createRowFrom),
+      ...due.map(({ category, dueCentavos }) => ({ category, amount: formatAmount(dueCentavos) })),
+    ]),
+  };
+}
+
+/**
+ * The values of a budget for the range after it, or without dates when there is none. Loans are only copied when
+ * they still have to be paid. Those with due dates are there only when they are due in the new range.
+ */
+function createCopyStart(budget: Budget, loans: Loan[]): FormStart {
+  const loansWithoutDates = loans
+    .filter(({ status, paymentCount }) => status !== "paid" && paymentCount === null)
+    .map(({ budgetCategory }) => budgetCategory?.key);
+  const copied = budget.plannedExpenses.filter(
+    ({ category }) => !category.startsWith("loan-") || loansWithoutDates.includes(category),
+  );
+  return {
+    input: createInputFrom(budget, budget.nextRange ?? NO_DATES),
+    planned: fillDueLoans(startRows(copied.map(createRowFrom)), budget.nextDueLoans),
+  };
+}
+
+function createInputFrom(budget: Budget, { startDate, endDate }: DateRange): FormStart["input"] {
   return {
     name: budget.name,
     startDate,
     endDate,
     expectedIncome: formatAmount(budget.expectedIncomeCentavos),
-    plannedExpenses: budget.plannedExpenses.map(({ category, plannedCentavos }) => ({
-      category,
-      amount: formatAmount(plannedCentavos),
-    })),
   };
+}
+
+function createRowFrom({ category, plannedCentavos }: PlannedExpense): PlannedExpenseInput {
+  return { category, amount: formatAmount(plannedCentavos) };
 }
 
 function hasSameDates(first: DateRange, second: DateRange): boolean {

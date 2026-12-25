@@ -4,15 +4,12 @@ import { formatPesos } from "../format/peso";
 import { describeOver, describeShare } from "./describe-budget";
 
 interface CategoryProgressProps {
-  /** The name of its category. */
-  label: string;
   planned: PlannedExpense;
 }
 
 /** How much of one planned expense is spent and left, as an item of a list. */
 export function CategoryProgress({
-  label,
-  planned: { plannedCentavos, spentCentavos, leftCentavos },
+  planned: { label, plannedCentavos, spentCentavos, leftCentavos },
 }: CategoryProgressProps) {
   return (
     <li className="flex min-w-0 flex-col gap-1 wrap-anywhere tabular-nums">

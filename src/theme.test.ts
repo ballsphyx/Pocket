@@ -134,6 +134,16 @@ describe("the theme", () => {
     }
   });
 
+  it("shows where a switch is, and whether it is on", () => {
+    const off = stack(dialog(), "field");
+    // Its edge and its knob
+    expect(calculateContrast(readColor("outline"), dialog())).toBeGreaterThanOrEqual(3);
+    expect(calculateContrast(readColor("outline"), off)).toBeGreaterThanOrEqual(3);
+    expect(calculateContrast(readColor("ink"), dialog())).toBeGreaterThanOrEqual(3);
+    expect(calculateContrast(readColor("canvas"), readColor("ink"))).toBeGreaterThanOrEqual(3);
+    expect(calculateContrast(readColor("ink"), off)).toBeGreaterThanOrEqual(3);
+  });
+
   it("keeps a choice that cannot be used recognizable", () => {
     const field = stack(dialog(), "field");
     const [red, green, blue] = readColor("faded");

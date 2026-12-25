@@ -20,6 +20,10 @@
     { "field": "expectedIncome", "message": "Enter an amount." },
     { "field": "plannedExpenses", "message": "Plan at least one expense." },
     { "field": "plannedCategory", "index": 0, "message": "Choose a category." },
-    { "field": "plannedAmount", "index": 1, "message": "Enter an amount." }
+    { "field": "plannedAmount", "index": 1, "message": "Enter an amount." },
+    { "field": "date", "message": "Enter a date that exists." },
+    { "field": "paymentCount", "message": "Enter a whole number from 1 to 3,650." },
+    { "field": "paidBeforeCount", "message": "Enter less than the total payments." },
+    { "field": "nextDueDate", "message": "Enter a date that exists." }
   ]
 }

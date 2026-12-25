@@ -1,5 +1,5 @@
 //! Opening databases from before accounts existed (003 FR-017), from before balances could be changed
-//! (004 FR-023), and from before budgets (005 FR-036).
+//! (004 FR-023), from before budgets (005 FR-036), and from before loans (006 FR-040).
 
 mod common;
 
@@ -106,6 +106,28 @@ const BALANCE_ADJUSTMENTS_SCHEMA: &str = "CREATE TABLE new_entries (
     ALTER TABLE new_entries RENAME TO entries;
     CREATE INDEX entries_newest_first ON entries (occurred_at DESC, id DESC);
     PRAGMA user_version = 3;";
+
+/// The fourth migration step, exactly as it was released.
+const BUDGETS_SCHEMA: &str = "CREATE TABLE budgets (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        start_date TEXT NOT NULL CHECK (start_date >= '1900-01-01'),
+        end_date TEXT NOT NULL CHECK (end_date <= '9999-12-31'),
+        expected_income_centavos INTEGER NOT NULL
+            CHECK (expected_income_centavos BETWEEN 1 AND 99999999999),
+        CHECK (start_date <= end_date)
+    ) STRICT;
+
+    CREATE TABLE planned_expenses (
+        budget_id INTEGER NOT NULL REFERENCES budgets (id) ON DELETE CASCADE,
+        category TEXT NOT NULL,
+        amount_centavos INTEGER NOT NULL CHECK (amount_centavos BETWEEN 1 AND 99999999999),
+        PRIMARY KEY (budget_id, category)
+    ) STRICT, WITHOUT ROWID;
+    PRAGMA user_version = 4;";
+
+/// What `PRAGMA user_version` says after every step.
+const LATEST_VERSION: i64 = 5;
 
 const FOLDER_VARIABLE: &str = "POCKET_MIGRATION_TEST_FOLDER";
 const REPORT: &str = "about to move the entries";
@@ -399,11 +421,17 @@ fn entries_are_unchanged_when_the_app_is_stopped_while_moving_them() {
     assert!(stopped_before_the_end > 0, "no round stopped it early");
 }
 
-/// Every row with all of its values, as text.
+/// Every row with all of its values, as text. Of an entry, these are the values it had before loans.
 fn read_rows(folder: &Path, table: &str) -> Vec<Vec<String>> {
+    let columns = match table {
+        "entries" => {
+            "id, entry_type, amount_centavos, account_id, to_account_id, category, note, occurred_at"
+        }
+        _ => "*",
+    };
     let connection = connect(folder);
     let mut statement = connection
-        .prepare(&format!("SELECT * FROM {table} ORDER BY id"))
+        .prepare(&format!("SELECT {columns} FROM {table} ORDER BY 1, 2"))
         .unwrap();
     let column_count = statement.column_count();
     statement
@@ -514,8 +542,8 @@ fn assert_opens_unchanged(folder: &Path, entries: &[Vec<String>], accounts: &[Ve
 
     let overview = TestApp::open(folder).get_overview(100);
 
-    assert_eq!(read_version(folder), 4);
-    assert_eq!(overview["budgets"], json!([]));
+    assert_eq!(read_version(folder), LATEST_VERSION);
+    assert_eq!(overview["loans"], json!([]));
     assert!(read_rows(folder, "entries") == entries, "a row has changed");
     assert_eq!(read_rows(folder, "accounts"), accounts);
     let balances: Vec<i64> = overview["accounts"]
@@ -557,7 +585,7 @@ fn an_id_from_before_balance_adjustments_is_not_used_again() {
             })))
             .unwrap();
 
-        assert_eq!(read_version(folder.path()), 4);
+        assert_eq!(read_version(folder.path()), LATEST_VERSION);
         assert_eq!(entry["id"], 4, "with {kept} rows left");
     }
 }
@@ -675,6 +703,135 @@ fn rows_are_unchanged_when_the_app_is_stopped_while_allowing_budgets() {
             let version = read_version(folder.path());
             assert_opens_unchanged(folder.path(), &entries, &accounts);
             version == 3
+        })
+        .count();
+    println!("stopped before the end in {stopped_before_the_end} of {ROUNDS} rounds");
+    assert!(stopped_before_the_end > 0, "no round stopped it early");
+}
+
+/// Creates a database as the version before loans left it, which also has budgets.
+fn create_database_with_budgets(folder: &Path, row_count: i64) {
+    create_database_with_adjustments(folder, row_count);
+    connect(folder)
+        .execute_batch(&format!(
+            "{BUDGETS_SCHEMA}
+             INSERT INTO budgets (name, start_date, end_date, expected_income_centavos) VALUES
+                 ('November', '2026-11-01', '2026-11-30', 2000000),
+                 ('Everything', '1900-01-01', '9999-12-31', 99999999999);
+             INSERT INTO planned_expenses (budget_id, category, amount_centavos) VALUES
+                 (1, 'food', 600000), (1, 'transport', 200000), (2, 'other', 1);"
+        ))
+        .unwrap();
+}
+
+/// 006 SC-008
+#[test]
+fn a_database_from_before_loans_is_unchanged_and_has_none() {
+    for row_count in [0, 1, 10_000] {
+        let folder = TempDir::new().unwrap();
+        create_database_with_budgets(folder.path(), row_count);
+        let [entries, accounts, budgets, planned_expenses] =
+            ["entries", "accounts", "budgets", "planned_expenses"]
+                .map(|table| read_rows(folder.path(), table));
+        assert_eq!(entries.len() as i64, row_count + (row_count + 4) / 5);
+        let spent_centavos: i64 = connect(folder.path())
+            .query_row(
+                "SELECT COALESCE(SUM(amount_centavos), 0) FROM entries WHERE entry_type = 'expense'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+
+        for _ in 0..2 {
+            assert_opens_unchanged(folder.path(), &entries, &accounts);
+            assert_eq!(read_rows(folder.path(), "budgets"), budgets);
+            assert_eq!(
+                read_rows(folder.path(), "planned_expenses"),
+                planned_expenses
+            );
+            let overview = TestApp::open(folder.path()).get_overview(1);
+            let shown = overview["budgets"].as_array().unwrap();
+            assert_eq!(shown.len(), 2);
+            for budget in shown {
+                assert_eq!(budget["spentCentavos"], spent_centavos, "{budget}");
+            }
+        }
+    }
+}
+
+#[test]
+fn an_id_from_before_loans_is_not_used_again() {
+    for kept in [1, 0] {
+        let folder = TempDir::new().unwrap();
+        create_database_with_budgets(folder.path(), 3);
+        connect(folder.path())
+            .execute("DELETE FROM entries WHERE id > ?1", [kept])
+            .unwrap();
+
+        let entry = TestApp::open(folder.path())
+            .create_entry(expense_input(json!({
+                "entryType": "income", "category": "salary",
+            })))
+            .unwrap();
+
+        // Three entries and one adjustment were there before
+        assert_eq!(entry["id"], 5, "with {kept} rows left");
+    }
+}
+
+#[test]
+fn a_failure_to_allow_loans_changes_nothing_and_can_be_tried_again() {
+    for table in ["loans", "new_entries", "planned_loans"] {
+        let folder = TempDir::new().unwrap();
+        create_database_with_budgets(folder.path(), 5);
+        connect(folder.path())
+            .execute_batch(&format!("CREATE TABLE {table} (in_the_way TEXT)"))
+            .unwrap();
+        let entries = read_rows(folder.path(), "entries");
+        let accounts = read_rows(folder.path(), "accounts");
+        let budgets = read_rows(folder.path(), "budgets");
+        let app = TestApp::open(folder.path());
+
+        for error in [
+            get_overview_error(&app),
+            app.create_account("Maya", "eWallet").unwrap_err(),
+            app.create_entry(expense_input(json!({}))).unwrap_err(),
+            app.delete_entry(&json!(1)).unwrap_err(),
+            app.delete_budget(&json!(1)).unwrap_err(),
+        ] {
+            assert_eq!(error["kind"], "storage", "{error}");
+        }
+        assert_eq!(read_version(folder.path()), 4);
+        assert_eq!(read_rows(folder.path(), "entries"), entries);
+        assert_eq!(read_rows(folder.path(), "accounts"), accounts);
+        assert_eq!(read_rows(folder.path(), "budgets"), budgets);
+
+        connect(folder.path())
+            .execute_batch(&format!("DROP TABLE {table}"))
+            .unwrap();
+        app.get_overview(1);
+        assert_opens_unchanged(folder.path(), &entries, &accounts);
+        assert_eq!(read_rows(folder.path(), "budgets"), budgets);
+    }
+}
+
+#[test]
+fn rows_are_unchanged_when_the_app_is_stopped_while_allowing_loans() {
+    let original = TempDir::new().unwrap();
+    create_database_with_budgets(original.path(), 10_000);
+    let [entries, accounts, budgets] =
+        ["entries", "accounts", "budgets"].map(|table| read_rows(original.path(), table));
+
+    let stopped_before_the_end = (0..ROUNDS)
+        .filter(|round| {
+            let folder = TempDir::new().unwrap();
+            fs::copy(database_file(original.path()), database_file(folder.path())).unwrap();
+            open_and_stop(folder.path(), Duration::from_millis(5 * round));
+
+            let version = read_version(folder.path());
+            assert_opens_unchanged(folder.path(), &entries, &accounts);
+            assert_eq!(read_rows(folder.path(), "budgets"), budgets);
+            version == 4
         })
         .count();
     println!("stopped before the end in {stopped_before_the_end} of {ROUNDS} rounds");

@@ -2,6 +2,7 @@ import { $, expect } from "@wdio/globals";
 import {
   changeDatabase,
   restartWithDatabaseBeforeBudgets,
+  restartWithDatabaseBeforeLoans,
   startWithAccounts,
   startWithOldDatabase,
 } from "./support/app";
@@ -9,17 +10,20 @@ import {
   accountRow,
   accountRows,
   accountsPanel,
+  addBudget,
   budgetsPanel,
   button,
   editAccount,
   entryRow,
   entryRows,
   logEntry,
+  loansPanel,
   logTransfer,
   openAccounts,
   openBudgets,
   openHome,
   openIncomeExpense,
+  openLoans,
   totalBalance,
 } from "./support/screen";
 
@@ -77,6 +81,15 @@ describe("Opening entries from before accounts existed", () => {
   });
 });
 
+async function readEverything() {
+  await openHome();
+  const total = await totalBalance().getText();
+  await openAccounts();
+  const accounts = await accountRows().map((row) => row.getText());
+  await openIncomeExpense();
+  return { total, accounts, entries: await entryRows().map((row) => row.getText()) };
+}
+
 describe("Opening data from before budgets existed", () => {
   it("shows everything as it was, and no budgets", async () => {
     await startWithAccounts([
@@ -88,14 +101,6 @@ describe("Opening data from before budgets existed", () => {
     await logTransfer({ amount: "500", from: "Wallet", to: "GCash" });
     await openAccounts();
     await editAccount(2, { balance: "350" });
-    const readEverything = async () => {
-      await openHome();
-      const total = await totalBalance().getText();
-      await openAccounts();
-      const accounts = await accountRows().map((row) => row.getText());
-      await openIncomeExpense();
-      return { total, accounts, entries: await entryRows().map((row) => row.getText()) };
-    };
     const before = await readEverything();
     expect(before.entries).toHaveLength(4);
 
@@ -104,5 +109,37 @@ describe("Opening data from before budgets existed", () => {
     expect(await readEverything()).toEqual(before);
     await openBudgets();
     await expect(budgetsPanel()).toHaveText(/You have no budgets yet\./);
+  });
+});
+
+describe("Opening data from before loans existed", () => {
+  it("shows everything as it was, and no loans", async () => {
+    await startWithAccounts([
+      { name: "Wallet", type: "cash", startCentavos: 100_000 },
+      { name: "GCash", type: "eWallet" },
+    ]);
+    await openIncomeExpense();
+    await logEntry({ amount: "12.50", category: "Food", account: "Wallet", note: "Lunch" });
+    await logTransfer({ amount: "500", from: "Wallet", to: "GCash" });
+    await openAccounts();
+    await editAccount(2, { balance: "350" });
+    await openBudgets();
+    await addBudget({
+      name: "This month",
+      expectedIncome: "1000",
+      planned: [{ category: "Food", amount: "100" }],
+    });
+    const budgets = await budgetsPanel().getText();
+    expect(budgets).toMatch(/₱12\.50 of ₱100\.00 spent/);
+    const before = await readEverything();
+    expect(before.entries).toHaveLength(4);
+
+    await restartWithDatabaseBeforeLoans();
+
+    expect(await readEverything()).toEqual(before);
+    await openBudgets();
+    expect(await budgetsPanel().getText()).toBe(budgets);
+    await openLoans();
+    await expect(loansPanel()).toHaveText(/You have no loans yet\./);
   });
 });

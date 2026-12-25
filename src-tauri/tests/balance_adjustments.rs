@@ -82,6 +82,7 @@ fn an_adjustment_is_listed_with_its_difference() {
         "category": null,
         "accountId": OTHER_ACCOUNT_ID,
         "toAccountId": null,
+        "loanId": null,
         "note": null,
         "occurredAt": NOON,
     });
@@ -286,6 +287,7 @@ fn a_changed_balance_is_saved_exactly_and_recorded_once() {
                 "category": null,
                 "accountId": ACCOUNT_ID,
                 "toAccountId": null,
+                "loanId": null,
                 "note": null,
                 "occurredAt": occurred_at,
             })

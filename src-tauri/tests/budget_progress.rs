@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use chrono::{Days, Local, NaiveDate};
 use common::{
     ACCOUNT_ID, OPENING_CENTAVOS, Random, TestApp, expense_input, insert_account,
-    insert_adjustment, insert_budget, insert_income, read_output_of,
+    insert_adjustment, insert_budget, insert_income, insert_loan, read_output_of,
 };
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -62,7 +62,7 @@ fn exactly_the_entries_from_the_first_to_the_last_minute_count() {
     assert_eq!(
         budget["plannedExpenses"],
         json!([{
-            "category": "food", "plannedCentavos": 5_000, "spentCentavos": 600, "leftCentavos": 4_400,
+            "category": "food", "label": "Food", "isLoanDeleted": false, "plannedCentavos": 5_000, "spentCentavos": 600, "leftCentavos": 4_400,
         }])
     );
 }
@@ -234,7 +234,9 @@ fn budgets_and_presets_are_worked_out_for_today() {
     assert_eq!(keys, ["week", "halfMonth", "month", "year"]);
     assert_eq!(
         presets[0],
-        json!({ "key": "week", "startDate": in_days(0), "endDate": in_days(6) })
+        json!({
+            "key": "week", "startDate": in_days(0), "endDate": in_days(6), "dueLoans": [],
+        })
     );
 }
 
@@ -261,7 +263,11 @@ fn no_name_or_amount_is_written_to_the_output() {
     }
 }
 
-const EXPENSE_CATEGORIES: [&str; 9] = [
+/// The loans that the random changes pay. The app gives them these IDs, because they are the first ones.
+const LOANS: [&str; 3] = ["loan-1", "loan-2", "loan-3"];
+
+/// Everything that can be planned, in display order.
+const PLANNABLE: [&str; 12] = [
     "food",
     "transport",
     "housing",
@@ -271,9 +277,13 @@ const EXPENSE_CATEGORIES: [&str; 9] = [
     "entertainment",
     "education",
     "other",
+    LOANS[0],
+    LOANS[1],
+    LOANS[2],
 ];
 
-/// What the test itself knows about a saved entry. Transfers and balance adjustments have no category.
+/// What the test itself knows about a saved entry. Transfers and balance adjustments have no category, and a
+/// payment has its loan.
 struct SavedEntry {
     day: NaiveDate,
     /// The category and whether it is income.
@@ -285,17 +295,17 @@ struct SavedBudget {
     start: NaiveDate,
     end: NaiveDate,
     income: i64,
-    /// The planned centavos for each category, in the order of `EXPENSE_CATEGORIES`.
-    planned: [Option<i64>; 9],
+    /// The planned centavos for each of `PLANNABLE`.
+    planned: [Option<i64>; 12],
 }
 
 impl SavedBudget {
-    /// With 1 to 9 categories, and dates around `today`.
+    /// With 1 to 12 categories and loans, and dates around `today`.
     fn random(random: &mut Random, today: NaiveDate) -> Self {
         let start = today - Days::new(40) + Days::new(random.below(50));
-        let mut planned = [None; 9];
-        for _ in 0..=random.below(12) {
-            planned[random.below(9) as usize] = Some(random_centavos(random));
+        let mut planned = [None; 12];
+        for _ in 0..=random.below(15) {
+            planned[random.below(12) as usize] = Some(random_centavos(random));
         }
         Self {
             start,
@@ -306,7 +316,7 @@ impl SavedBudget {
     }
 
     fn to_input(&self) -> Value {
-        let planned: Vec<Value> = EXPENSE_CATEGORIES
+        let planned: Vec<Value> = PLANNABLE
             .iter()
             .zip(self.planned)
             .filter_map(|(category, centavos)| {
@@ -340,7 +350,7 @@ impl SavedBudget {
                 .sum()
         };
         let spent = sum_of(&|_, is_income| !is_income);
-        let progress: Vec<(&str, i64, i64)> = EXPENSE_CATEGORIES
+        let progress: Vec<(&str, i64, i64)> = PLANNABLE
             .iter()
             .zip(self.planned)
             .filter_map(|(category, planned)| {
@@ -359,6 +369,8 @@ impl SavedBudget {
                 .iter()
                 .map(|(category, planned, spent)| json!({
                     "category": category,
+                    "label": describe_category(category),
+                    "isLoanDeleted": false,
                     "plannedCentavos": planned,
                     "spentCentavos": spent,
                     "leftCentavos": planned - spent,
@@ -397,6 +409,14 @@ impl SavedBudget {
     }
 }
 
+fn describe_category(key: &str) -> String {
+    if LOANS.contains(&key) {
+        return format!("Lender {key}");
+    }
+    let (first_letter, rest) = key.split_at(1);
+    format!("{}{rest}", first_letter.to_uppercase())
+}
+
 /// Takes the one with the largest share spent four times.
 fn pick_most_used(mut progress: Vec<(&str, i64, i64)>) -> Vec<&str> {
     let mut picked = Vec::new();
@@ -414,6 +434,18 @@ fn pick_most_used(mut progress: Vec<(&str, i64, i64)>) -> Vec<&str> {
         picked.push(progress.remove(best).0);
     }
     picked
+}
+
+/// Records the next payment of a loan with due dates.
+fn pay_on(app: &TestApp, loan: &str, account_id: i64, day: NaiveDate) -> Value {
+    let id = json!(loan.trim_start_matches("loan-").parse::<i64>().unwrap());
+    let input = json!({
+        "amount": "",
+        "accountId": account_id,
+        "date": day.to_string(),
+        "shownLeftCentavos": app.find_loan(&id)["leftCentavos"],
+    });
+    app.create_payment(&id, input).unwrap()
 }
 
 fn random_centavos(random: &mut Random) -> i64 {
@@ -465,7 +497,7 @@ fn pick_id<T>(random: &mut Random, saved: &BTreeMap<i64, T>) -> Option<i64> {
 fn random_entry(random: &mut Random, today: NaiveDate, other_id: i64) -> (Value, SavedEntry) {
     let day = today - Days::new(1 + random.below(60));
     let centavos = random_centavos(random);
-    let expense_category = *random.pick(&EXPENSE_CATEGORIES);
+    let expense_category = *random.pick(&PLANNABLE[..9]);
     let income_category = *random.pick(&["salary", "gifts", "other"]);
     let (entry_type, category) = *random.pick(&[
         ("expense", Some((expense_category, false))),
@@ -499,16 +531,37 @@ fn budgets_follow_1000_random_changes() {
     for account_id in [ACCOUNT_ID, other_id] {
         insert_income(folder.path(), account_id, 99_999_999_999);
     }
+    for key in LOANS {
+        let columns = "NULL, NULL, 3650, 0, '1900-01-01', 'daily'";
+        let name = describe_category(key);
+        let id = insert_loan(folder.path(), "installment", &name, 1_000_050, columns);
+        assert_eq!(format!("loan-{id}"), key);
+    }
     let today = Local::now().date_naive();
     let mut entries: BTreeMap<i64, SavedEntry> = BTreeMap::new();
     let mut budgets: BTreeMap<i64, SavedBudget> = BTreeMap::new();
 
     for number in 0..1_000 {
         let context = format!("change {number} from {START_VALUE:#x}");
-        let edited_entry =
-            pick_id(&mut random, &entries).filter(|id| entries[id].category.is_some());
+        let edited_entry = pick_id(&mut random, &entries).filter(|id| match entries[id].category {
+            // Payments cannot be edited
+            Some((category, _)) => !LOANS.contains(&category),
+            None => false,
+        });
         let edited_budget = pick_id(&mut random, &budgets);
-        match (random.below(12), edited_entry, edited_budget) {
+        match (random.below(14), edited_entry, edited_budget) {
+            (12.., ..) => {
+                let day = today - Days::new(random.below(60));
+                let loan = *random.pick(&LOANS);
+                let account_id = *random.pick(&[ACCOUNT_ID, other_id]);
+                let payment = pay_on(&app, loan, account_id, day);
+                let saved = SavedEntry {
+                    day,
+                    category: Some((loan, false)),
+                    centavos: 1_000_050,
+                };
+                entries.insert(payment["id"].as_i64().unwrap(), saved);
+            }
             (0..=3, ..) => {
                 let (input, saved) = random_entry(&mut random, today, other_id);
                 let entry = app.create_entry(input).unwrap();

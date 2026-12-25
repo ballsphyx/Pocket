@@ -1,4 +1,4 @@
-import type { Budget, BudgetPreset, Categories } from "../api/types";
+import type { Budget, BudgetPreset } from "../api/types";
 import { formatDateRange } from "../format/date-time";
 import { formatPesos } from "../format/peso";
 
@@ -52,8 +52,4 @@ export function describeLeftToPlan(leftToPlanCentavos: number): string {
   return leftToPlanCentavos > 0
     ? `${formatPesos(leftToPlanCentavos)} left to plan`
     : `${formatPesos(-leftToPlanCentavos)} more than your expected income`;
-}
-
-export function findExpenseLabel(categories: Categories, category: string): string {
-  return categories.expense.find(({ key }) => key === category)?.label ?? category;
 }

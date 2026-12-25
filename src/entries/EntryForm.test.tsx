@@ -239,6 +239,7 @@ describe("EntryForm", () => {
       category: "food",
       accountId: 2,
       toAccountId: null,
+      loanId: null,
       note: null,
       occurredAt: "2026-12-22T18:30",
     };
@@ -360,6 +361,7 @@ describe("EntryForm", () => {
       category: "food",
       accountId: 1,
       toAccountId: null,
+      loanId: null,
       note: null,
       occurredAt: "2026-12-22T18:30",
     };
@@ -495,6 +497,7 @@ describe("EntryForm", () => {
       category: null,
       accountId: 2,
       toAccountId: 1,
+      loanId: null,
       note: "For the week",
       occurredAt: "2026-12-22T18:30",
     };

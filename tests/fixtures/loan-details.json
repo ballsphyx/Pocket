@@ -1,0 +1,80 @@
+{
+  "loan": {
+    "id": 12,
+    "kind": "borrowed",
+    "name": "Ana",
+    "amountCentavos": 100000,
+    "accountId": 2,
+    "date": "2026-11-24",
+    "changedBalance": true,
+    "paymentCount": 3,
+    "paidCount": 1,
+    "paidBeforeCount": 0,
+    "interval": "monthly",
+    "totalCentavos": 100000,
+    "paidCentavos": 33333,
+    "leftCentavos": 66667,
+    "status": "open",
+    "nextDueDate": "2027-01-24",
+    "nextPaymentCentavos": 33333,
+    "hasPayments": true,
+    "budgetCategory": {
+      "key": "loan-12",
+      "label": "Ana's debt"
+    },
+    "undoneChanges": [
+      {
+        "accountId": 1,
+        "centavos": 33333
+      },
+      {
+        "accountId": 2,
+        "centavos": -100000
+      }
+    ]
+  },
+  "dueDates": [
+    {
+      "number": 1,
+      "date": "2026-12-24",
+      "amountCentavos": 33333,
+      "status": "paid"
+    },
+    {
+      "number": 2,
+      "date": "2027-01-24",
+      "amountCentavos": 33333,
+      "status": "unpaid"
+    },
+    {
+      "number": 3,
+      "date": "2027-02-24",
+      "amountCentavos": 33334,
+      "status": "unpaid"
+    }
+  ],
+  "history": [
+    {
+      "id": 31,
+      "entryType": "payment",
+      "amountCentavos": 33333,
+      "category": null,
+      "accountId": 1,
+      "toAccountId": null,
+      "loanId": 12,
+      "note": null,
+      "occurredAt": "2026-12-20T09:15"
+    },
+    {
+      "id": 20,
+      "entryType": "borrowing",
+      "amountCentavos": 100000,
+      "category": null,
+      "accountId": 2,
+      "toAccountId": null,
+      "loanId": 12,
+      "note": null,
+      "occurredAt": "2026-11-24T18:30"
+    }
+  ]
+}

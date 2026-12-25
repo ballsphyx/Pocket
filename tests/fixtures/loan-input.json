@@ -1,0 +1,13 @@
+{
+  "kind": "borrowed",
+  "name": "Ana",
+  "amount": "1,000.00",
+  "accountId": 1,
+  "date": "2026-12-24",
+  "isScheduled": true,
+  "paymentCount": "3",
+  "interval": "monthly",
+  "paidBeforeCount": "0",
+  "nextDueDate": "",
+  "openedOn": "2026-12-24"
+}

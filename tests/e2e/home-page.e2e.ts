@@ -210,14 +210,15 @@ describe("The home page", () => {
       expect(await countLines('section[aria-label="Budget"] h3')).toBe(1);
     });
 
-    it("gives it 70% of the width and the entries 30%, equally high, with every form of the bar", async () => {
+    it("gives it and the loans below it 70% of the width and the entries 30%, equally high, with every form of the bar", async () => {
       for (const form of ["full", "strip"]) {
         await waitUntilBarStops();
-        const [budget, list] = await measure(
+        const [budget, loans, list] = await measure(
           'section[aria-label="Budget"]',
+          'section[aria-label="Loans"]',
           'section[aria-label="Recently added"]',
         );
-        if (!budget || !list) {
+        if (!budget || !loans || !list) {
           throw new Error("There is nothing to compare");
         }
         const [budgetWidth, listWidth] = [budget.right - budget.left, list.right - list.left];
@@ -225,7 +226,9 @@ describe("The home page", () => {
 
         expect({ form, isClose: Math.abs(share - 70) <= 1 }).toEqual({ form, isClose: true });
         expect(list.left - budget.right).toBe(16);
-        expect(list).toMatchObject({ top: budget.top, bottom: budget.bottom });
+        expect(loans).toMatchObject({ left: budget.left, right: budget.right });
+        expect(loans.top - budget.bottom).toBe(16);
+        expect(list).toMatchObject({ top: budget.top, bottom: loans.bottom });
         await barButton().click();
       }
       await waitUntilBarStops();
@@ -268,15 +271,16 @@ describe("The home page", () => {
       ] as const) {
         await setWindowSize(pageArea + 224 + 32, 760);
         await waitUntilBarStops();
-        const [budget, list] = await measure(
+        const [budget, loans, list] = await measure(
           'section[aria-label="Budget"]',
+          'section[aria-label="Loans"]',
           'section[aria-label="Recently added"]',
         );
 
         expect({ pageArea, isBeside: budget?.top === list?.top }).toEqual({ pageArea, isBeside });
         if (!isBeside) {
           expect(list).toMatchObject({ left: budget?.left, right: budget?.right });
-          expect((list?.top ?? 0) - (budget?.bottom ?? 0)).toBe(16);
+          expect((list?.top ?? 0) - (loans?.bottom ?? 0)).toBe(16);
         }
       }
     });
@@ -303,6 +307,25 @@ describe("The home page", () => {
         expect(total).toBeGreaterThan(remaining);
         expect(remaining).toBeGreaterThan(others);
       }
+    });
+
+    it("keeps the loans right below what the budget shows, however many entries there are", async () => {
+      await setWindowSize(1000, 760);
+      await openIncomeExpense();
+      for (let count = 0; count < 8; count += 1) {
+        await logEntry({ type: "Income", amount: "1", category: "Gifts" });
+      }
+      await openHome();
+      const [budget, budgetContent, loans, list] = await measure(
+        'section[aria-label="Budget"]',
+        'section[aria-label="Budget"] > :last-child > :last-child',
+        'section[aria-label="Loans"]',
+        'section[aria-label="Recently added"]',
+      );
+
+      // Only the border is below the content
+      expect((budget?.bottom ?? Number.NaN) - (budgetContent?.bottom ?? 0)).toBeLessThanOrEqual(1);
+      expect(loans?.bottom).toBe(list?.bottom);
     });
 
     it("leads to all budgets, and says when there is none for today", async () => {
@@ -400,7 +423,7 @@ describe("The home page", () => {
       await logEntry({ type: "Income", amount: "999999999.99", category: "Investments" });
       await expect(confirmation()).toHaveText(/Successfully logged/);
 
-      const [header, notification] = await measure("header", '[role="status"] > *');
+      const [header, notification] = await measure("header", ':has(> [role="status"])');
 
       expect(notification?.top).toBeGreaterThanOrEqual(header?.bottom ?? Number.NaN);
       expect((notification?.top ?? 0) - (header?.bottom ?? 0)).toBeLessThanOrEqual(24);

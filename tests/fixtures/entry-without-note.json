@@ -5,6 +5,7 @@
   "category": "salary",
   "accountId": 2,
   "toAccountId": null,
+  "loanId": null,
   "note": null,
   "occurredAt": "2026-12-01T09:05"
 }

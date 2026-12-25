@@ -54,8 +54,8 @@ describe("Moving between pages", () => {
     await setWindowSize(1000, 760);
   });
 
-  it("opens Income/Expense, one of four page buttons, and marks it", async () => {
-    await expect($$(PAGE_BUTTON)).toBeElementsArrayOfSize(4);
+  it("opens Income/Expense, one of five page buttons, and marks it", async () => {
+    await expect($$(PAGE_BUTTON)).toBeElementsArrayOfSize(5);
     await expect(pageButton()).not.toHaveAttribute("aria-current");
 
     await openIncomeExpense();

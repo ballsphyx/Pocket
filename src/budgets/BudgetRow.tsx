@@ -1,4 +1,4 @@
-import type { Budget, Categories } from "../api/types";
+import type { Budget } from "../api/types";
 import { Button } from "../components/Button";
 import { ListRow } from "../components/ListRow";
 import { RowActions } from "../components/RowActions";
@@ -6,27 +6,28 @@ import { formatDateRange } from "../format/date-time";
 import { BudgetTime } from "./BudgetTime";
 import { BudgetTotals } from "./BudgetTotals";
 import { CategoryProgress } from "./CategoryProgress";
-import { BUDGET_ICON, describePlanned, findExpenseLabel, STATUS_LABELS } from "./describe-budget";
+import { BUDGET_ICON, describePlanned, STATUS_LABELS } from "./describe-budget";
+import { DueNotPlanned } from "./DueNotPlanned";
 
 interface BudgetRowProps {
   budget: Budget;
-  categories: Categories;
   areCategoriesShown: boolean;
   onToggleCategories: () => void;
   onEdit: () => void;
   onCopy: () => void;
   onDelete: () => void;
+  onAddDueLoans: () => void;
 }
 
 /** One budget with how it is going, and with what can be done with it. */
 export function BudgetRow({
   budget,
-  categories,
   areCategoriesShown,
   onToggleCategories,
   onEdit,
   onCopy,
   onDelete,
+  onAddDueLoans,
 }: BudgetRowProps) {
   const toggleText = areCategoriesShown ? "Hide categories" : "Show categories";
 
@@ -38,6 +39,7 @@ export function BudgetRow({
       </div>
       <BudgetTime budget={budget} />
       <BudgetTotals budget={budget} />
+      {budget.dueNotPlanned.length > 0 && <DueNotPlanned budget={budget} onAdd={onAddDueLoans} />}
       <div className="-ml-3 flex flex-wrap items-center justify-between gap-x-4">
         <Button
           variant="quiet"
@@ -60,11 +62,7 @@ export function BudgetRow({
           <p className="wrap-anywhere tabular-nums">{describePlanned(budget.plannedCentavos)}</p>
           <ul className="flex flex-col gap-3">
             {budget.plannedExpenses.map((planned) => (
-              <CategoryProgress
-                key={planned.category}
-                label={findExpenseLabel(categories, planned.category)}
-                planned={planned}
-              />
+              <CategoryProgress key={planned.category} planned={planned} />
             ))}
           </ul>
         </div>

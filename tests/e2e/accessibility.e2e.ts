@@ -12,6 +12,7 @@ import {
   accountCard,
   accountRow,
   accountRows,
+  addLoan,
   barButton,
   budgetOverview,
   budgetRow,
@@ -26,7 +27,12 @@ import {
   entryRows,
   field,
   fillInBudget,
+  fillInLoan,
+  historyRows,
   listBudgets,
+  loanDetails,
+  loanRow,
+  loansPanel,
   logEntry,
   logTransfer,
   openAccounts,
@@ -34,9 +40,13 @@ import {
   openEditAccount,
   openHome,
   openIncomeExpense,
+  openLoanButton,
+  openLoans,
   openNewAccount,
   openNewBudget,
   openNewEntry,
+  openNewLoan,
+  payLoan,
   pointAt,
   pressEscape,
   readFocus,
@@ -70,7 +80,7 @@ const NO_PROBLEMS = { hasRunChecks: true, problems: [] };
 async function listTabStops() {
   await browser.execute(() => (document.activeElement as HTMLElement | null)?.blur());
   const names: string[] = [];
-  for (let presses = 0; presses < 10; presses += 1) {
+  for (let presses = 0; presses < 12; presses += 1) {
     await browser.keys(Key.Tab);
     const { name } = await readFocus();
     if (name === names[0] || name === "nothing") {
@@ -161,7 +171,7 @@ describe("Accessibility", () => {
       it(`meet the WCAG 2.1 AA rules in a window ${width} pixels wide`, async () => {
         // This window is also too short for the home page, so that it has to scroll
         await setWindowSize(width, 480);
-        for (const open of [openHome, openIncomeExpense, openAccounts, openBudgets]) {
+        for (const open of [openHome, openIncomeExpense, openAccounts, openBudgets, openLoans]) {
           await open();
           for (let count = 0; count < 2; count += 1) {
             await waitUntilBarStops();
@@ -183,19 +193,22 @@ describe("Accessibility", () => {
         "Income/Expense",
         "Accounts",
         "Budget",
+        "Loans",
         "Home",
         "Wallet, Cash, ₱7.50, go to account",
         "Go to Budget",
+        "Go to Loans",
         "See all entries",
       ]);
 
       await openIncomeExpense();
-      expect((await listTabStops()).slice(0, 7)).toEqual([
+      expect((await listTabStops()).slice(0, 8)).toEqual([
         ...header,
         "Home",
         "Income/Expense",
         "Accounts",
         "Budget",
+        "Loans",
         "Log entry",
       ]);
 
@@ -206,6 +219,7 @@ describe("Accessibility", () => {
         "Income/Expense",
         "Accounts",
         "Budget",
+        "Loans",
         "Add account",
         "Edit Wallet, Cash",
         "Delete Wallet, Cash",
@@ -218,6 +232,7 @@ describe("Accessibility", () => {
         "Home",
         "Wallet, Cash, ₱7.50, go to account",
         "Go to Budget",
+        "Go to Loans",
         "See all entries",
       ]);
 
@@ -228,6 +243,7 @@ describe("Accessibility", () => {
         "Income/Expense",
         "Accounts",
         "Budget",
+        "Loans",
       ]);
       await barButton().click();
     });
@@ -235,7 +251,12 @@ describe("Accessibility", () => {
     it("have headings in the right order", async () => {
       await setWindowSize(1000, 760);
       await openHome();
-      expect(await listHeadings()).toEqual(["h1 Home", "h2 Budget", "h2 Recently added"]);
+      expect(await listHeadings()).toEqual([
+        "h1 Home",
+        "h2 Budget",
+        "h2 Loans",
+        "h2 Recently added",
+      ]);
 
       await openIncomeExpense();
       expect(await listHeadings()).toEqual(["h1 Income/Expense", "h2 Entries"]);
@@ -331,7 +352,7 @@ describe("Accessibility", () => {
       await startWithoutAccounts();
       for (const width of [1000, 360]) {
         await setWindowSize(width, 480);
-        for (const open of [openHome, openIncomeExpense, openAccounts, openBudgets]) {
+        for (const open of [openHome, openIncomeExpense, openAccounts, openBudgets, openLoans]) {
           await open();
           await waitUntilBarStops();
           expect(await findAccessibilityProblems()).toEqual(NO_PROBLEMS);
@@ -346,9 +367,11 @@ describe("Accessibility", () => {
         "Income/Expense",
         "Accounts",
         "Budget",
+        "Loans",
         "Home",
         "Go to Accounts",
         "Go to Budget",
+        "Go to Loans",
         "Go to Income/Expense",
       ]);
     });
@@ -533,10 +556,156 @@ describe("Accessibility", () => {
         "h1 Home",
         "h2 Budget",
         "h3 Over",
+        "h2 Loans",
         "h2 Recently added",
       ]);
       await openBudgets();
       expect(await listHeadings()).toEqual(["h1 Budget", "h2 Budgets", "h3 Over", "h3 Later"]);
+    });
+  });
+
+  describe("loans", () => {
+    const today = dayFromToday(0);
+
+    before(async () => {
+      await startWithAccounts([
+        { name: "GCash", type: "eWallet", startCentavos: 1_000_000 },
+        { name: "BPI", type: "bank", startCentavos: 1_000_000 },
+      ]);
+      await openBudgets();
+      await openNewBudget();
+      await fillInBudget({
+        name: "Today",
+        startDate: today,
+        endDate: today,
+        expectedIncome: "100",
+        planned: [{ category: "Food", amount: "50" }],
+      });
+      await button("Save budget").click();
+      await dialog("New budget").waitForExist({ reverse: true });
+      await openLoans();
+      await addLoan({
+        kind: "installment",
+        name: "Home Credit",
+        bill: "1500",
+        totalPayments: "12",
+        alreadyMade: "2",
+        nextDueDate: dayFromToday(-31),
+      });
+      await payLoan("Home Credit", { account: "BPI" });
+      await addLoan({ kind: "installment", name: "Phone", bill: "9", totalPayments: "2", nextDueDate: today });
+      await addLoan({ kind: "lent", amount: "500", name: "Ben", account: "GCash" });
+    });
+
+    for (const width of [1000, 360]) {
+      it(`meet the WCAG 2.1 AA rules in a window ${width} pixels wide`, async () => {
+        const expectNoProblems = async (title?: string) => {
+          if (title !== undefined) {
+            await expect(dialog(title)).toBeDisplayed();
+          }
+          expect(await findAccessibilityProblems()).toEqual(NO_PROBLEMS);
+        };
+        const close = async (title: string) => {
+          await pressEscape();
+          await dialog(title).waitForExist({ reverse: true });
+        };
+        const discard = async (title: string) => {
+          await pressEscape();
+          await dialog("Discard your changes?").$("button=Discard changes").click();
+          await dialog(title).waitForExist({ reverse: true });
+        };
+        await setWindowSize(width, 760);
+        await openLoans();
+        await expectNoProblems();
+
+        await openNewLoan();
+        await expectNoProblems("New loan");
+        await button("Save loan").click();
+        await expect(field("Store or lender")).toBeFocused();
+        await expectNoProblems("New loan");
+        await fillInLoan({ kind: "borrowed", schedule: { payments: "0" } });
+        await button("Save loan").click();
+        await expect(field("Amount")).toBeFocused();
+        await expectNoProblems("New loan");
+        await discard("New loan");
+
+        for (const [name, action, title] of [
+          ["Home Credit", "Edit", "Edit loan"],
+          ["Ben", "Edit", "Edit loan"],
+          ["Home Credit", "Delete", "Delete this loan?"],
+        ] as const) {
+          await loanRow(name).$(`button[aria-label^="${action} "]`).click();
+          await expectNoProblems(title);
+          await close(title);
+        }
+        for (const [name, title] of [
+          ["Home Credit", "Record payment"],
+          ["Ben", "Record money received"],
+        ] as const) {
+          await loanRow(name).$(`button=${title}`).click();
+          const date = field(name === "Ben" ? "Date received" : "Date paid");
+          await date.clearValue();
+          await button("Save payment").click();
+          await expect(date).toHaveAttribute("aria-invalid", "true");
+          await expectNoProblems(title);
+          await discard(title);
+        }
+
+        await loanRow("Home Credit").$('button[aria-label^="Edit "]').click();
+        await button("Save changes").click();
+        await dialog("Edit loan").waitForExist({ reverse: true });
+        await expect(openLoanButton("Home Credit")).toBeDisplayed();
+        await expectNoProblems();
+
+        await openLoanButton("Home Credit").click();
+        await expect(loanDetails("Home Credit")).toBeFocused();
+        await expectNoProblems();
+        await historyRows()[0]?.$('button[aria-label^="Delete "]').click();
+        await expectNoProblems("Delete this payment?");
+        await close("Delete this payment?");
+
+        await openBudgets();
+        await expect(budgetRow("Today")).toHaveText(/Due and not planned:\s*Phone ₱9\.00/);
+        await expectNoProblems();
+
+        await openHome();
+        await expect(loansPanel()).toHaveText(/Home Credit.*Phone/s);
+        await expectNoProblems();
+      });
+    }
+
+    it("have headings in the right order", async () => {
+      await openLoans();
+      expect(await listHeadings()).toEqual([
+        "h1 Loans",
+        "h2 Loans",
+        "h3 Home Credit",
+        "h3 Phone",
+        "h3 Ben",
+      ]);
+      await $('button[aria-label="Home Credit, open loan"]').click();
+      await loanDetails("Home Credit").waitForDisplayed();
+      expect(await listHeadings()).toEqual([
+        "h1 Loans",
+        "h2 Home Credit",
+        "h3 Payments",
+        "h3 History",
+      ]);
+    });
+
+    it("make what is left the largest text of the details", async () => {
+      const [largest, next] = await browser.execute(() =>
+        [...document.querySelectorAll("main section *")]
+          .filter(({ childElementCount }) => childElementCount === 0)
+          .map((element) => ({
+            text: element.textContent,
+            size: Number.parseFloat(getComputedStyle(element).fontSize),
+          }))
+          .sort((first, second) => second.size - first.size),
+      );
+
+      expect(largest?.text).toBe("₱13,500.00 left");
+      expect(largest?.size).toBeGreaterThan(next?.size ?? Number.NaN);
     });
   });
 
@@ -728,6 +897,8 @@ describe("Accessibility", () => {
       expect((await readFocus()).name).toBe("Show categories, Example");
       await press("Copy Example");
       await press("Save budget");
+      // The notification can still be the one of the first budget, which says the same
+      await dialog("New budget").waitForExist({ reverse: true });
       await expect(confirmation()).toHaveText(/Successfully added\s*Example/);
       expect((await readFocus()).name).toMatch(/^Copy Example/);
       expect(await listBudgets()).toEqual(["Example", "Example"]);
@@ -738,6 +909,111 @@ describe("Accessibility", () => {
       await expect(confirmation()).toHaveText(/Successfully deleted\s*Example/);
       await expect($('section[aria-label="Budgets"]')).toBeFocused();
       expect(await listBudgets()).toEqual(["Example"]);
+    });
+  });
+
+  // Steps 4 to 8 of the quickstart
+  describe("Loans with the keyboard alone", () => {
+    before(() =>
+      startWithAccounts([
+        { name: "BPI", type: "bank", startCentavos: 500_000 },
+        { name: "GCash", type: "eWallet", startCentavos: 20_000 },
+      ]),
+    );
+
+    it("adds an installment loan, is refused a payment, makes it, and opens the loan", async () => {
+      await press("Loans");
+      await press("Add loan");
+      expect((await readFocus()).name).toBe("Installment loan");
+      await tabTo("Store or lender");
+      await browser.keys("Home Credit");
+      await tabTo("Bill");
+      await browser.keys("1500");
+      await tabTo("Total payments");
+      await browser.keys("12");
+      await tabTo("Payments already made");
+      await browser.keys([Key.Ctrl, "a"]);
+      await browser.keys("4");
+      await tabTo("Next payment due");
+      // The driver's key presses cannot change a date or a list of options
+      await field("Next payment due").setValue(dayFromToday(31));
+      await expect($("p=Total: ₱18,000.00")).toBeDisplayed();
+      await press("Save loan");
+      await expect(confirmation()).toHaveText(/Successfully added\s*Home Credit/);
+      await expect(button("Add loan")).toBeFocused();
+
+      await press("Record payment, Home Credit");
+      await dialog("Record payment").waitForDisplayed();
+      await chooseOption("From what account", "GCash");
+      await press("Save payment");
+      await expect($("p*=This account has less than ₱1,500.00.")).toBeDisplayed();
+      await expect(field("From what account")).toBeFocused();
+      await chooseOption("From what account", "BPI");
+      await press("Save payment");
+      await dialog("Record payment").waitForExist({ reverse: true });
+      expect((await readFocus()).name).toMatch(/^Record payment, Home Credit/);
+
+      await press("Open loan Home Credit");
+      await expect(loanDetails("Home Credit")).toBeFocused();
+      await expect($("p*=5/12 paid")).toBeDisplayed();
+      await press("Back to loans");
+      expect((await readFocus()).name).toBe("Home Credit, open loan");
+    });
+
+    it("borrows with scheduled payments", async () => {
+      await browser.keys([Key.Shift, Key.Tab]);
+      await expect(button("Add loan")).toBeFocused();
+      await browser.keys(Key.Enter);
+      await dialog("New loan").waitForDisplayed();
+      await chooseWithKeyboard("Personal loan");
+      await tabTo("Amount");
+      await browser.keys("3000");
+      await tabTo("Who from");
+      await browser.keys("Ana");
+      await tabTo("To what account");
+      await chooseOption("To what account", "GCash");
+      await press("Scheduled payments");
+      expect(await readFocus()).toEqual({ name: "Scheduled payments", isVisible: true });
+      await tabTo("Number of payments");
+      await browser.keys("3");
+      await expect($("p=₱1,000.00 each payment")).toBeDisplayed();
+      await press("Save loan");
+      await dialog("New loan").waitForExist({ reverse: true });
+      await expect(loanRow("Ana")).toHaveText(/0\/3 paid/);
+    });
+
+    it("lends, and records what is paid back, but not more than is left", async () => {
+      await press("Add loan");
+      await chooseWithKeyboard("Personal loan");
+      await chooseWithKeyboard("I lent");
+      await tabTo("Amount");
+      await browser.keys("500");
+      await tabTo("Who to");
+      await browser.keys("Ben");
+      await tabTo("From what account");
+      await chooseOption("From what account", "GCash");
+      await press("Save loan");
+      await dialog("New loan").waitForExist({ reverse: true });
+
+      const receive = async (amount: string) => {
+        await press("Record money received, Ben");
+        await tabTo("Amount");
+        await browser.keys(amount);
+        await press("Save payment");
+      };
+      await receive("200");
+      await dialog("Record money received").waitForExist({ reverse: true });
+      await expect(loanRow("Ben")).toHaveText(/₱200\.00 of ₱500\.00 paid/);
+      await receive("400");
+      await expect(field("Amount")).toBeFocused();
+      await expect(field("Amount")).toHaveAttribute("aria-invalid", "true");
+      await browser.keys([Key.Ctrl, "a"]);
+      await browser.keys("300");
+      await press("Save payment");
+      await dialog("Record money received").waitForExist({ reverse: true });
+      await expect(loanRow("Ben").$("p=Paid")).toBeDisplayed();
+      await press("Accounts");
+      await expect(accountRow(2)).toHaveText(/GCash\s*₱3,200\.00/);
     });
   });
 });

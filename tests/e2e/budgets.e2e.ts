@@ -1,8 +1,9 @@
 import { $, $$, browser, expect } from "@wdio/globals";
-import { restartApp, startWithBudgets, startWithoutAccounts } from "./support/app";
+import { restartApp, startWithAccounts, startWithBudgets, startWithoutAccounts } from "./support/app";
 import {
   addAccount,
   addBudget,
+  addLoan,
   budgetOverview,
   budgetRow,
   budgetsPanel,
@@ -17,14 +18,17 @@ import {
   fillInBudget,
   isInReach,
   listBudgets,
+  listPlannedExpenses,
   logEntry,
   logTransfer,
   openAccounts,
   openBudgets,
   openHome,
   openIncomeExpense,
+  openLoans,
   openNewBudget,
   pageButton,
+  payLoan,
   plannedExpense,
   pressEscape,
   setWindowSize,
@@ -507,6 +511,166 @@ describe("What remains, beside the Total Balance", () => {
     await openBudgets();
     expect(await readBudget("Everyday")).toContain("₱100.00");
     expect(await readBudget("Everyday")).toContain("₱500.00 of ₱600.00 spent");
+  });
+});
+
+describe("Planning loans", () => {
+  const JANUARY = { startDate: "2099-01-01", endDate: "2099-01-31" };
+  const dueNotPlanned = (name: string) => budgetRow(name).$("p=Due and not planned:");
+  /** The texts of the options in the first planned expense of the open form. */
+  const listOptions = () =>
+    browser.execute(() =>
+      [...(document.querySelectorAll("dialog[open] fieldset select")[0]?.children ?? [])].map(
+        ({ textContent }) => textContent,
+      ),
+    );
+
+  async function saveChanges() {
+    await button("Save changes").click();
+    await dialog("Edit budget").waitForExist({ reverse: true });
+  }
+
+  before(async () => {
+    await startWithAccounts([{ name: "GCash", type: "eWallet", startCentavos: 1_000_000 }]);
+    await openLoans();
+    await addLoan({
+      kind: "installment",
+      name: "Home Credit",
+      bill: "1500",
+      totalPayments: "12",
+      nextDueDate: "2099-01-15",
+    });
+  });
+
+  it("fills in what is due on the chosen dates, and only that", async () => {
+    await openBudgets();
+    await openNewBudget();
+    expect(await listPlannedExpenses()).toEqual(["Choose a category"]);
+
+    await fillInBudget(JANUARY);
+    await browser.waitUntil(async () => (await listPlannedExpenses()).length === 2);
+    expect(await listPlannedExpenses()).toEqual([
+      "Choose a category",
+      "Home Credit: 1,500.00",
+    ]);
+
+    await fillInBudget({ startDate: "2099-02-01", endDate: "2099-02-10" });
+    await browser.waitUntil(async () => (await listPlannedExpenses()).length === 1);
+    expect(await listOptions()).toContain("Home Credit · ₱18,000.00 left · Due Jan 15, 2099");
+    await button("Cancel").click();
+    await button("Discard changes").click();
+    await dialog("New budget").waitForExist({ reverse: true });
+  });
+
+  it("offers a debt without due dates in the dropdown", async () => {
+    await openLoans();
+    await addLoan({ kind: "borrowed", amount: "3000", name: "Ana" });
+    await openBudgets();
+    await openNewBudget();
+
+    expect((await listOptions()).slice(-2)).toEqual([
+      "Home Credit · ₱18,000.00 left · Due Jan 15, 2099",
+      "Ana's debt · ₱3,000.00 left · No due date",
+    ]);
+    await fillInBudget({
+      name: "This week",
+      preset: "1 week",
+      expectedIncome: "20000",
+      planned: [
+        { category: "Home Credit · ₱18,000.00 left · Due Jan 15, 2099", amount: "1500" },
+        { category: "Ana's debt · ₱3,000.00 left · No due date", amount: "1000" },
+      ],
+    });
+    await button("Save budget").click();
+    await dialog("New budget").waitForExist({ reverse: true });
+
+    await expect(budgetRow("This week")).toHaveText(/Ana's debt[\s\S]*₱0\.00 of ₱1,000\.00 spent/);
+  });
+
+  it("counts a payment for its loan, on the Budget page and the home page", async () => {
+    await openLoans();
+    await payLoan("Home Credit");
+
+    await openBudgets();
+    await expect(budgetRow("This week")).toHaveText(/₱18,500\.00/);
+    await expect(budgetRow("This week")).toHaveText(
+      /Home Credit[\s\S]*₱1,500\.00 of ₱1,500\.00 spent/,
+    );
+    await openHome();
+    await expect(budgetOverview()).toHaveText(/Home Credit/);
+    await expect(budgetOverview()).toHaveText(/₱18,500\.00/);
+  });
+
+  it("says that a payment was not planned in a budget without its loan", async () => {
+    await openBudgets();
+    await addBudget({
+      name: "Only food",
+      preset: "1 week",
+      expectedIncome: "2000",
+      planned: [{ category: "Food", amount: "100" }],
+    });
+
+    await expect(budgetRow("Only food")).toHaveText(/₱1,500\.00 of this was not planned/);
+    await expect(budgetRow("Only food")).toHaveText(/₱500\.00/);
+  });
+
+  it("does not change a budget when money is borrowed", async () => {
+    const before = await budgetRow("Only food").getText();
+    await openLoans();
+    await addLoan({ kind: "borrowed", amount: "700", name: "Carlo" });
+    await openBudgets();
+
+    expect(await budgetRow("Only food").getText()).toBe(before);
+  });
+
+  it("points out a loan that was added after the budget, and adds it with one button", async () => {
+    await addBudget({
+      ...JANUARY,
+      name: "January",
+      expectedIncome: "20000",
+      planned: [{ category: "Food", amount: "6000" }],
+    });
+    await expect(dueNotPlanned("January")).not.toBeExisting();
+    await openLoans();
+    await addLoan({
+      kind: "installment",
+      name: "Phone",
+      bill: "1500",
+      totalPayments: "2",
+      nextDueDate: "2099-01-15",
+    });
+
+    await openBudgets();
+    await expect(dueNotPlanned("January")).toBeDisplayed();
+    await expect(budgetRow("January").$("li=Phone ₱1,500.00")).toBeDisplayed();
+
+    await budgetRow("January").$("button=Add to this budget").click();
+    await dialog("Edit budget").waitForDisplayed();
+    expect(await listPlannedExpenses()).toEqual([
+      "Food: 6,000.00",
+      "Phone: 1,500.00",
+    ]);
+    // Nothing was changed by the user yet
+    await pressEscape();
+    await dialog("Edit budget").waitForExist({ reverse: true });
+    await expect(dueNotPlanned("January")).toBeDisplayed();
+
+    await budgetRow("January").$("button=Add to this budget").click();
+    await saveChanges();
+
+    await expect(dueNotPlanned("January")).not.toBeExisting();
+    await expect(confirmation()).toHaveText(/January/);
+  });
+
+  it("still has the loans after a restart", async () => {
+    await restartApp();
+    await openBudgets();
+
+    // After a start, only the first budget shows its categories
+    await budgetRow("This week").$("button=Show categories").click();
+    await expect(budgetRow("This week")).toHaveText(/Ana's debt/);
+    await budgetRow("January").$("button=Show categories").click();
+    await expect(budgetRow("January")).toHaveText(/Phone[\s\S]*₱0\.00 of ₱1,500\.00 spent/);
   });
 });
 

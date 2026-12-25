@@ -4,11 +4,14 @@ use chrono::{Datelike, NaiveDateTime, TimeDelta, Timelike};
 
 use super::model::{Category, EntryDetails, EntryInput, EntryKind, EntryType, OCCURRED_AT_FORMAT};
 use crate::accounts::model::Account;
+use crate::accounts::spending::{check_account, check_balance, find_account, find_limit};
+use crate::dates::EARLIEST_YEAR;
 use crate::error::{CommandError, Field, FieldError, keep_valid};
-use crate::pesos::{format_pesos, parse_amount};
+use crate::pesos::parse_amount;
 
+/// Why neither the form nor the list of entries can change money of a loan.
+pub const BELONGS_TO_LOAN: &str = "This belongs to a loan. You can change it on the Loans page.";
 const MAX_NOTE_CHARACTERS: usize = 500;
-const EARLIEST_YEAR: i32 = 1900;
 
 /// Checks every value against `accounts` and the other rules, and either returns the entry or reports
 /// each invalid field once.
@@ -29,10 +32,14 @@ pub fn validate_entry_input(
         check_entry_type(input.entry_type, stored_type),
     );
     let limit = match entry_type {
-        Some(EntryType::Expense | EntryType::Transfer) => {
-            find_account(accounts, input.account_id).map(|account| find_limit(account, stored))
-        }
-        Some(EntryType::Income | EntryType::Adjustment) | None => None,
+        Some(EntryType::Expense | EntryType::Transfer) => find_account(accounts, input.account_id)
+            .map(|account| {
+                find_limit(
+                    account,
+                    stored.map_or(0, |details| details.change_to(account.id)),
+                )
+            }),
+        _ => None,
     };
     let amount_centavos = keep_valid(&mut errors, Field::Amount, parse_amount(&input.amount))
         .and_then(|centavos| {
@@ -66,13 +73,16 @@ pub fn validate_entry_input(
     }
 }
 
-/// Income and expenses can change into each other, but not into a transfer or back. A balance adjustment is not
-/// for this form at all.
+/// Income and expenses can change into each other, but not into a transfer or back. A balance adjustment and money
+/// of a loan are not for this form at all.
 fn check_entry_type(
     entry_type: EntryType,
     stored: Option<EntryType>,
 ) -> Result<EntryType, &'static str> {
     let is_transfer = |entry_type| entry_type == EntryType::Transfer;
+    if entry_type.belongs_to_loan() {
+        return Err(BELONGS_TO_LOAN);
+    }
     if [Some(entry_type), stored].contains(&Some(EntryType::Adjustment)) {
         return Err(
             "A balance adjustment can only be made by editing an account, and cannot be changed.",
@@ -83,37 +93,6 @@ fn check_entry_type(
             Err("A transfer cannot be changed into income or an expense, or the other way round.")
         }
         _ => Ok(entry_type),
-    }
-}
-
-/// The most centavos that an expense or transfer can take from an account: what it has without the stored
-/// entry. What that one already takes from it is always accepted again, so that it can still be corrected when
-/// the account is negative.
-fn find_limit(account: &Account, stored: Option<&EntryDetails>) -> i64 {
-    let stored_change = stored.map_or(0, |details| details.change_to(account.id));
-    let already_taken = -stored_change.min(0);
-    (account.balance_centavos - stored_change).max(already_taken)
-}
-
-/// An account without anything to take is reported instead of the amount, because no amount would do.
-fn check_balance(centavos: i64, limit: Option<i64>) -> Result<i64, String> {
-    match limit {
-        Some(limit) if limit > 0 && centavos > limit => Err(format!(
-            "This is more than the account has. Enter {} or less, or choose another account.",
-            format_pesos(limit)
-        )),
-        _ => Ok(centavos),
-    }
-}
-
-/// Returns the ID of the account that the money comes from or goes to. `limit` is the most that can be taken
-/// from it, or none for income.
-fn check_account(account: &Account, limit: Option<i64>) -> Result<i64, String> {
-    match limit {
-        Some(..=0) => Err(account.empty_message.clone().unwrap_or_else(|| {
-            "Without this entry, this account is empty. Choose another one.".to_owned()
-        })),
-        _ => Ok(account.id),
     }
 }
 
@@ -130,7 +109,11 @@ fn parse_kind(
         EntryType::Income => |category| EntryKind::Income { category },
         EntryType::Expense => |category| EntryKind::Expense { category },
         EntryType::Transfer => return parse_transfer(errors, input, accounts, limit),
-        EntryType::Adjustment => return None,
+        EntryType::Adjustment
+        | EntryType::Borrowing
+        | EntryType::Lending
+        | EntryType::Payment
+        | EntryType::Repayment => return None,
     };
     let category = keep_valid(
         errors,
@@ -179,11 +162,6 @@ fn parse_transfer(
 fn parse_category(entry_type: EntryType, key: Option<&str>) -> Result<Category, &'static str> {
     key.and_then(|key| entry_type.find_category(key))
         .ok_or("Choose a category.")
-}
-
-/// The account that has the given ID, if there is one.
-fn find_account(accounts: &[Account], id: Option<i64>) -> Option<&Account> {
-    accounts.iter().find(|account| Some(account.id) == id)
 }
 
 fn parse_note(text: &str) -> Result<Option<&str>, &'static str> {

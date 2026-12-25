@@ -4,6 +4,7 @@ import {
   LONGEST_UNUSED_NAME,
   startWithExpenses,
   startWithLargestBalances,
+  startWithLargestLoans,
   startWithoutAccounts,
   startWithoutEntries,
 } from "./support/app";
@@ -22,6 +23,8 @@ import {
   entryRow,
   field,
   fillInBudget,
+  fillInLoan,
+  historyRows,
   isFocusFullyVisible,
   logEntry,
   logTransfer,
@@ -30,9 +33,11 @@ import {
   openEditAccount,
   openHome,
   openIncomeExpense,
+  openLoans,
   openNewAccount,
   openNewBudget,
   openNewEntry,
+  openNewLoan,
   pointAt,
   pointAwayFrom,
   pressEscape,
@@ -56,13 +61,13 @@ function findLayoutProblems() {
 
     const items = [
       ...container.querySelectorAll(
-        "h1, h2, h3, p, legend, label, input, select, textarea, button, .break-all",
+        "h1, h2, h3, p, th, td, dt, dd, legend, label, input, select, textarea, button, .break-all",
       ),
     ].filter((element) => {
       const { width, height } = element.getBoundingClientRect();
       // Text and controls for screen readers only are 1 pixel in size. What is inert is out of reach
       // on purpose: a hidden navigation bar, or the page behind an open one
-      return width > 1 && height > 1 && !element.closest("[inert]");
+      return width > 1 && height > 1 && !element.closest("[inert], .sr-only");
     });
 
     const canScroll = (element: Element) =>
@@ -111,8 +116,8 @@ function findLayoutProblems() {
         // A notification floats over the page on purpose
         const canMeet =
           findScrollArea(item) === findScrollArea(other) &&
-          !item.closest('[role="status"]') &&
-          !other.closest('[role="status"]');
+          !item.closest(':has(> [role="status"])') &&
+          !other.closest(':has(> [role="status"])');
         if (canMeet && !isNested && overlapWidth > 1 && overlapHeight > 1) {
           problems.push(`${describe(item)} overlaps ${describe(other)}`);
         }
@@ -222,7 +227,7 @@ async function forEachBarForm(check: (form: string) => Promise<void>) {
 function findTooltipProblems() {
   return browser.execute(() => {
     const tooltip = document.querySelector('[role="tooltip"]');
-    const notification = document.querySelector('[role="status"] > *');
+    const notification = document.querySelector(':has(> [role="status"])');
     if (!tooltip || !notification) {
       return ["The tooltip or the notification is missing"];
     }
@@ -385,6 +390,7 @@ const PAGES = [
   ["Income/Expense", openIncomeExpense],
   ["Accounts", openAccounts],
   ["Budget", openBudgets],
+  ["Loans", openLoans],
 ] as const;
 
 /** Checks every page with every form of the bar. */
@@ -432,7 +438,7 @@ function readTooltipPlace() {
           left >= box.left && right <= box.right && top >= box.top - 1 && bottom <= box.bottom + 1;
       }
     }
-    const covered = [...document.querySelectorAll("main li p, main li time, main li .break-all")]
+    const covered = [...document.querySelectorAll("main p, main h2, main h3, main li time, main li .break-all")]
       .filter((text) => {
         const box = text.getBoundingClientRect();
         return left < box.right && right > box.left && top < box.bottom && bottom > box.top;
@@ -733,6 +739,211 @@ describe("With the longest name of a budget, the largest amounts, and nine categ
       expect({ pageArea, problems: await findLayoutProblems() }).toEqual({ pageArea, problems: [] });
     }
   });
+});
+
+/** Lists the amounts on the page whose sign is not on the same line as its peso sign. */
+function findLoneSigns() {
+  return browser.execute(() => {
+    const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const problems: string[] = [];
+    while (texts.nextNode()) {
+      const text = texts.currentNode;
+      const start = text.textContent?.search(/[-+]₱/) ?? -1;
+      if (start >= 0) {
+        const [sign, peso] = [start, start + 1].map((index) => {
+          const range = document.createRange();
+          range.setStart(text, index);
+          range.setEnd(text, index + 1);
+          return range.getBoundingClientRect().top;
+        });
+        if (sign !== peso) {
+          problems.push(text.textContent ?? "");
+        }
+      }
+    }
+    return problems;
+  });
+}
+
+/** Finds a loan of `startWithLargestLoans` in the list by its kind, because two have the same name. */
+function loanOfKind(kind: "Installment" | "Borrowed" | "Lent") {
+  return $(`//section[@aria-label="Loans"]//li[.//p[starts-with(., "${kind} ")]]`);
+}
+
+describe("With the longest name, the largest amounts, and 3,650 payments of loans", () => {
+  before(startWithLargestLoans);
+
+  for (const [width, height] of [
+    [360, 480],
+    [360, 640],
+    [768, 640],
+    [1000, 760],
+  ] as const) {
+    describe(`in a window of ${width} by ${height} pixels`, () => {
+      before(async () => {
+        await setWindowSize(width, height);
+        await waitUntilBarStops();
+      });
+      beforeEach(openLoans);
+
+      it("every page fits", async () => {
+        await expectPagesToFit();
+        await expect(loanOfKind("Installment")).toHaveText(/₱3,649,999,999,963\.50 total/);
+        await openHome();
+        expect(await findLoneSigns()).toEqual([]);
+      });
+
+      it("the details of each kind fit, with their due dates and history", async () => {
+        for (const kind of ["Installment", "Borrowed", "Lent"] as const) {
+          await loanOfKind(kind).$('button[aria-label$=", open loan"]').click();
+          await button("Back to loans").waitForDisplayed();
+          expect({ kind, problems: await findLayoutProblems() }).toEqual({ kind, problems: [] });
+          await button("Back to loans").click();
+        }
+      });
+
+      it("the tooltips of the actions are whole and cover no text", async () => {
+        const expectTooltip = async (control: string, action: string) => {
+          await $(control).scrollIntoView();
+          await pointAt(control);
+          await expect($('[role="tooltip"]')).toHaveText(action);
+          expect({ control, ...(await readTooltipPlace()) }).toEqual({
+            control,
+            isWhole: true,
+            covered: [],
+          });
+          await pointAwayFrom(control);
+        };
+        for (const row of [":first-child", ":last-child"]) {
+          for (const action of ["Edit", "Delete"]) {
+            const list = `section[aria-label="Loans"] li${row}`;
+            await expectTooltip(`${list} button[aria-label^="${action} "]`, action);
+          }
+        }
+        await loanOfKind("Lent").$('button[aria-label$=", open loan"]').click();
+        await historyRows()[0]?.waitForDisplayed();
+        await expectTooltip('ul[aria-label="History"] button[aria-label^="Delete "]', "Delete");
+        await button("Back to loans").click();
+
+        // It is overdue, which is said right below these
+        await loanOfKind("Installment").$('button[aria-label$=", open loan"]').click();
+        await button("Back to loans").waitForDisplayed();
+        for (const action of ["Edit", "Delete"]) {
+          await expectTooltip(`button[aria-label^="${action} "][aria-label$=" left"]`, action);
+        }
+        await button("Back to loans").click();
+      });
+
+      it("the form fits for each kind, with every error at once", async () => {
+        await openNewLoan();
+        await expectDialogToFit("New loan");
+        // The payments already made are only checked once the total is right
+        for (const totalPayments of ["0", "12"]) {
+          await fillInLoan({ kind: "installment", totalPayments, alreadyMade: "x" });
+          await button("Save loan").click();
+          await expect(field("Store or lender")).toBeFocused();
+          await expect(dialog("New loan").$$('[aria-invalid="true"]')).toBeElementsArrayOfSize(4);
+          await expectDialogToFit("New loan");
+        }
+
+        await fillInLoan({ kind: "borrowed", date: "1800-01-01", schedule: { payments: "0" } });
+        const count = await field("Number of payments").getLocation();
+        const interval = await field("How often").getLocation();
+        // Beside each other, only one of their labels would wrap
+        expect([interval.x, interval.y > count.y]).toEqual([count.x, true]);
+        await chooseOption("To what account", "Choose an account");
+        await button("Save loan").click();
+        await expect(field("Amount")).toBeFocused();
+        await expect(dialog("New loan").$$('[aria-invalid="true"]')).toBeElementsArrayOfSize(5);
+        await expectDialogToFit("New loan");
+
+        await fillInLoan({ kind: "lent", amount: "999999999.99", name: "Ben", account: "Wallet" });
+        await button("Save loan").click();
+        await expectDialogToFit("New loan");
+        await discardChanges();
+        await dialog("New loan").waitForExist({ reverse: true });
+      });
+
+      it("the form fits for a saved loan, with the largest values and with only its name", async () => {
+        for (const kind of ["Borrowed", "Lent"] as const) {
+          await loanOfKind(kind).$('button[aria-label^="Edit "]').click();
+          await expectDialogToFit("Edit loan");
+          await pressEscape();
+          await dialog("Edit loan").waitForExist({ reverse: true });
+        }
+      });
+
+      it("both payment forms fit, with their errors", async () => {
+        await loanOfKind("Installment").$("button=Record payment").click();
+        await expectDialogToFit("Record payment");
+        await chooseOption("From what account", "Choose an account");
+        await field("Date paid").clearValue();
+        await button("Save payment").click();
+        await expect(field("From what account")).toBeFocused();
+        await expectDialogToFit("Record payment");
+        await discardChanges();
+        await dialog("Record payment").waitForExist({ reverse: true });
+
+        await loanOfKind("Lent").$("button=Record money received").click();
+        await field("Amount").setValue("999999999.99");
+        await button("Save payment").click();
+        await expect(field("Amount")).toBeFocused();
+        await expect(field("Amount")).toHaveAttribute("aria-invalid", "true");
+        await expectDialogToFit("Record money received");
+        await discardChanges();
+        await dialog("Record money received").waitForExist({ reverse: true });
+      });
+
+      it("both delete questions fit", async () => {
+        await loanOfKind("Installment").$('button[aria-label^="Delete "]').click();
+        await expect($("p*= will have ₱149,999,999,998.50 more.")).toBeDisplayed();
+        await expectDialogToFit("Delete this loan?");
+        await pressEscape();
+        await dialog("Delete this loan?").waitForExist({ reverse: true });
+
+        await loanOfKind("Installment").$('button[aria-label$=", open loan"]').click();
+        await historyRows()[0]?.$('button[aria-label^="Delete "]').click();
+        await expectDialogToFit("Delete this payment?");
+        await pressEscape();
+        await dialog("Delete this payment?").waitForExist({ reverse: true });
+        await button("Back to loans").click();
+      });
+
+      it("the notification fits with its button, whose tooltip is whole", async () => {
+        await loanOfKind("Lent").$('button[aria-label^="Edit "]').click();
+        await button("Save changes").click();
+        await dialog("Edit loan").waitForExist({ reverse: true });
+        await expect(confirmation()).toHaveText(new RegExp(LONGEST_NAME));
+
+        const openButton = 'button[aria-label^="Open loan "]';
+        await pointAt(openButton);
+        const { isWhole } = await readTooltipPlace();
+        // For 5 seconds, its button may be above one in the list
+        const problems = (await findLayoutProblems()).filter(
+          (problem) => !problem.endsWith("cannot be reached"),
+        );
+        expect({ isWhole, problems }).toEqual({
+          isWhole: true,
+          problems: [],
+        });
+        await $(openButton).click();
+        await expect($("p=Lent · Owed to you")).toBeDisplayed();
+        await button("Back to loans").click();
+        // Until then, it can be above a button in the next test
+        await $(openButton).waitForExist({ reverse: true, timeout: 10_000 });
+      });
+
+      it("the form of a budget fits with a loan and a deleted one", async () => {
+        await openBudgets();
+        await expect(budgetRow(LONGEST_NAME)).toHaveText(/Due and not planned:/);
+        await budgetRow(LONGEST_NAME).$("button=Add to this budget").click();
+        await expectDialogToFit("Edit budget");
+        // The user has not changed anything
+        await pressEscape();
+        await dialog("Edit budget").waitForExist({ reverse: true });
+      });
+    });
+  }
 });
 
 describe("Without accounts", () => {

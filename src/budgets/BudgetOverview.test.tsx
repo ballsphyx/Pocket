@@ -1,7 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import categories from "../../tests/fixtures/categories.json";
 import type { Budget } from "../api/types";
 import { DECEMBER } from "../test-helpers";
 import { BudgetOverview } from "./BudgetOverview";
@@ -11,7 +10,7 @@ const JANUARY: Budget = { ...DECEMBER, id: 3, name: "January", status: "upcoming
 
 function renderOverview(budgets: Budget[], onGoToBudgets = () => {}) {
   render(
-    <BudgetOverview budgets={budgets} categories={categories} onGoToBudgets={onGoToBudgets} />,
+    <BudgetOverview budgets={budgets} onGoToBudgets={onGoToBudgets} />,
   );
   return within(screen.getByRole("region", { name: "Budget" }));
 }
@@ -41,6 +40,8 @@ describe("BudgetOverview", () => {
   it("shows the most used categories in the given order, and not the others", () => {
     const planned = (category: string) => ({
       category,
+      label: `The ${category}`,
+      isLoanDeleted: false,
       plannedCentavos: 100,
       spentCentavos: 50,
       leftCentavos: 50,
@@ -48,17 +49,17 @@ describe("BudgetOverview", () => {
     const overview = renderOverview([
       {
         ...DECEMBER,
-        plannedExpenses: ["food", "transport", "housing", "health", "other"].map(planned),
-        mostUsedCategories: ["other", "food", "health", "transport"],
+        plannedExpenses: ["food", "transport", "housing", "health", "loan-3"].map(planned),
+        mostUsedCategories: ["loan-3", "food", "health", "transport"],
       },
     ]);
 
     const items = overview.getAllByRole("listitem");
     expect(items.map((item) => item.querySelector("p")?.textContent)).toEqual([
-      "Other",
-      "Food",
-      "Health",
-      "Transport",
+      "The loan-3",
+      "The food",
+      "The health",
+      "The transport",
     ]);
     expect(items[0]).toHaveTextContent("₱0.50 left");
   });

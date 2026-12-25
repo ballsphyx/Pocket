@@ -126,9 +126,9 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-/** The first invalid field, or the save button if every field is valid. */
+/** The first invalid field or button that has to be pressed first, or the save button if there is neither. */
 function findControlToFix(form: HTMLFormElement | null): HTMLElement | null | undefined {
-  const invalid = form?.querySelector<HTMLElement>('[aria-invalid="true"]');
+  const invalid = form?.querySelector<HTMLElement>('[aria-invalid="true"], [data-before-saving] button');
   if (invalid?.matches("fieldset")) {
     // A group cannot have focus itself, but the chosen or first of its choices can
     return (

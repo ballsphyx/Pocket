@@ -4,7 +4,7 @@ import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 import categories from "../../tests/fixtures/categories.json";
 import type { Entry, Overview } from "../api/types";
-import { ADJUSTMENT, DECEMBER, EMPTY_OVERVIEW, GCASH, WALLET } from "../test-helpers";
+import { ADJUSTMENT, DECEMBER, EMPTY_OVERVIEW, GCASH, HOME_CREDIT, WALLET } from "../test-helpers";
 import { HomePage } from "./HomePage";
 
 const lunch: Entry = {
@@ -14,6 +14,7 @@ const lunch: Entry = {
   category: "food",
   accountId: 1,
   toAccountId: null,
+  loanId: null,
   note: "Lunch",
   occurredAt: "2026-12-23T18:30",
 };
@@ -24,6 +25,7 @@ const salary: Entry = {
   category: "salary",
   accountId: 1,
   toAccountId: null,
+  loanId: null,
   note: "December pay",
   occurredAt: "2026-12-01T09:05",
 };
@@ -39,6 +41,7 @@ function createPage(props: Partial<Parameters<typeof HomePage>[0]> = {}) {
       onGoToAccounts={() => {}}
       onGoToBudgets={() => {}}
       onGoToEntries={() => {}}
+      onGoToLoans={() => {}}
       {...props}
     />
   );
@@ -174,7 +177,7 @@ describe("HomePage", () => {
 
   it("invites the user to add an account first when there are none", async () => {
     const onGoToAccounts = vi.fn();
-    renderOverview({ accounts: [] }, { onGoToAccounts });
+    renderOverview({ accounts: [], loans: [] }, { onGoToAccounts });
 
     expect(
       screen.getByText(
@@ -186,6 +189,7 @@ describe("HomePage", () => {
     const [button, ...others] = screen.getAllByRole("button");
     expect(others).toEqual([
       screen.getByRole("button", { name: "Go to Budget" }),
+      screen.getByRole("button", { name: "Go to Loans" }),
       screen.getByRole("button", { name: "Go to Income/Expense" }),
     ]);
     expect(button).toHaveAccessibleName("Go to Accounts");
@@ -236,6 +240,21 @@ describe("HomePage", () => {
     await userEvent.click(within(budget).getByRole("button", { name: "See all budgets" }));
 
     expect(onGoToBudgets).toHaveBeenCalledOnce();
+  });
+
+  it("shows the loans between the budget and the entries, and leads to all loans", async () => {
+    const onGoToLoans = vi.fn();
+    renderOverview({ budgets: [DECEMBER], loans: [HOME_CREDIT] }, { onGoToLoans });
+
+    const budget = screen.getByRole("region", { name: "Budget" });
+    const loans = screen.getByRole("region", { name: "Loans" });
+    const list = screen.getByRole("region", { name: "Recently added" });
+    expect(within(loans).getByText("₱1,500.00")).toBeVisible();
+    expect(budget.compareDocumentPosition(loans)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(loans.compareDocumentPosition(list)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    await userEvent.click(within(loans).getByRole("button", { name: "See all loans" }));
+
+    expect(onGoToLoans).toHaveBeenCalledOnce();
   });
 
   it.each([

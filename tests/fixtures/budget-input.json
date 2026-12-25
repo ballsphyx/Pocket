@@ -11,6 +11,10 @@
     {
       "category": null,
       "amount": "6,000.50"
+    },
+    {
+      "category": "loan-3",
+      "amount": "1,500.00"
     }
   ]
 }

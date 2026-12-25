@@ -4,13 +4,18 @@ interface TextFieldProps extends FieldProps {
   value: string;
   onChange: (value: string) => void;
   hint?: string;
+  /** The ID of a text elsewhere that also describes the field. */
+  descriptionId?: string;
   multiline?: boolean;
+  /** Asks for a keyboard with only digits, where there is one on screen. */
+  isNumber?: boolean;
 }
 
 export function TextField({
   value,
   onChange,
   multiline = false,
+  isNumber = false,
   ...frameProps
 }: TextFieldProps) {
   return (
@@ -25,7 +30,7 @@ export function TextField({
         return multiline ? (
           <textarea rows={3} {...attributes} />
         ) : (
-          <input type="text" {...attributes} />
+          <input type="text" inputMode={isNumber ? "numeric" : undefined} {...attributes} />
         );
       }}
     </FieldFrame>

@@ -175,7 +175,17 @@ export async function startWithOldDatabase(sql: string) {
  * Returns when it was started, like `restartApp`.
  */
 export async function restartWithDatabaseBeforeBudgets() {
-  changeDatabase("DROP TABLE planned_expenses; DROP TABLE budgets; PRAGMA user_version = 3;");
+  changeDatabase(
+    `DROP TABLE planned_loans; DROP TABLE loans; DROP TABLE planned_expenses; DROP TABLE budgets;
+     PRAGMA user_version = 3;`,
+  );
+  return restartApp();
+}
+
+/** Takes only the loans out of the open app's database, and opens it again. Otherwise like the one above. */
+export async function restartWithDatabaseBeforeLoans() {
+  changeDatabase(`DELETE FROM entries WHERE loan_id IS NOT NULL;
+    DROP TABLE planned_loans; DROP TABLE loans; PRAGMA user_version = 4;`);
   return restartApp();
 }
 
@@ -201,11 +211,29 @@ export function startWithExpenses(count: number, amountCentavos = 100, startCent
 export const LARGE_HISTORY = { expenses: 10_000, transfers: 1_000, accounts: 20, budgets: 100 };
 
 /**
+ * Adds 100 loans of ₱1.00 a day to a large history. Each has 100 payments from the second account, and as many left.
+ * Every budget plans half of the loans, and the other half are due and not planned.
+ */
+const LARGE_LOANS = `WITH RECURSIVE numbers (number) AS (
+    SELECT 1 UNION ALL SELECT number + 1 FROM numbers WHERE number < 100
+  )
+  INSERT INTO loans
+    (id, kind, name, amount_centavos, payment_count, paid_before_count, next_due_date, payment_interval)
+  SELECT number, 'installment', 'Loan ' || number, 100, 200, 0, '2026-11-01', 'daily' FROM numbers;
+  WITH RECURSIVE numbers (number) AS (
+    SELECT 1 UNION ALL SELECT number + 1 FROM numbers WHERE number < 100
+  )
+  INSERT INTO entries (entry_type, loan_id, account_id, amount_centavos, occurred_at)
+  SELECT 'payment', loans.id, 2, 100, '2026-11-02T09:00' FROM loans, numbers;
+  INSERT INTO planned_loans (budget_id, loan_id, amount_centavos)
+  SELECT budgets.id, loans.id, 100 FROM budgets, loans WHERE loans.id <= 50;`;
+
+/**
  * Opens the app with `LARGE_HISTORY`. Each expense is ₱1.00 from the first account. The transfers are older,
  * and each moves ₱1.00 from the second account to the third. These first two accounts start with ₱20,000.00.
  * Every budget includes every entry and plans every category, which takes the longest.
  */
-export function startWithLargeHistory() {
+export function startWithLargeHistory({ hasLoans = false } = {}) {
   return startWithDatabase((database) => {
     insertAccounts(
       database,
@@ -237,6 +265,9 @@ export function startWithLargeHistory() {
         planned: planEveryCategory(100_000),
       })),
     );
+    if (hasLoans) {
+      database.exec(LARGE_LOANS);
+    }
   });
 }
 
@@ -273,6 +304,49 @@ export function startWithLargestBalances() {
       { ...largest, name: LONGEST_NAME, startDate: "2026-11-01", endDate: "9999-12-31" },
       { ...largest, name: LONGEST_UNUSED_NAME, startDate: "9999-12-31", endDate: "9999-12-31" },
     ]);
+  });
+}
+
+/**
+ * Opens the app with a loan of each kind with the longest names, the largest amounts, and as many payments as possible.
+ * The first account has the longest name too. A budget has a loan, a deleted one, and one that is due and not planned.
+ */
+export function startWithLargestLoans() {
+  return startWithDatabase((database) => {
+    insertAccounts(database, [
+      { name: LONGEST_NAME, type: "eWallet", startCentavos: 99_999_999_999 },
+      { name: "Wallet", type: "cash" },
+    ]);
+    insertBudgets(database, [
+      {
+        name: LONGEST_NAME,
+        startDate: "2026-11-01",
+        endDate: "9999-12-31",
+        expectedIncomeCentavos: 99_999_999_999,
+        planned: { food: 99_999_999_999 },
+      },
+    ]);
+    database.exec(
+      `INSERT INTO loans
+         (id, kind, name, amount_centavos, account_id, loan_date, payment_count, paid_before_count,
+          next_due_date, payment_interval)
+       VALUES
+         (1, 'installment', '${LONGEST_NAME}', 99999999999, NULL, NULL, 3650, 1500, '2020-01-01', 'daily'),
+         (2, 'borrowed', '${LONGEST_UNUSED_NAME}', 99999999999, 1, '2026-12-01', 3650, 0, NULL, 'daily'),
+         (3, 'lent', '${LONGEST_NAME}', 99999999999, 1, '2026-12-01', NULL, 0, NULL, NULL);
+       INSERT INTO entries (entry_type, loan_id, account_id, amount_centavos, occurred_at)
+       VALUES
+         ('borrowing', 2, 1, 99999999999, '2026-12-01T09:00'),
+         ('lending', 3, 1, 99999999999, '2026-12-01T09:00'),
+         ('repayment', 3, 1, 88888888888, '2026-12-02T09:00');
+       WITH RECURSIVE numbers (number) AS (
+         SELECT 1 UNION ALL SELECT number + 1 FROM numbers WHERE number < 150
+       )
+       INSERT INTO entries (entry_type, loan_id, account_id, amount_centavos, occurred_at)
+       SELECT 'payment', 1, 1, 99999999999, '2026-12-03T09:00' FROM numbers;
+       INSERT INTO planned_loans (budget_id, loan_id, deleted_loan_label, amount_centavos)
+       VALUES (1, 1, NULL, 99999999999), (1, 9, '${LONGEST_NAME}', 99999999999);`,
+    );
   });
 }
 

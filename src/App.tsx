@@ -7,23 +7,31 @@ import {
   createAccount,
   createBudget,
   createEntry,
+  createLoan,
+  createPayment,
   deleteAccount,
   deleteBudget,
   deleteEntry,
+  deleteLoan,
+  deletePayment,
+  renameLoan,
   updateAccount,
   updateBudget,
   updateEntry,
+  updateLoan,
 } from "./api/commands";
 import type {
   Account,
   Budget,
   BudgetInput,
-  BudgetPreset,
   CommandError,
   CommandResult,
+  DeletableEntry,
   EditableEntry,
-  Entry,
   Field,
+  Loan,
+  LoanEntry,
+  Overview,
 } from "./api/types";
 import { BudgetFormDialog } from "./budgets/BudgetFormDialog";
 import { BudgetPage } from "./budgets/BudgetPage";
@@ -34,8 +42,14 @@ import { EntryFormDialog } from "./entries/EntryFormDialog";
 import { IncomeExpensePage } from "./entries/IncomeExpensePage";
 import { NotifiedAmount } from "./entries/NotifiedAmount";
 import { useOverview } from "./entries/use-overview";
+import { formatToday } from "./format/date-time";
 import { formatPesos } from "./format/peso";
 import { HomePage } from "./home/HomePage";
+import { DeleteLoanDialog } from "./loans/DeleteLoanDialog";
+import { DeletePaymentDialog } from "./loans/DeletePaymentDialog";
+import { LoanFormDialog } from "./loans/LoanFormDialog";
+import { LoansPage } from "./loans/LoansPage";
+import { PaymentFormDialog } from "./loans/PaymentFormDialog";
 import { NavigationBar } from "./navigation/NavigationBar";
 import { PAGE_NAMES, type Page } from "./navigation/pages";
 import { type NavigationBarForm, useNavigationBar } from "./navigation/use-navigation-bar";
@@ -45,11 +59,16 @@ type OpenDialog =
   | { action: "editAccount" | "deleteAccount"; account: Account }
   | { action: "log" }
   | { action: "edit"; entry: EditableEntry }
-  | { action: "delete"; entry: Entry }
-  /** `presets` are those of the day on which the form was opened. A copy starts with the values of `original`. */
-  | { action: "addBudget"; presets: BudgetPreset[]; original?: Budget }
-  | { action: "editBudget"; presets: BudgetPreset[]; budget: Budget }
-  | { action: "deleteBudget"; budget: Budget };
+  | { action: "delete"; entry: DeletableEntry }
+  /** `overview` is that of the day on which the form was opened. A copy starts with the values of `original`. */
+  | { action: "addBudget"; overview: Overview; original?: Budget }
+  | { action: "editBudget"; overview: Overview; budget: Budget; addsDueLoans: boolean }
+  | { action: "deleteBudget"; budget: Budget }
+  /** `openedOn` is the day on which the form was opened. */
+  | { action: "addLoan"; openedOn: string }
+  | { action: "editLoan" | "payLoan"; loan: Loan; openedOn: string }
+  | { action: "deleteLoan"; loan: Loan }
+  | { action: "deletePayment"; loan: Loan; payment: LoanEntry };
 
 /**
  * The page makes room for the bar by sliding, and leaves the same space free at its other side. While it
@@ -83,6 +102,8 @@ export function App() {
     refresh,
     readForToday,
     refreshAfterChange,
+    openLoan,
+    closeLoan,
   } = useOverview();
   const [page, setPage] = useState<Page>("home");
   /** The account whose card opened the Accounts page. */
@@ -97,28 +118,48 @@ export function App() {
   const headingId = useId();
   const pageArea = useRef<HTMLElement>(null);
   const startRow = useRef<HTMLLIElement>(null);
+  const loanHistory = useRef<HTMLDivElement>(null);
+  /** Where focus goes after a payment was deleted: to the history, or to the list once the loan is closed. */
+  const [historyOrSection] = useState(() => ({
+    get current() {
+      return loanHistory.current ?? section.current;
+    },
+  }));
 
   // These stay the same, so that the rows of the list are not drawn again when the bar moves
   const askToEdit = useCallback(
     (entry: EditableEntry) => setOpenDialog({ action: "edit", entry }),
     [],
   );
-  const askToDelete = useCallback((entry: Entry) => setOpenDialog({ action: "delete", entry }), []);
+  const askToDelete = useCallback((entry: DeletableEntry) => setOpenDialog({ action: "delete", entry }), []);
 
-  function choosePage(chosen: Page) {
-    if (chosen === page) {
-      navigationBar.closeAndKeepFocus();
-      return;
-    }
-    // Focus can only move to the new page once it is on screen and in reach
+  /** Focus can only move to the new page once it is on screen and in reach, which it is after this. */
+  function showPage(chosen: Page) {
     flushSync(() => {
       setPage(chosen);
       setStartAccountId(null);
       setAddedBudgetIds([]);
       navigationBar.close();
     });
+  }
+
+  /** The Loans page then shows its list. */
+  function choosePage(chosen: Page) {
+    closeLoan();
+    if (chosen === page) {
+      navigationBar.closeAndKeepFocus();
+      return;
+    }
+    showPage(chosen);
     pageArea.current?.focus({ preventScroll: true });
     void readForToday();
+  }
+
+  /** Opens the details of a loan from any page, or the list if it is gone. */
+  async function showLoan({ id }: Loan) {
+    await openLoan(id);
+    showPage("loans");
+    section.current?.focus({ preventScroll: true });
   }
 
   /** Opens the Accounts page with focus on one account, or on the page if that is gone. */
@@ -128,26 +169,71 @@ export function App() {
     startRow.current?.focus();
   }
 
-  /** Not if the presets for today cannot be read. The page then says why. */
-  async function openBudgetForm(createDialog: (presets: BudgetPreset[]) => OpenDialog) {
+  /**
+   * Not if the presets and loans of today cannot be read. The page then says why. `shown` is the budget that is
+   * copied or edited, which can have other loans that are due today.
+   */
+  async function openBudgetForm(
+    createDialog: (overview: Overview, budget: Budget | undefined) => OpenDialog,
+    shown?: Budget,
+  ) {
     const overview = await readForToday();
     if (overview) {
-      setOpenDialog(createDialog(overview.budgetPresets));
+      const budget = overview.budgets.find(({ id }) => id === shown?.id);
+      setOpenDialog(createDialog(overview, budget ?? shown));
     }
   }
 
-  function notify(title: string, details: ReactNode) {
-    setNotification((previous) => ({ id: (previous?.id ?? 0) + 1, title, details }));
+  function openSavedBudget(shown: Budget, addsDueLoans: boolean) {
+    return openBudgetForm(
+      (overview, budget = shown) => ({ action: "editBudget", overview, budget, addsDueLoans }),
+      shown,
+    );
+  }
+
+  /** Not if what is saved cannot be read again on a new day. The page then says why. */
+  async function openLoanForm() {
+    if (await readForToday()) {
+      setOpenDialog({ action: "addLoan", openedOn: formatToday() });
+    }
+  }
+
+  /** Shows the loan as it is by now. If it is gone, or paid and nothing is left to pay, so it is on the page too. */
+  async function openSavedLoan(action: "editLoan" | "payLoan", { id }: Loan) {
+    const overview = await readForToday();
+    const loan = overview?.loans.find((candidate) => candidate.id === id);
+    if (loan && (action === "editLoan" || loan.status !== "paid")) {
+      setOpenDialog({ action, loan, openedOn: formatToday() });
+    }
+  }
+
+  function askToDeletePayment(payment: LoanEntry) {
+    const loans = state.status === "ready" ? state.overview.loans : [];
+    const loan = loans.find(({ id }) => id === payment.loanId);
+    if (loan) {
+      setOpenDialog({ action: "deletePayment", loan, payment });
+    }
+  }
+
+  /** From a form that needs an account. It closes first, because nothing behind it can receive focus. */
+  function leaveForAccounts() {
+    flushSync(() => setOpenDialog(null));
+    choosePage("accounts");
+  }
+
+  function notify(content: Omit<NotificationContent, "id">) {
+    setNotification((previous) => ({ ...content, id: (previous?.id ?? 0) + 1 }));
   }
 
   /**
    * Shows and confirms a change, or returns why it failed. The dialog closes once the page is up to date,
-   * so that focus returns to what is still there.
+   * so that focus returns to what is still there. `findLoan` gives the loan that the confirmation can open.
    */
   async function finishChange<Value>(
     result: CommandResult<Value>,
     title: string,
     describe: (value: Value) => ReactNode,
+    findLoan?: (value: Value) => Loan,
   ): Promise<CommandError | null> {
     if (!result.ok) {
       if (isAboutOutdatedPage(result.error)) {
@@ -157,7 +243,16 @@ export function App() {
     }
     await refreshAfterChange();
     flushSync(() => setOpenDialog(null));
-    notify(title, describe(result.value));
+    const loan = findLoan?.(result.value);
+    notify({
+      title,
+      details: describe(result.value),
+      action: loan && {
+        name: `Open loan ${loan.name}`,
+        tooltip: "Open loan",
+        onPress: () => showLoan(loan),
+      },
+    });
     return null;
   }
 
@@ -170,8 +265,8 @@ export function App() {
     return finishChange(result, "Successfully added", describeNamed);
   }
 
-  const describeChangedEntry = (entry: Entry) => <NotifiedAmount entry={entry} accounts={accounts} />;
-  const describeNamed = ({ name }: Account | Budget) => (
+  const describeChangedEntry = (entry: DeletableEntry) => <NotifiedAmount entry={entry} accounts={accounts} />;
+  const describeNamed = ({ name }: Account | Budget | Loan) => (
     <span className="font-semibold">{name}</span>
   );
   /** Also shows the balance when it is another one than the form opened with. */
@@ -219,6 +314,7 @@ export function App() {
               onGoToAccounts={() => choosePage("accounts")}
               onGoToBudgets={() => choosePage("budget")}
               onGoToEntries={() => choosePage("incomeExpense")}
+              onGoToLoans={() => choosePage("loans")}
             />
           )}
           {page === "incomeExpense" && (
@@ -253,18 +349,35 @@ export function App() {
               section={section}
               addedIds={addedBudgetIds}
               onTryAgain={tryAgain}
-              onAdd={() => openBudgetForm((presets) => ({ action: "addBudget", presets }))}
-              onEdit={(budget) =>
-                openBudgetForm((presets) => ({ action: "editBudget", presets, budget }))
-              }
-              onCopy={(original) =>
-                openBudgetForm((presets) => ({ action: "addBudget", presets, original }))
+              onAdd={() => openBudgetForm((overview) => ({ action: "addBudget", overview }))}
+              onEdit={(budget) => openSavedBudget(budget, false)}
+              onAddDueLoans={(budget) => openSavedBudget(budget, true)}
+              onCopy={(shown) =>
+                openBudgetForm(
+                  (overview, original) => ({ action: "addBudget", overview, original }),
+                  shown,
+                )
               }
               onDelete={(budget) => setOpenDialog({ action: "deleteBudget", budget })}
             />
           )}
+          {page === "loans" && (
+            <LoansPage
+              state={state}
+              section={section}
+              onTryAgain={tryAgain}
+              onAdd={openLoanForm}
+              onOpen={showLoan}
+              onClose={closeLoan}
+              onPay={(loan) => openSavedLoan("payLoan", loan)}
+              onEdit={(loan) => openSavedLoan("editLoan", loan)}
+              onDelete={(loan) => setOpenDialog({ action: "deleteLoan", loan })}
+              onDeletePayment={askToDeletePayment}
+              historySection={loanHistory}
+            />
+          )}
         </main>
-        <Notification notification={notification} />
+        <Notification notification={notification} fallbackFocus={pageArea} />
       </div>
       {openDialog?.action === "addAccount" && (
         <AccountFormDialog
@@ -306,7 +419,8 @@ export function App() {
           budget={openDialog.original}
           isCopy={openDialog.original !== undefined}
           categories={categories}
-          presets={openDialog.presets}
+          presets={openDialog.overview.budgetPresets}
+          loans={openDialog.overview.loans}
           onSave={saveNewBudget}
           onClose={() => setOpenDialog(null)}
           fallbackFocus={section}
@@ -315,8 +429,10 @@ export function App() {
       {openDialog?.action === "editBudget" && categories && (
         <BudgetFormDialog
           budget={openDialog.budget}
+          addsDueLoans={openDialog.addsDueLoans}
           categories={categories}
-          presets={openDialog.presets}
+          presets={openDialog.overview.budgetPresets}
+          loans={openDialog.overview.loans}
           onSave={async (input) =>
             finishChange(
               await updateBudget(openDialog.budget.id, input),
@@ -336,6 +452,85 @@ export function App() {
               describeNamed(openDialog.budget),
             )
           }
+          onClose={() => setOpenDialog(null)}
+          fallbackFocus={section}
+        />
+      )}
+      {openDialog?.action === "addLoan" && (
+        <LoanFormDialog
+          accounts={accounts}
+          openedOn={openDialog.openedOn}
+          onSave={async (input) =>
+            finishChange(await createLoan(input), "Successfully added", describeNamed, (loan) => loan)
+          }
+          onGoToAccounts={leaveForAccounts}
+          onClose={() => setOpenDialog(null)}
+          fallbackFocus={section}
+        />
+      )}
+      {openDialog?.action === "editLoan" && (
+        <LoanFormDialog
+          loan={openDialog.loan}
+          accounts={accounts}
+          openedOn={openDialog.openedOn}
+          onSave={async (input) => {
+            const { id, hasPayments } = openDialog.loan;
+            return finishChange(
+              await (hasPayments ? renameLoan(id, input.name) : updateLoan(id, input)),
+              "Successfully updated",
+              describeNamed,
+              (loan) => loan,
+            );
+          }}
+          onGoToAccounts={leaveForAccounts}
+          onClose={() => setOpenDialog(null)}
+          fallbackFocus={section}
+        />
+      )}
+      {openDialog?.action === "deleteLoan" && (
+        <DeleteLoanDialog
+          loan={openDialog.loan}
+          accounts={accounts}
+          onDelete={async () =>
+            finishChange(await deleteLoan(openDialog.loan.id), "Successfully deleted", () =>
+              describeNamed(openDialog.loan),
+            )
+          }
+          onClose={() => setOpenDialog(null)}
+          fallbackFocus={section}
+        />
+      )}
+      {openDialog?.action === "deletePayment" && (
+        <DeletePaymentDialog
+          payment={openDialog.payment}
+          loanName={openDialog.loan.name}
+          accounts={accounts}
+          onDelete={async () =>
+            finishChange(
+              await deletePayment(openDialog.payment.id),
+              "Successfully deleted",
+              () => describeNamed(openDialog.loan),
+              () => openDialog.loan,
+            )
+          }
+          onClose={() => setOpenDialog(null)}
+          fallbackFocus={historyOrSection}
+        />
+      )}
+      {openDialog?.action === "payLoan" && (
+        <PaymentFormDialog
+          loan={openDialog.loan}
+          accounts={accounts}
+          openedOn={openDialog.openedOn}
+          onSave={async (input) =>
+            finishChange(
+              await createPayment(openDialog.loan.id, input),
+              "Successfully recorded",
+              () => describeNamed(openDialog.loan),
+              () => openDialog.loan,
+            )
+          }
+          onGoToAccounts={leaveForAccounts}
           onClose={() => setOpenDialog(null)}
           fallbackFocus={section}
         />

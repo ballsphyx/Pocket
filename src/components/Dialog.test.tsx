@@ -47,6 +47,18 @@ async function openExample(props: ExampleProps = {}) {
 }
 
 describe("Dialog", () => {
+  it("can have a control beside its title, but starts in its content", () => {
+    render(
+      <Dialog title="New loan" control={<button type="button">Switch</button>} onCancel={() => {}}>
+        <input aria-label="Name" />
+      </Dialog>,
+    );
+
+    const title = screen.getByRole("heading", { name: "New loan" });
+    expect(title.parentElement).toContainElement(screen.getByRole("button", { name: "Switch" }));
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveFocus();
+  });
+
   it("opens over everything else and moves focus into it", async () => {
     const showModal = vi.spyOn(HTMLDialogElement.prototype, "showModal");
 

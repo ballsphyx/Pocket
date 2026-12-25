@@ -8,6 +8,8 @@ interface DialogProps {
   onCancel: () => void;
   /** Receives focus after closing if the control that opened the dialog is gone by then. */
   fallbackFocus?: RefObject<HTMLElement | null>;
+  /** At the top right, or below the title when it does not fit beside it. */
+  control?: ReactNode;
   children: ReactNode;
 }
 
@@ -17,9 +19,11 @@ export function Dialog({
   descriptionId,
   onCancel,
   fallbackFocus,
+  control,
   children,
 }: DialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const content = useRef<HTMLDivElement>(null);
   const titleId = useId();
 
   // Runs before the dialog leaves the page, while the browser can still close it properly
@@ -27,6 +31,10 @@ export function Dialog({
     const element = dialog.current;
     const opener = document.activeElement;
     element?.showModal();
+    // Browsers start on the first control, which can be the one beside the title
+    if (!content.current?.contains(document.activeElement)) {
+      content.current?.querySelector<HTMLElement>("input, select, textarea, button")?.focus();
+    }
     focusChosenOption();
 
     return () => {
@@ -73,10 +81,13 @@ export function Dialog({
       // theme's sizes are either fixed or fill the window
       className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-md overflow-y-auto rounded-panel p-4 text-ink glass-floating backdrop:bg-backdrop md:p-6"
     >
-      <h2 id={titleId} className="mb-4 text-lg font-semibold">
-        {title}
-      </h2>
-      {children}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <h2 id={titleId} className="text-lg font-semibold">
+          {title}
+        </h2>
+        {control}
+      </div>
+      <div ref={content}>{children}</div>
     </dialog>
   );
 }

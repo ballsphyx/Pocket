@@ -7,6 +7,7 @@ import { BalanceCard } from "../entries/BalanceCard";
 import { EntryList } from "../entries/EntryList";
 import { OverviewSection } from "../entries/OverviewSection";
 import type { OverviewState } from "../entries/use-overview";
+import { LoanOverview } from "../loans/LoanOverview";
 
 interface HomePageProps {
   /** Null until they are loaded. */
@@ -22,18 +23,20 @@ interface HomePageProps {
   onGoToBudgets: () => void;
   /** Opens the page with all entries, where they can be logged and changed. */
   onGoToEntries: () => void;
+  /** Opens the page with all loans. */
+  onGoToLoans: () => void;
 }
 
 /**
- * The budget gets 70% of the width and the entries 30%. Where the page is too narrow for that, the entries are
- * below the budget and fill the rest of the page.
+ * The budget and the loans below it get 70% of the width and the entries 30%. Where the page is too narrow for
+ * that, the entries are below them and fill the rest of the page.
  */
-const WITH_BUDGET_CLASSES =
+const WITH_PLANS_CLASSES =
   "grid-rows-[auto_1fr] @columns:grid-cols-[minmax(0,7fr)_minmax(0,3fr)] @columns:grid-rows-none";
 
 /**
- * The Total Balance, the first accounts, the current budget, and the entries added last. Nothing can be changed
- * here.
+ * The Total Balance, the first accounts, the current budget, the next payments of loans, and the entries added
+ * last. Nothing can be changed here.
  */
 export function HomePage({
   categories,
@@ -44,8 +47,9 @@ export function HomePage({
   onGoToAccounts,
   onGoToBudgets,
   onGoToEntries,
+  onGoToLoans,
 }: HomePageProps) {
-  const isBudgetShown = state.status === "ready" && categories !== null;
+  const arePlansShown = state.status === "ready" && categories !== null;
   const hasEntries = state.status === "ready" && state.overview.recentlyAdded.length > 0;
 
   return (
@@ -57,16 +61,16 @@ export function HomePage({
           onGoToAccounts={onGoToAccounts}
         />
       )}
-      {/* The entries stay the same element when the budget appears, so that they keep focus */}
+      {/* The entries stay the same element when the budget and loans appear, so that they keep focus */}
       <div
-        className={`grid flex-1 grid-cols-1 gap-4 ${isBudgetShown ? WITH_BUDGET_CLASSES : ""}`}
+        className={`grid flex-1 grid-cols-1 gap-4 ${arePlansShown ? WITH_PLANS_CLASSES : ""}`}
       >
         {state.status === "ready" && categories && (
-          <BudgetOverview
-            budgets={state.overview.budgets}
-            categories={categories}
-            onGoToBudgets={onGoToBudgets}
-          />
+          // The loans take the height that is left, so that they stay right below what the budget shows
+          <div className="grid min-w-0 grid-cols-1 grid-rows-[auto_1fr] gap-4">
+            <BudgetOverview budgets={state.overview.budgets} onGoToBudgets={onGoToBudgets} />
+            <LoanOverview loans={state.overview.loans} onGoToLoans={onGoToLoans} />
+          </div>
         )}
         <OverviewSection
           heading="Recently added"
@@ -82,12 +86,13 @@ export function HomePage({
           section={section}
           onTryAgain={onTryAgain}
         >
-          {({ accounts, recentlyAdded }) =>
+          {({ accounts, loans, recentlyAdded }) =>
             categories && (
               <EntryList
                 entries={recentlyAdded}
                 categories={categories}
                 accounts={accounts}
+                loans={loans}
                 emptyMessage={
                   accounts.length === 0
                     ? "Nothing here yet."

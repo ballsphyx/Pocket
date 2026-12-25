@@ -5,7 +5,7 @@ import { createRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import categories from "../../tests/fixtures/categories.json";
 import { mockCommands } from "../api/mock-commands";
-import { DECEMBER, EMPTY_OVERVIEW, pressEscape } from "../test-helpers";
+import { DECEMBER, EMPTY_OVERVIEW, HOME_CREDIT, HOME_CREDIT_DUE, pressEscape } from "../test-helpers";
 import { BudgetFormDialog } from "./BudgetFormDialog";
 
 beforeEach(() => mockCommands());
@@ -17,6 +17,7 @@ function renderDialog(props: Partial<Parameters<typeof BudgetFormDialog>[0]> = {
     <BudgetFormDialog
       categories={categories}
       presets={EMPTY_OVERVIEW.budgetPresets}
+      loans={[HOME_CREDIT]}
       onSave={async () => null}
       onClose={onClose}
       fallbackFocus={createRef()}
@@ -89,6 +90,51 @@ describe("BudgetFormDialog for a new budget", () => {
 
     expect(discardQuestion()).not.toBeInTheDocument();
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("does not ask because of loans that were filled in by themselves", async () => {
+    const { onClose } = renderDialog({
+      presets: EMPTY_OVERVIEW.budgetPresets.map((preset) => ({
+        ...preset,
+        dueLoans: preset.key === "week" ? [] : [HOME_CREDIT_DUE],
+      })),
+    });
+    expect(newForm().getByRole("button", { name: "Remove Home Credit" })).toBeVisible();
+    await chooseRange("1 week");
+    await chooseRange("1 month");
+
+    pressEscape();
+
+    expect(discardQuestion()).not.toBeInTheDocument();
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+});
+
+describe("BudgetFormDialog for the loans that are due in a saved budget", () => {
+  const budget = { ...DECEMBER, dueNotPlanned: [HOME_CREDIT_DUE] };
+
+  it("closes at once when nothing was changed after they were filled in", () => {
+    const { onClose } = renderDialog({ budget, addsDueLoans: true });
+    expect(
+      form("Edit budget").getByRole("button", { name: "Remove Home Credit" }),
+    ).toBeVisible();
+
+    pressEscape();
+
+    expect(discardQuestion()).not.toBeInTheDocument();
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("asks when the user then removed one", async () => {
+    const { onClose } = renderDialog({ budget, addsDueLoans: true });
+    await userEvent.click(
+      form("Edit budget").getByRole("button", { name: "Remove Home Credit" }),
+    );
+
+    pressEscape();
+
+    expect(discardQuestion()).toBeVisible();
+    expect(onClose).not.toHaveBeenCalled();
   });
 });
 

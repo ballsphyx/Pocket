@@ -1,0 +1,11 @@
+{
+  "id": 14,
+  "entryType": "payment",
+  "amountCentavos": 33333,
+  "category": null,
+  "accountId": 1,
+  "toAccountId": null,
+  "loanId": 12,
+  "note": null,
+  "occurredAt": "2026-12-20T18:30"
+}

@@ -2,4 +2,5 @@
 
 pub mod model;
 pub mod repository;
+pub mod spending;
 pub mod validation;

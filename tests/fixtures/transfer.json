@@ -5,6 +5,7 @@
   "category": null,
   "accountId": 2,
   "toAccountId": 1,
+  "loanId": null,
   "note": "For the week",
   "occurredAt": "2026-12-02T10:00"
 }

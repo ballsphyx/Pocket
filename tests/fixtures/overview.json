@@ -25,6 +25,7 @@
       "category": "food",
       "accountId": 1,
       "toAccountId": null,
+      "loanId": null,
       "note": null,
       "occurredAt": "2026-12-23T18:30"
     },
@@ -35,6 +36,7 @@
       "category": null,
       "accountId": 2,
       "toAccountId": 1,
+      "loanId": null,
       "note": null,
       "occurredAt": "2026-12-02T10:00"
     },
@@ -45,6 +47,7 @@
       "category": "salary",
       "accountId": 2,
       "toAccountId": null,
+      "loanId": null,
       "note": null,
       "occurredAt": "2026-12-01T09:05"
     }
@@ -58,6 +61,7 @@
       "category": null,
       "accountId": 2,
       "toAccountId": 1,
+      "loanId": null,
       "note": null,
       "occurredAt": "2026-12-02T10:00"
     },
@@ -68,6 +72,7 @@
       "category": "salary",
       "accountId": 2,
       "toAccountId": null,
+      "loanId": null,
       "note": null,
       "occurredAt": "2026-12-01T09:05"
     },
@@ -78,6 +83,7 @@
       "category": "food",
       "accountId": 1,
       "toAccountId": null,
+      "loanId": null,
       "note": null,
       "occurredAt": "2026-12-23T18:30"
     }
@@ -94,7 +100,7 @@
       "status": "current",
       "daysLeft": 8,
       "expectedIncomeCentavos": 2000000,
-      "plannedCentavos": 600000,
+      "plannedCentavos": 750000,
       "receivedCentavos": 200000,
       "spentCentavos": 1250,
       "notPlannedCentavos": 0,
@@ -102,40 +108,103 @@
       "plannedExpenses": [
         {
           "category": "food",
+          "label": "Food",
+          "isLoanDeleted": false,
           "plannedCentavos": 600000,
           "spentCentavos": 1250,
           "leftCentavos": 598750
+        },
+        {
+          "category": "loan-3",
+          "label": "Home Credit",
+          "isLoanDeleted": false,
+          "plannedCentavos": 150000,
+          "spentCentavos": 0,
+          "leftCentavos": 150000
         }
       ],
       "mostUsedCategories": [
-        "food"
+        "food",
+        "loan-3"
       ],
       "nextRange": {
         "startDate": "2027-01-01",
         "endDate": "2027-01-31"
-      }
+      },
+      "nextDueLoans": [
+        {
+          "category": "loan-3",
+          "label": "Home Credit",
+          "dueCentavos": 150000
+        }
+      ],
+      "dueNotPlanned": []
     }
   ],
   "budgetPresets": [
     {
       "key": "week",
       "startDate": "2026-12-24",
-      "endDate": "2026-12-30"
+      "endDate": "2026-12-30",
+      "dueLoans": []
     },
     {
       "key": "halfMonth",
       "startDate": "2026-12-24",
-      "endDate": "2027-01-07"
+      "endDate": "2027-01-07",
+      "dueLoans": []
     },
     {
       "key": "month",
       "startDate": "2026-12-24",
-      "endDate": "2027-01-23"
+      "endDate": "2027-01-23",
+      "dueLoans": [
+        {
+          "category": "loan-3",
+          "label": "Home Credit",
+          "dueCentavos": 150000
+        }
+      ]
     },
     {
       "key": "year",
       "startDate": "2026-12-24",
-      "endDate": "2027-12-23"
+      "endDate": "2027-12-23",
+      "dueLoans": [
+        {
+          "category": "loan-3",
+          "label": "Home Credit",
+          "dueCentavos": 1350000
+        }
+      ]
     }
-  ]
+  ],
+  "loans": [
+    {
+      "id": 3,
+      "kind": "installment",
+      "name": "Home Credit",
+      "amountCentavos": 150000,
+      "accountId": null,
+      "date": null,
+      "changedBalance": false,
+      "paymentCount": 12,
+      "paidCount": 3,
+      "paidBeforeCount": 3,
+      "interval": "monthly",
+      "totalCentavos": 1800000,
+      "paidCentavos": 450000,
+      "leftCentavos": 1350000,
+      "status": "open",
+      "nextDueDate": "2027-01-15",
+      "nextPaymentCentavos": 150000,
+      "hasPayments": false,
+      "budgetCategory": {
+        "key": "loan-3",
+        "label": "Home Credit"
+      },
+      "undoneChanges": []
+    }
+  ],
+  "openLoan": null
 }

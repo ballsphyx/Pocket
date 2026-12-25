@@ -14,6 +14,7 @@ const lunch: Entry = {
   category: "food",
   accountId: 1,
   toAccountId: null,
+  loanId: null,
   note: "Lunch",
   occurredAt: "2026-12-23T18:30",
 };

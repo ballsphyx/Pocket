@@ -9,9 +9,16 @@ import type {
   Categories,
   CommandError,
   CommandResult,
-  Entry,
+  DateRange,
+  DueLoan,
+  EditableEntry,
   EntryInput,
+  Loan,
+  LoanEntry,
+  LoanInput,
+  LoanPreview,
   Overview,
+  PaymentInput,
 } from "./types";
 
 const UNEXPECTED_ERROR: CommandError = {
@@ -23,8 +30,12 @@ export function listCategories(): Promise<CommandResult<Categories>> {
   return runCommand("list_categories");
 }
 
-export function getOverview(limit: number): Promise<CommandResult<Overview>> {
-  return runCommand("get_overview", { limit });
+/** `loanId` is the loan whose details are open, or null. */
+export function getOverview(
+  limit: number,
+  loanId: number | null,
+): Promise<CommandResult<Overview>> {
+  return runCommand("get_overview", { limit, loanId });
 }
 
 export function createAccount(input: AccountInput): Promise<CommandResult<Account>> {
@@ -39,11 +50,11 @@ export function deleteAccount(id: number): Promise<CommandResult<null>> {
   return runCommand("delete_account", { id });
 }
 
-export function createEntry(input: EntryInput): Promise<CommandResult<Entry>> {
+export function createEntry(input: EntryInput): Promise<CommandResult<EditableEntry>> {
   return runCommand("create_entry", { input });
 }
 
-export function updateEntry(id: number, input: EntryInput): Promise<CommandResult<Entry>> {
+export function updateEntry(id: number, input: EntryInput): Promise<CommandResult<EditableEntry>> {
   return runCommand("update_entry", { id, input });
 }
 
@@ -67,6 +78,48 @@ export function deleteBudget(id: number): Promise<CommandResult<null>> {
 /** Works out what the form shows about its values. Nothing is saved. */
 export function previewBudget(input: BudgetInput): Promise<CommandResult<BudgetPreview>> {
   return runCommand("preview_budget", { input });
+}
+
+/** What is due on these days. Nothing while the dates are not valid or not in order. */
+export function listDueLoans({ startDate, endDate }: DateRange): Promise<CommandResult<DueLoan[]>> {
+  return runCommand("list_due_loans", { startDate, endDate });
+}
+
+export function createLoan(input: LoanInput): Promise<CommandResult<Loan>> {
+  return runCommand("create_loan", { input });
+}
+
+/** Replaces everything about a loan without payments. Its kind stays the same. */
+export function updateLoan(id: number, input: LoanInput): Promise<CommandResult<Loan>> {
+  return runCommand("update_loan", { id, input });
+}
+
+/** The only change that a loan with payments can have. */
+export function renameLoan(id: number, name: string): Promise<CommandResult<Loan>> {
+  return runCommand("rename_loan", { id, name });
+}
+
+/** Deletes a loan with everything that it changed in balances. */
+export function deleteLoan(id: number): Promise<CommandResult<null>> {
+  return runCommand("delete_loan", { id });
+}
+
+/** Works out what the form shows about its values. Nothing is saved. */
+export function previewLoan(input: LoanInput): Promise<CommandResult<LoanPreview>> {
+  return runCommand("preview_loan", { input });
+}
+
+/** Records a payment of a loan, or that a part of one was paid back. */
+export function createPayment(
+  loanId: number,
+  input: PaymentInput,
+): Promise<CommandResult<LoanEntry>> {
+  return runCommand("create_payment", { loanId, input });
+}
+
+/** `id` is that of the payment, not of its loan. */
+export function deletePayment(id: number): Promise<CommandResult<null>> {
+  return runCommand("delete_payment", { id });
 }
 
 /** Runs a Rust command. A failure is returned, not thrown, so that callers have to handle it. */

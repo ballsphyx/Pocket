@@ -3,6 +3,9 @@
 This adds to the commands of [003](../../003-manage-accounts/contracts/tauri-commands.md) and
 [004](../../004-edit-account-balance/contracts/tauri-commands.md). Everything else there still applies, including the guarantees.
 
+[006](../../006-track-loans/contracts/tauri-commands.md) adds loans to budgets: categories can also be `loan-` and an ID, budgets and planned
+expenses have more fields, and deleting a loan changes how budgets name it.
+
 ## Types
 
 All dates are `YYYY-MM-DD`.

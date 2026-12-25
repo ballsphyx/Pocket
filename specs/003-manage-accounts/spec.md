@@ -270,14 +270,16 @@ and that no balance has changed. Remove an account that was never used, and conf
 - **FR-005**: On the Accounts page, users MUST be able to delete an account that no entry or transfer uses, after
   a confirmation that shows its name and type. The system MUST NOT delete an account in use, whatever its balance. It MUST say how
   many entries and transfers use it, and that they have to be moved to another account or deleted first. *(Extended by
-  [004 FR-019](../004-edit-account-balance/spec.md): balance adjustments use an account too.)*
+  [004 FR-019](../004-edit-account-balance/spec.md): balance adjustments use an account too, and by
+  [006 FR-022](../006-track-loans/spec.md): so do loans and their payments.)*
 - **FR-006**: The balance of an account MUST be calculated, exact to two decimal places, as its income and
   incoming transfers minus its expenses and outgoing transfers. Users MUST NOT be able to set it directly. It
   MAY be negative, although new expenses and transfers cannot make it so (FR-041). Balances and the Total Balance MUST be exact up to at least ₱11,000,000,000,000.00 above or
   below zero, which covers the 11,000 entries and transfers of SC-007 at the largest amount. A negative balance
   MUST have a minus sign everywhere, including the cards, the Accounts page, and the form, so that color is never
   its only sign. *(Changed by [004 FR-020](../004-edit-account-balance/spec.md): users can set it in the edit form, and
-  balance adjustments are part of it.)*
+  balance adjustments are part of it. Extended by [006 FR-018](../006-track-loans/spec.md): so are borrowing, lending, and
+  payments of loans.)*
 - **FR-007**: The Total Balance MUST always equal the sum of the balances of all accounts.
 
 **Accounts page**
@@ -367,7 +369,8 @@ and that no balance has changed. Remove an account that was never used, and conf
 - **FR-028**: "Recently added" on the home page MUST list the 10 most recently added items, entries and transfers
   together, last added first. Transfers MUST look the same there as on the Income/Expense page, except that long
   notes are shortened as for entries and there are no actions on them. *(FR-026 and FR-028 are extended by
-  [004 FR-016](../004-edit-account-balance/spec.md): both lists also show balance adjustments.)*
+  [004 FR-016](../004-edit-account-balance/spec.md): both lists also show balance adjustments, and by
+  [006 FR-021](../006-track-loans/spec.md): also borrowing, lending, and payments of loans.)*
 
 **Enough money**
 
@@ -480,7 +483,8 @@ These replace rules in [Log Income and Expenses](../001-log-income-expenses/spec
 
 - The app still has a single user on one device, and all accounts are in Philippine pesos.
 - Pocket only records money. It does not connect to banks or e-wallets, and a transfer does not move real money.
-- The three types are fixed. Creating types is out of scope, as are credit cards, loans, and other debts.
+- The three types are fixed. Creating types is out of scope, as are credit cards, loans, and other debts. *(Changed by
+  [006](../006-track-loans/spec.md): loans have a page of their own. They are still not a type of account.)*
 - Account numbers and other bank details are not asked for or stored.
 - Users log income before they spend it. Someone who forgot to do so has to log the missing income first (FR-041).
 - Accounts may still go below zero when saved income is deleted or changed, so that mistakes can always be corrected.

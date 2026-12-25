@@ -1,9 +1,15 @@
 import { memo } from "react";
-import type { Categories, EditableEntry, Entry, EntryType } from "../api/types";
+import type { Categories, DeletableEntry, EditableEntry, Entry, EntryType } from "../api/types";
 import { ListRow } from "../components/ListRow";
 import { RowActions } from "../components/RowActions";
-import { formatDateTime } from "../format/date-time";
-import { describeEntry, findCategoryLabel, formatEntryAmount, TYPE_LABELS } from "./describe-entry";
+import { formatDate, formatDateTime } from "../format/date-time";
+import {
+  describeEntry,
+  findCategoryLabel,
+  formatEntryAmount,
+  TYPE_ICONS,
+  TYPE_LABELS,
+} from "./describe-entry";
 import { TransferAccounts } from "./TransferAccounts";
 
 const TYPE_CLASSES: Record<EntryType, string> = {
@@ -11,17 +17,10 @@ const TYPE_CLASSES: Record<EntryType, string> = {
   expense: "text-ink",
   transfer: "text-ink",
   adjustment: "text-ink",
-};
-
-/**
- * Income points into the pocket, and an expense out of it. A transfer goes from one side to the other. A
- * balance adjustment is a plus and a minus.
- */
-const TYPE_ICONS: Record<EntryType, string> = {
-  income: "M11 5 5 11M5 6v5h5",
-  expense: "M5 11 11 5M6 5h5v5",
-  transfer: "M3 5.5h10M10.5 3 13 5.5 10.5 8M13 10.5H3M5.5 8 3 10.5 5.5 13",
-  adjustment: "M8 2.5v7M4.5 6h7M4.5 13h7",
+  borrowing: "text-ink",
+  lending: "text-ink",
+  payment: "text-ink",
+  repayment: "text-ink",
 };
 
 interface EntryRowProps {
@@ -31,15 +30,20 @@ interface EntryRowProps {
   accountName: string;
   /** Only for a transfer. */
   toAccountName?: string;
+  /** Only for money of a loan. */
+  loanName?: string;
   /** Shows at most 2 lines of the note. Screen readers still get all of it. */
   isNoteShortened?: boolean;
-  /** Without an action, its button is not shown. A balance adjustment never has the one to edit it. */
+  /**
+   * Without an action, its button is not shown. A balance adjustment never has the one to edit it, and money of
+   * a loan has none, because it can only be changed with its loan.
+   */
   onEdit?: (entry: EditableEntry) => void;
-  onDelete?: (entry: Entry) => void;
+  onDelete?: (entry: DeletableEntry) => void;
 }
 
 /**
- * Only drawn again when its entry or the name of an account changes, because there can be hundreds of
+ * Only drawn again when its entry or the name of an account or loan changes, because there can be hundreds of
  * them.
  */
 export const EntryRow = memo(function EntryRow({
@@ -47,14 +51,21 @@ export const EntryRow = memo(function EntryRow({
   categories,
   accountName,
   toAccountName = "",
+  loanName = "",
   isNoteShortened = false,
   onEdit,
   onDelete,
 }: EntryRowProps) {
   const isTransfer = entry.entryType === "transfer";
   const isAdjustment = entry.entryType === "adjustment";
-  const category = isTransfer || isAdjustment ? null : findCategoryLabel(categories, entry);
-  const occurredAt = formatDateTime(entry.occurredAt);
+  const isOfLoan = entry.loanId !== null;
+  const category =
+    isTransfer || isAdjustment || isOfLoan ? null : findCategoryLabel(categories, entry);
+  /** What it was for, above the account. */
+  const purpose = isOfLoan ? loanName : category;
+  // The user only chose the day on which money of a loan moved
+  const [day = ""] = entry.occurredAt.split("T");
+  const occurredAt = isOfLoan ? formatDate(day) : formatDateTime(entry.occurredAt);
   const place = isTransfer
     ? `from ${accountName} to ${toAccountName}`
     : category === null
@@ -70,12 +81,13 @@ export const EntryRow = memo(function EntryRow({
           {isTransfer ? (
             <TransferAccounts from={accountName} to={toAccountName} />
           ) : (
-            (category ?? accountName)
+            (purpose ?? accountName)
           )}
         </p>
         <p className={`font-medium wrap-anywhere tabular-nums ${TYPE_CLASSES[entry.entryType]}`}>
           <span className="text-sm font-normal text-faded">{TYPE_LABELS[entry.entryType]}</span>{" "}
-          {formatEntryAmount(entry)}
+          {/* Moves to the next line as a whole, so that its sign stays with it */}
+          <span className="inline-block">{formatEntryAmount(entry)}</span>
         </p>
       </div>
       {entry.note !== null && (
@@ -87,14 +99,16 @@ export const EntryRow = memo(function EntryRow({
       )}
       <div className="flex flex-wrap items-center justify-between gap-x-4">
         <p className="text-sm text-faded wrap-anywhere">
-          {category !== null && `${accountName} · `}
-          <time dateTime={entry.occurredAt}>{occurredAt}</time>
+          {purpose !== null && `${accountName} · `}
+          <time dateTime={isOfLoan ? day : entry.occurredAt}>{occurredAt}</time>
         </p>
-        <RowActions
-          details={details}
-          onEdit={isAdjustment || !onEdit ? undefined : () => onEdit(entry)}
-          onDelete={onDelete && (() => onDelete(entry))}
-        />
+        {!isOfLoan && (
+          <RowActions
+            details={details}
+            onEdit={isAdjustment || !onEdit ? undefined : () => onEdit(entry)}
+            onDelete={onDelete && (() => onDelete(entry))}
+          />
+        )}
       </div>
     </ListRow>
   );

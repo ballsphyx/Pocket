@@ -185,16 +185,19 @@ delete it, and confirm that "Wallet" has ₱500.00 again.
   difference between the new and the saved balance, and the date and time of saving.
 - **FR-016**: Balance adjustments MUST be listed together with entries and transfers on the Income/Expense page and under
   "Recently added", in the same order and counted in the same limits. Each MUST show that it is a balance adjustment, its
-  account, its difference with a plus or minus sign, and its date and time.
+  account, its difference with a plus or minus sign, and its date and time. *(Extended by
+  [006 FR-021](../006-track-loans/spec.md): the lists also have borrowing, lending, and payments of loans.)*
 - **FR-017**: A balance adjustment MUST NOT count as income or an expense. It MUST be distinguishable from entries and
   transfers by more than color alone, and MUST NOT use the colors of income and expenses.
 - **FR-018**: On the Income/Expense page, users MUST be able to delete a balance adjustment, after a confirmation that shows
   its account, difference, and date and time. The balance of the account MUST then change back by that difference. Users
   MUST NOT be able to edit a balance adjustment.
 - **FR-019**: An account with balance adjustments is in use, so it MUST NOT be deleted (003 FR-005). The message MUST count
-  them separately from entries and transfers, and say that they have to be deleted first.
+  them separately from entries and transfers, and say that they have to be deleted first. *(Extended by
+  [006 FR-022](../006-track-loans/spec.md): loans and their payments use an account too.)*
 - **FR-020**: A balance MUST be calculated as in 003 FR-006, plus the balance adjustments of the account. The limits for
-  expenses and transfers (003 FR-041) MUST use the balance that results.
+  expenses and transfers (003 FR-041) MUST use the balance that results. *(Extended by
+  [006 FR-018](../006-track-loans/spec.md): borrowing, lending, and payments of loans are part of it too.)*
 
 **General**
 

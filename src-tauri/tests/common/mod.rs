@@ -6,6 +6,7 @@
 use std::path::Path;
 use std::process::Command;
 
+use chrono::{Local, TimeDelta};
 use pocket_lib::database::Database;
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
@@ -154,13 +155,77 @@ impl TestApp {
         self.call("delete_budget", json!({ "id": id }))
     }
 
+    pub fn list_due_loans(&self, start_date: &str, end_date: &str) -> Value {
+        self.call(
+            "list_due_loans",
+            json!({ "startDate": start_date, "endDate": end_date }),
+        )
+        .unwrap()
+    }
+
     pub fn preview_budget(&self, input: Value) -> Result<Value, Value> {
         self.call("preview_budget", json!({ "input": input }))
+    }
+
+    pub fn create_loan(&self, input: Value) -> Result<Value, Value> {
+        self.call("create_loan", json!({ "input": input }))
+    }
+
+    pub fn update_loan(&self, id: &Value, input: Value) -> Result<Value, Value> {
+        self.call("update_loan", json!({ "id": id, "input": input }))
+    }
+
+    pub fn rename_loan(&self, id: &Value, name: &str) -> Result<Value, Value> {
+        self.call("rename_loan", json!({ "id": id, "name": name }))
+    }
+
+    pub fn delete_loan(&self, id: &Value) -> Result<Value, Value> {
+        self.call("delete_loan", json!({ "id": id }))
+    }
+
+    pub fn delete_payment(&self, id: &Value) -> Result<Value, Value> {
+        self.call("delete_payment", json!({ "id": id }))
+    }
+
+    pub fn preview_loan(&self, input: Value) -> Result<Value, Value> {
+        self.call("preview_loan", json!({ "input": input }))
+    }
+
+    pub fn create_payment(&self, loan_id: &Value, input: Value) -> Result<Value, Value> {
+        self.call(
+            "create_payment",
+            json!({ "loanId": loan_id, "input": input }),
+        )
+    }
+
+    /// Records a payment that is dated today, from a form that shows what is left now. `amount` is ignored for
+    /// a loan with a schedule.
+    pub fn pay(&self, loan_id: &Value, account_id: i64, amount: &str) -> Result<Value, Value> {
+        let input = json!({
+            "amount": amount,
+            "accountId": account_id,
+            "date": today(),
+            "shownLeftCentavos": self.find_loan(loan_id)["leftCentavos"],
+        });
+        self.create_payment(loan_id, input)
+    }
+
+    pub fn find_loan(&self, id: &Value) -> Value {
+        let overview = self.get_overview(1);
+        let mut loans = overview["loans"].as_array().unwrap().iter();
+        loans.find(|loan| loan["id"] == *id).unwrap().clone()
     }
 
     pub fn get_overview(&self, limit: u32) -> Value {
         self.call("get_overview", json!({ "limit": limit }))
             .unwrap()
+    }
+
+    /// The details of a loan, or null for one that is gone.
+    pub fn get_loan_details(&self, id: &Value) -> Value {
+        self.call("get_overview", json!({ "limit": 1, "loanId": id }))
+            .unwrap()["openLoan"]
+            .clone()
     }
 
     pub fn read_account_balance(&self, account_id: i64) -> i64 {
@@ -348,4 +413,125 @@ pub fn insert_expenses(
             .unwrap();
     }
     transaction.commit().unwrap();
+}
+
+/// Adds a loan straight to the database, and returns its ID. `kind` has the columns after the amount: account,
+/// date, number of payments, payments already made, next due date, and interval.
+pub fn insert_loan(
+    data_folder: &Path,
+    kind: &str,
+    name: &str,
+    amount_centavos: i64,
+    columns: &str,
+) -> i64 {
+    let connection = Connection::open(data_folder.join("pocket.db")).unwrap();
+    connection
+        .execute(
+            &format!(
+                "INSERT INTO loans
+                     (kind, name, amount_centavos, account_id, loan_date, payment_count,
+                      paid_before_count, next_due_date, payment_interval)
+                 VALUES (?1, ?2, ?3, {columns})"
+            ),
+            params![kind, name, amount_centavos],
+        )
+        .unwrap();
+    connection.last_insert_rowid()
+}
+
+/// Adds an entry of a loan straight to the database, and returns its ID.
+pub fn insert_loan_entry(
+    data_folder: &Path,
+    entry_type: &str,
+    loan_id: i64,
+    account_id: i64,
+    amount_centavos: i64,
+    occurred_at: &str,
+) -> i64 {
+    let connection = Connection::open(data_folder.join("pocket.db")).unwrap();
+    connection
+        .execute(
+            "INSERT INTO entries (entry_type, loan_id, account_id, amount_centavos, occurred_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                entry_type,
+                loan_id,
+                account_id,
+                amount_centavos,
+                occurred_at
+            ],
+        )
+        .unwrap();
+    connection.last_insert_rowid()
+}
+
+pub fn today() -> String {
+    Local::now().format("%Y-%m-%d").to_string()
+}
+
+/// The day that is so many days after today, or before it.
+pub fn day_from_today(days: i64) -> String {
+    let day = Local::now().date_naive() + TimeDelta::days(days);
+    day.format("%Y-%m-%d").to_string()
+}
+
+/// The form's values for an installment loan of 12 payments of ₱1,500.00, with some of them replaced.
+pub fn installment_input(replacements: Value) -> Value {
+    loan_input(
+        json!({
+            "kind": "installment",
+            "name": "Home Credit",
+            "amount": "1,500",
+            "paymentCount": "12",
+            "nextDueDate": "2027-01-15",
+        }),
+        replacements,
+    )
+}
+
+/// The form's values for ₱3,000.00 borrowed today without a schedule, with some of them replaced.
+pub fn borrowed_input(replacements: Value) -> Value {
+    loan_input(
+        json!({
+            "kind": "borrowed",
+            "name": "Ana",
+            "amount": "3,000",
+            "accountId": ACCOUNT_ID,
+            "date": today(),
+        }),
+        replacements,
+    )
+}
+
+/// The form's values for ₱500.00 lent today, with some of them replaced.
+pub fn lent_input(replacements: Value) -> Value {
+    loan_input(
+        json!({
+            "kind": "lent",
+            "name": "Ben",
+            "amount": "500",
+            "accountId": ACCOUNT_ID,
+            "date": today(),
+        }),
+        replacements,
+    )
+}
+
+fn loan_input(kind: Value, replacements: Value) -> Value {
+    let mut input = json!({
+        "accountId": null,
+        "date": "",
+        "isScheduled": false,
+        "paymentCount": "",
+        "interval": "monthly",
+        "paidBeforeCount": "0",
+        "nextDueDate": "",
+        "openedOn": today(),
+    });
+    for values in [kind, replacements] {
+        for (field, value) in values.as_object().unwrap() {
+            input[field] = value.clone();
+        }
+    }
+    input
 }

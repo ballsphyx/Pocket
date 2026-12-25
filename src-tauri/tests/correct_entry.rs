@@ -71,6 +71,7 @@ fn an_edit_changes_every_field_and_survives_a_restart() {
             "category": "gifts",
             "accountId": ACCOUNT_ID,
             "toAccountId": null,
+            "loanId": null,
             "note": "From Sam",
             "occurredAt": "2026-11-30T07:45",
         })

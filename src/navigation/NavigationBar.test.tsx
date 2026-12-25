@@ -20,14 +20,15 @@ function pageButton() {
 }
 
 describe("NavigationBar", () => {
-  it("has a button with an icon for Home, Income/Expense, Accounts, and Budget, in that order", async () => {
+  it("has a button with an icon for Home, Income/Expense, Accounts, Budget, and Loans, in that order", async () => {
     const onChoosePage = vi.fn();
     render(createBar({ onChoosePage }));
 
     const bar = screen.getByRole("navigation", { name: "Main" });
     const buttons = within(bar).getAllByRole("button");
-    expect(buttons).toHaveLength(4);
-    const [home, incomeExpense, accounts, budget] = buttons as [
+    expect(buttons).toHaveLength(5);
+    const [home, incomeExpense, accounts, budget, loans] = buttons as [
+      HTMLElement,
       HTMLElement,
       HTMLElement,
       HTMLElement,
@@ -37,6 +38,7 @@ describe("NavigationBar", () => {
     expect(incomeExpense).toHaveAccessibleName("Income/Expense");
     expect(accounts).toHaveAccessibleName("Accounts");
     expect(budget).toHaveAccessibleName("Budget");
+    expect(loans).toHaveAccessibleName("Loans");
     for (const button of buttons) {
       expect(button.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
     }
@@ -49,16 +51,18 @@ describe("NavigationBar", () => {
     expect(onChoosePage).toHaveBeenLastCalledWith("accounts");
     await userEvent.click(budget);
     expect(onChoosePage).toHaveBeenLastCalledWith("budget");
-    expect(onChoosePage).toHaveBeenCalledTimes(4);
+    await userEvent.click(loans);
+    expect(onChoosePage).toHaveBeenLastCalledWith("loans");
+    expect(onChoosePage).toHaveBeenCalledTimes(5);
   });
 
-  it.each(["full", "strip", "overPage", "hidden"] as const)("has Budget as the last one when %s", (form) => {
-    render(createBar({ form, page: "budget" }));
+  it.each(["full", "strip", "overPage", "hidden"] as const)("has Loans as the last one when %s", (form) => {
+    render(createBar({ form, page: "loans" }));
 
     const last = within(screen.getByRole("navigation", { hidden: true }))
       .getAllByRole("button", { hidden: true })
       .at(-1);
-    expect(last).toHaveTextContent("Budget");
+    expect(last).toHaveTextContent("Loans");
     expect(last).toHaveAttribute("aria-current", "page");
   });
 

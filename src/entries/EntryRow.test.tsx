@@ -2,8 +2,8 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import categories from "../../tests/fixtures/categories.json";
-import type { Entry, IncomeOrExpense, Transfer } from "../api/types";
-import { ADJUSTMENT } from "../test-helpers";
+import type { Entry, IncomeOrExpense, LoanEntry, Transfer } from "../api/types";
+import { ADJUSTMENT, LOAN_PAYMENT } from "../test-helpers";
 import { EntryRow } from "./EntryRow";
 
 const expense: IncomeOrExpense = {
@@ -13,6 +13,7 @@ const expense: IncomeOrExpense = {
   category: "food",
   accountId: 1,
   toAccountId: null,
+  loanId: null,
   note: "Lunch with Sam",
   occurredAt: "2026-12-23T18:30",
 };
@@ -24,6 +25,7 @@ const transfer: Transfer = {
   category: null,
   accountId: 2,
   toAccountId: 1,
+  loanId: null,
   note: "For the week",
   occurredAt: "2026-12-23T18:30",
 };
@@ -159,7 +161,7 @@ describe("EntryRow", () => {
       renderTransfer();
 
       expect(readIcon()).not.toBe(expenseIcon);
-      const amount = screen.getByText(/₱1,000\.00/);
+      const amount = screen.getByText(/₱1,000\.00/).closest("p");
       expect(amount).toHaveTextContent(/^Transfer ₱1,000\.00$/);
       expect(amount).not.toHaveClass("text-income");
       expect(amount).not.toHaveClass("text-danger");
@@ -197,7 +199,7 @@ describe("EntryRow", () => {
       const row = renderRow({ ...ADJUSTMENT, amountCentavos });
 
       expect(screen.getByText("Wallet")).toHaveClass("wrap-anywhere");
-      const amount = screen.getByText(new RegExp(difference.replace("+", "\\+")));
+      const amount = screen.getByText(new RegExp(difference.replace("+", "\\+"))).closest("p");
       expect(amount).toHaveTextContent(`Balance adjustment ${difference}`);
       expect(amount).toHaveClass("text-ink");
       expect(row).toHaveTextContent("Dec 23, 2026, 6:30 PM");
@@ -236,6 +238,57 @@ describe("EntryRow", () => {
 
       expect(onDelete).toHaveBeenCalledExactlyOnceWith(ADJUSTMENT);
       expect(onEdit).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("for money of a loan", () => {
+    function renderLoanEntry(entryType: LoanEntry["entryType"]) {
+      const { container } = render(
+        <ul>
+          <EntryRow
+            entry={{ ...LOAN_PAYMENT, entryType }}
+            categories={categories}
+            accountName="Wallet"
+            loanName="Home Credit"
+            onEdit={vi.fn()}
+            onDelete={vi.fn()}
+          />
+        </ul>,
+      );
+      return container.querySelector("path")?.getAttribute("d");
+    }
+
+    it.each([
+      ["borrowing", "Borrowed +₱1,500.00"],
+      ["lending", "Lent -₱1,500.00"],
+      ["payment", "Loan payment -₱1,500.00"],
+      ["repayment", "Paid back +₱1,500.00"],
+    ] as const)("says what a %s is, with the sign of its amount but no color", (entryType, text) => {
+      renderLoanEntry(entryType);
+
+      const amount = screen.getByText(/₱1,500\.00/).closest("p");
+      expect(amount).toHaveTextContent(text);
+      expect(amount).toHaveClass("text-ink");
+      expect(screen.getByText("Home Credit")).toHaveClass("wrap-anywhere");
+    });
+
+    it("shows its account and its date without a time", () => {
+      renderLoanEntry("payment");
+
+      expect(screen.getByText(/Wallet ·/)).toHaveTextContent("Wallet · Dec 23, 2026");
+      expect(screen.getByRole("listitem")).not.toHaveTextContent("PM");
+    });
+
+    it("has no actions, because it can only be changed with its loan", () => {
+      renderLoanEntry("payment");
+
+      expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    });
+
+    it("has an icon that shows whether the money comes or goes", () => {
+      expect(renderLoanEntry("borrowing")).toBe(renderLoanEntry("repayment"));
+      expect(renderLoanEntry("lending")).toBe(renderLoanEntry("payment"));
+      expect(renderLoanEntry("payment")).not.toBe(renderLoanEntry("borrowing"));
     });
   });
 });

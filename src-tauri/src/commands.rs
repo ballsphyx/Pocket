@@ -7,13 +7,19 @@ use crate::accounts::model::{Account, AccountEdit, AccountInput};
 use crate::accounts::repository as accounts;
 use crate::accounts::validation::{validate_account_edit, validate_account_input};
 use crate::budgets::model::{Budget, BudgetInput, BudgetPreview};
+use crate::budgets::owed_loans::DueLoan;
 use crate::budgets::repository as budgets;
-use crate::budgets::validation::{preview_budget_input, validate_budget_input};
+use crate::budgets::validation::{parse_range, preview_budget_input, validate_budget_input};
 use crate::database::Database;
 use crate::entries::model::{Categories, Entry, EntryInput};
 use crate::entries::repository::{self as entries, Overview};
 use crate::entries::validation::validate_entry_input;
 use crate::error::CommandError;
+use crate::loans::model::{Loan, LoanInput, LoanPreview, PaymentInput};
+use crate::loans::repository as loans;
+use crate::loans::validation::{
+    preview_loan_input, validate_loan_input, validate_loan_name, validate_payment_input,
+};
 
 #[tauri::command]
 pub fn list_categories() -> Categories {
@@ -21,9 +27,13 @@ pub fn list_categories() -> Categories {
 }
 
 #[tauri::command(async)]
-pub fn get_overview(database: State<'_, Database>, limit: u32) -> Result<Overview, CommandError> {
+pub fn get_overview(
+    database: State<'_, Database>,
+    limit: u32,
+    loan_id: Option<i64>,
+) -> Result<Overview, CommandError> {
     database.with_connection(|connection| {
-        entries::read_overview(connection, limit, Local::now().date_naive())
+        entries::read_overview(connection, limit, loan_id, Local::now().date_naive())
     })
 }
 
@@ -90,13 +100,80 @@ pub fn delete_entry(database: State<'_, Database>, id: i64) -> Result<(), Comman
 }
 
 #[tauri::command(async)]
+pub fn create_loan(database: State<'_, Database>, input: LoanInput) -> Result<Loan, CommandError> {
+    database.with_connection(|connection| {
+        let now = Local::now().naive_local();
+        loans::insert_loan(connection, now, |accounts| {
+            validate_loan_input(&input, None, accounts, now.date())
+        })
+    })
+}
+
+/// Only for a loan without payments.
+#[tauri::command(async)]
+pub fn update_loan(
+    database: State<'_, Database>,
+    id: i64,
+    input: LoanInput,
+) -> Result<Loan, CommandError> {
+    database.with_connection(|connection| {
+        let now = Local::now().naive_local();
+        loans::update_loan(connection, id, now, |stored, accounts| {
+            validate_loan_input(&input, Some(stored), accounts, now.date())
+        })
+    })
+}
+
+#[tauri::command(async)]
+pub fn rename_loan(
+    database: State<'_, Database>,
+    id: i64,
+    name: String,
+) -> Result<Loan, CommandError> {
+    let name = validate_loan_name(&name)?;
+    database.with_connection(|connection| {
+        loans::rename_loan(connection, id, &name, Local::now().date_naive())
+    })
+}
+
+#[tauri::command(async)]
+pub fn delete_loan(database: State<'_, Database>, id: i64) -> Result<(), CommandError> {
+    database.with_connection(|connection| loans::delete_loan(connection, id))
+}
+
+/// Says what the form shows about its values while they are typed. It never needs the database.
+#[tauri::command]
+pub fn preview_loan(input: LoanInput) -> LoanPreview {
+    preview_loan_input(&input)
+}
+
+#[tauri::command(async)]
+pub fn create_payment(
+    database: State<'_, Database>,
+    loan_id: i64,
+    input: PaymentInput,
+) -> Result<Entry, CommandError> {
+    database.with_connection(|connection| {
+        loans::insert_payment(connection, loan_id, |loan, accounts| {
+            validate_payment_input(&input, loan, accounts, Local::now().naive_local())
+        })
+    })
+}
+
+#[tauri::command(async)]
+pub fn delete_payment(database: State<'_, Database>, id: i64) -> Result<(), CommandError> {
+    database.with_connection(|connection| loans::delete_payment(connection, id))
+}
+
+#[tauri::command(async)]
 pub fn create_budget(
     database: State<'_, Database>,
     input: BudgetInput,
 ) -> Result<Budget, CommandError> {
-    let details = validate_budget_input(&input)?;
     database.with_connection(|connection| {
-        budgets::insert_budget(connection, &details, Local::now().date_naive())
+        budgets::insert_budget(connection, Local::now().date_naive(), |loans, planned| {
+            validate_budget_input(&input, loans, planned)
+        })
     })
 }
 
@@ -106,15 +183,34 @@ pub fn update_budget(
     id: i64,
     input: BudgetInput,
 ) -> Result<Budget, CommandError> {
-    let details = validate_budget_input(&input)?;
     database.with_connection(|connection| {
-        budgets::update_budget(connection, id, &details, Local::now().date_naive())
+        budgets::update_budget(
+            connection,
+            id,
+            Local::now().date_naive(),
+            |loans, planned| validate_budget_input(&input, loans, planned),
+        )
     })
 }
 
 #[tauri::command(async)]
 pub fn delete_budget(database: State<'_, Database>, id: i64) -> Result<(), CommandError> {
     database.with_connection(|connection| budgets::delete_budget(connection, id))
+}
+
+/// What the budget form fills in for dates that the user chose. Nothing while they are not valid or in order.
+#[tauri::command(async)]
+pub fn list_due_loans(
+    database: State<'_, Database>,
+    start_date: String,
+    end_date: String,
+) -> Result<Vec<DueLoan>, CommandError> {
+    match parse_range(&start_date, &end_date) {
+        Some(range) => {
+            database.with_connection(|connection| budgets::list_due_loans(connection, range))
+        }
+        None => Ok(Vec::new()),
+    }
 }
 
 /// Says what the form shows about its values while they are typed. It never needs the database.
