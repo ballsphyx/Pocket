@@ -81,6 +81,14 @@ impl TestApp {
         .map(|response| response.deserialize().unwrap())
     }
 
+    pub fn get_theme(&self) -> Result<Value, Value> {
+        self.call("get_theme", json!({}))
+    }
+
+    pub fn set_theme(&self, theme: &str) -> Result<Value, Value> {
+        self.call("set_theme", json!({ "theme": theme }))
+    }
+
     pub fn create_account(&self, name: &str, account_type: &str) -> Result<Value, Value> {
         let input = json!({ "name": name, "accountType": account_type });
         self.call("create_account", json!({ "input": input }))

@@ -1,7 +1,7 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import categories from "../../tests/fixtures/categories.json";
 import { EMPTY_OVERVIEW, WALLET } from "../test-helpers";
-import type { BudgetPreview, DueLoan, LoanPreview, Overview } from "./types";
+import type { BudgetPreview, DueLoan, LoanPreview, Overview, Theme } from "./types";
 
 type CommandHandler = (args: Record<string, unknown>) => unknown;
 
@@ -11,6 +11,8 @@ type CommandHandler = (args: Record<string, unknown>) => unknown;
  */
 export function mockCommands(handlers: Record<string, CommandHandler> = {}) {
   const allHandlers: Record<string, CommandHandler> = {
+    get_theme: (): Theme => "standard",
+    set_theme: () => null,
     list_categories: () => categories,
     get_overview: (): Overview => ({
       ...EMPTY_OVERVIEW,

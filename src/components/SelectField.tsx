@@ -37,7 +37,7 @@ export function SelectField({
           <svg
             aria-hidden="true"
             viewBox="0 0 12 8"
-            className="pointer-events-none absolute top-1/2 right-3 w-3 -translate-y-1/2 fill-none stroke-ink stroke-2"
+            className="pointer-events-none absolute top-1/2 right-3 w-3 -translate-y-1/2 fill-none stroke-accent stroke-2"
           >
             <path d="m1 1 5 5 5-5" />
           </svg>

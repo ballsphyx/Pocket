@@ -73,7 +73,7 @@ describe("BudgetOverview", () => {
     expect(others).toEqual([]);
     expect(button).toHaveAccessibleName("See all budgets");
     expect(button).toHaveTextContent("See all");
-    expect(button).not.toHaveClass("bg-ink");
+    expect(button).not.toHaveClass("bg-accent");
     await userEvent.click(button as HTMLElement);
 
     expect(onGoToBudgets).toHaveBeenCalledOnce();
@@ -102,7 +102,7 @@ describe("BudgetOverview", () => {
     const [button, ...others] = overview.getAllByRole("button");
     expect(others).toEqual([]);
     expect(button).toHaveAccessibleName("Go to Budget");
-    expect(button).not.toHaveClass("bg-ink");
+    expect(button).not.toHaveClass("bg-accent");
     await userEvent.click(button as HTMLElement);
 
     expect(onGoToBudgets).toHaveBeenCalledOnce();

@@ -4,7 +4,7 @@ export function PocketMark() {
     <svg
       aria-hidden="true"
       viewBox="0 0 24 24"
-      className="size-6 fill-none stroke-ink stroke-2"
+      className="size-6 fill-none stroke-accent stroke-2"
       strokeLinecap="round"
       strokeLinejoin="round"
     >

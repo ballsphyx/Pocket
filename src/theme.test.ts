@@ -6,9 +6,37 @@ type Color = [red: number, green: number, blue: number, opacity: number];
 
 const css = readFileSync("src/theme.css", "utf8");
 
-/** Reads a theme color, written as #rrggbb or as `rgb(r g b / n%)`. */
-function readColor(name: string): Color {
-  const value = css.match(new RegExp(`--color-${name}: ([^;]+);`))?.[1] ?? "";
+type Theme = "standard" | "sakura";
+
+/** The names and values of the colors that a part of the file sets. */
+function listColors(part: RegExp): Map<string, string> {
+  const [, block = ""] = css.match(part) ?? [];
+  const colors = [...block.matchAll(/--color-([a-z-]+): ([^;]+);/g)];
+  return new Map(colors.map(([, name = "", value = ""]) => [name, value]));
+}
+
+const STANDARD = listColors(/@theme \{(.*?)\n\}/s);
+/** Only those that differ from the standard theme. */
+const SAKURA = listColors(/:root\[data-theme="sakura"\] \{(.*?)\n\s*\}/s);
+
+/** Those that are the same in both themes. */
+const SHARED = [
+  "canvas",
+  "shadow",
+  "floating",
+  "notification",
+  "backdrop",
+  "side",
+  "field",
+  "income",
+  "danger-tint",
+  "danger-solid",
+  "danger-solid-hover",
+];
+
+/** Reads a color of a theme, written as #rrggbb or as `rgb(r g b / n%)`. */
+function readThemeColor(theme: Theme, name: string): Color {
+  const value = (theme === "sakura" ? SAKURA.get(name) : undefined) ?? STANDARD.get(name) ?? "";
   const hex = value.match(/^#(..)(..)(..)$/);
   if (hex) {
     const [red = 0, green = 0, blue = 0] = hex.slice(1).map((part) => Number.parseInt(part, 16));
@@ -23,10 +51,7 @@ function readColor(name: string): Color {
 }
 
 /** The color that is seen when see-through colors lie on a solid one, from bottom to top. */
-function stack(...names: (string | Color)[]): Color {
-  const [bottom, ...others] = names.map((name) =>
-    typeof name === "string" ? readColor(name) : name,
-  );
+function mixColors([bottom, ...others]: Color[]): Color {
   if (!bottom) {
     throw new Error("There is nothing to stack");
   }
@@ -41,8 +66,7 @@ function calculateContrast(first: Color, second: Color): number {
   const [lighter = 0, darker = 0] = [first, second]
     .map(([red, green, blue]) => {
       const [r = 0, g = 0, b = 0] = [red, green, blue].map((part) => {
-        const share = part / 255;
-        return share <= 0.03928 ? share / 12.92 : ((share + 0.055) / 1.055) ** 2.4;
+        return toLinear(part);
       });
       return 0.2126 * r + 0.7152 * g + 0.0722 * b;
     })
@@ -50,37 +74,97 @@ function calculateContrast(first: Color, second: Color): number {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
+/** The share of light of a part of a color, from 0 to 1, without the curve that screens use. */
+function toLinear(part: number): number {
+  const share = part / 255;
+  return share <= 0.03928 ? share / 12.92 : ((share + 0.055) / 1.055) ** 2.4;
+}
+
+/** The hue in degrees, in the color space OKLCH, where equal steps look about equally large. */
+function calculateHue([red, green, blue]: Color): number {
+  const [r, g, b] = [toLinear(red), toLinear(green), toLinear(blue)];
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  const greenToRed = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+  const blueToYellow = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+  return (Math.atan2(blueToYellow, greenToRed) * 180) / Math.PI;
+}
+
+/** The distance between two hues on their circle, from 0 to 180 degrees. */
+function compareHues(first: Color, second: Color): number {
+  const difference = Math.abs(calculateHue(first) - calculateHue(second)) % 360;
+  return Math.min(difference, 360 - difference);
+}
+
 const WHITE: Color = [255, 255, 255, 1];
+/** Colors with a meaning. */
+const MEANINGFUL = /^(income|danger)/;
 
-/** The lightest that each background can become, wherever it is on screen. */
-const page = () => stack("canvas", "glow");
-const panel = () => stack(page(), "glass-bright");
-const bar = () => stack(page(), "side", "glass-bright");
-/** A dialog can open above the solid white main button, and so can the bar in a narrow window. */
-const dialog = () => stack(WHITE, "backdrop", "floating", "glass-bright");
-/** A notification or tooltip can appear above the solid white main button, with nothing darkened in between. */
-const notification = () => stack(WHITE, "notification", "glass-bright");
-const SURFACES: [string, () => Color][] = [
-  ["the page", page],
-  ["a panel", panel],
-  ["the navigation bar", bar],
-  ["a dialog", dialog],
-  ["a notification", notification],
-];
-
-describe("the theme", () => {
+describe("the standard theme", () => {
   it("uses colors only for meaning", () => {
-    const MEANINGFUL = /^(income|danger)/;
-    const names = [...css.matchAll(/--color-([a-z-]+): [#r]/g)].map(([, name = ""]) => name);
-    expect(names.length).toBeGreaterThan(10);
+    expect(STANDARD.size).toBeGreaterThan(10);
 
-    const tinted = names.filter((name) => {
-      const [red, green, blue] = readColor(name);
+    const tinted = [...STANDARD.keys()].filter((name) => {
+      const [red, green, blue] = readThemeColor("standard", name);
       return red !== green || green !== blue;
     });
 
     expect(tinted.filter((name) => !MEANINGFUL.test(name))).toEqual([]);
   });
+
+  it("gives controls the same white as text", () => {
+    const readColor = (name: string) => readThemeColor("standard", name);
+    expect(readColor("accent")).toEqual(readColor("ink"));
+    expect(readColor("accent-hover")).toEqual([212, 212, 212, 1]);
+  });
+});
+
+describe("the Sakura theme", () => {
+  const readColor = (name: string) => readThemeColor("sakura", name);
+
+  it("has a value of its own for every color that is not the same in both", () => {
+    const names = [...STANDARD.keys()].filter((name) => STANDARD.get(name) !== "initial");
+    expect([...SAKURA.keys(), ...SHARED].toSorted()).toEqual(names.toSorted());
+  });
+
+  it("is pink wherever it differs, except for the red with a meaning", () => {
+    const names = [...SAKURA.keys()].filter((name) => !MEANINGFUL.test(name));
+    expect(names).toContain("accent");
+    for (const name of names) {
+      const [red, green, blue] = readColor(name);
+      expect(red, name).toBeGreaterThan(blue);
+      expect(blue, name).toBeGreaterThan(green);
+    }
+  });
+
+  it("has a red that cannot be mistaken for its pink", () => {
+    for (const name of ["accent", "accent-hover", "ink", "faded", "outline"]) {
+      expect(compareHues(readColor("danger"), readColor(name)), name).toBeGreaterThanOrEqual(35);
+    }
+  });
+});
+
+describe.each(["standard", "sakura"] as const)("the colors of the %s theme", (theme) => {
+  const readColor = (name: string) => readThemeColor(theme, name);
+  const stack = (...colors: (string | Color)[]) =>
+    mixColors(colors.map((color) => (typeof color === "string" ? readColor(color) : color)));
+
+  /** The lightest that each background can become, wherever it is on screen. */
+  const page = () => stack("canvas", "glow");
+  const panel = () => stack(page(), "glass-bright");
+  const bar = () => stack(page(), "side", "glass-bright");
+  /** A dialog can open above the solid main button, and so can the bar in a narrow window. */
+  const dialog = () => stack(WHITE, "backdrop", "floating", "glass-bright");
+  /** A notification or tooltip can appear above the solid main button, with nothing darkened in between. */
+  const notification = () => stack(WHITE, "notification", "glass-bright");
+  const SURFACES: [string, () => Color][] = [
+    ["the page", page],
+    ["a panel", panel],
+    ["the navigation bar", bar],
+    ["a dialog", dialog],
+    ["a notification", notification],
+  ];
 
   describe.each(SURFACES)("on the lightest part of %s", (_, surface) => {
     it.each(["ink", "faded", "income", "danger"])("keeps %s text readable", (text) => {
@@ -102,7 +186,7 @@ describe("the theme", () => {
     it("shows where fields, the selected option, and the focus are", () => {
       const field = stack(surface(), "field");
       for (const background of [surface(), field]) {
-        for (const mark of ["outline", "danger", "ink"]) {
+        for (const mark of ["outline", "danger", "accent"]) {
           const contrast = calculateContrast(readColor(mark), background);
           expect(contrast, mark).toBeGreaterThanOrEqual(3);
         }
@@ -128,7 +212,7 @@ describe("the theme", () => {
   it("keeps the filled part of a bar visible on its track", () => {
     for (const surface of [page, panel]) {
       const track = stack(surface(), "control-hover");
-      for (const color of ["ink", "danger"]) {
+      for (const color of ["accent", "danger"]) {
         expect(calculateContrast(readColor(color), track), color).toBeGreaterThanOrEqual(3);
       }
     }
@@ -138,10 +222,11 @@ describe("the theme", () => {
     const off = stack(dialog(), "field");
     // Its edge and its knob
     expect(calculateContrast(readColor("outline"), dialog())).toBeGreaterThanOrEqual(3);
+    expect(calculateContrast(readColor("outline"), bar())).toBeGreaterThanOrEqual(3);
     expect(calculateContrast(readColor("outline"), off)).toBeGreaterThanOrEqual(3);
-    expect(calculateContrast(readColor("ink"), dialog())).toBeGreaterThanOrEqual(3);
-    expect(calculateContrast(readColor("canvas"), readColor("ink"))).toBeGreaterThanOrEqual(3);
-    expect(calculateContrast(readColor("ink"), off)).toBeGreaterThanOrEqual(3);
+    expect(calculateContrast(readColor("accent"), dialog())).toBeGreaterThanOrEqual(3);
+    expect(calculateContrast(readColor("canvas"), readColor("accent"))).toBeGreaterThanOrEqual(3);
+    expect(calculateContrast(readColor("accent"), off)).toBeGreaterThanOrEqual(3);
   });
 
   it("keeps a choice that cannot be used recognizable", () => {
@@ -153,14 +238,16 @@ describe("the theme", () => {
   });
 
   it("keeps text readable on solid buttons", () => {
-    for (const fill of ["ink", "ink-hover"]) {
+    for (const fill of ["accent", "accent-hover"]) {
       expect(calculateContrast(readColor("canvas"), readColor(fill))).toBeGreaterThanOrEqual(4.5);
     }
     for (const fill of ["danger-solid", "danger-solid-hover"]) {
       expect(calculateContrast(WHITE, readColor(fill))).toBeGreaterThanOrEqual(4.5);
     }
   });
+});
 
+describe("movement", () => {
   it("moves things for 200 milliseconds, or not at all when less motion is asked for", () => {
     const [, sliding = ""] = css.match(/@utility sliding \{(.*?)\n\}/s) ?? [];
 
@@ -170,5 +257,23 @@ describe("the theme", () => {
     );
     // There is only one transition for the whole app
     expect(css.match(/transition(-duration)?: [^;]*\d/g)).toHaveLength(1);
+  });
+
+  it("never fades from one color to another", () => {
+    const moved = [...css.matchAll(/transition-property: ([^;]+);/g)].flatMap(([, names = ""]) =>
+      names.split(", "),
+    );
+    expect(moved.toSorted()).toEqual(["margin-right", "translate", "translate", "visibility", "width"]);
+  });
+});
+
+describe("the start of the app", () => {
+  it("shows no light of either theme before the theme is known", () => {
+    const [, body = ""] = css.match(/\n {2}body \{(.*?)\n {2}\}/s) ?? [];
+    expect(body).toContain("bg-canvas");
+    expect(body).not.toContain("glow");
+
+    expect(css).toMatch(/:root\[data-theme\] body \{[^}]*var\(--color-glow\)/);
+    expect(css.match(/var\(--color-glow\)/g)).toHaveLength(2);
   });
 });

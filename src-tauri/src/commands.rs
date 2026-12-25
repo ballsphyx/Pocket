@@ -20,6 +20,17 @@ use crate::loans::repository as loans;
 use crate::loans::validation::{
     preview_loan_input, validate_loan_input, validate_loan_name, validate_payment_input,
 };
+use crate::theme::{self, Theme};
+
+#[tauri::command(async)]
+pub fn get_theme(database: State<'_, Database>) -> Result<Theme, CommandError> {
+    database.with_connection(|connection| theme::read_theme(connection))
+}
+
+#[tauri::command(async)]
+pub fn set_theme(database: State<'_, Database>, theme: Theme) -> Result<(), CommandError> {
+    database.with_connection(|connection| theme::save_theme(connection, theme))
+}
 
 #[tauri::command]
 pub fn list_categories() -> Categories {

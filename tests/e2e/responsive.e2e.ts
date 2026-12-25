@@ -2,6 +2,7 @@ import { $, $$, browser, expect } from "@wdio/globals";
 import {
   LONGEST_NAME,
   LONGEST_UNUSED_NAME,
+  refuseSavingTheme,
   startWithExpenses,
   startWithLargestBalances,
   startWithLargestLoans,
@@ -41,6 +42,7 @@ import {
   pointAt,
   pointAwayFrom,
   pressEscape,
+  sakuraToggle,
   setWindowSize,
   waitUntilBarStops,
 } from "./support/screen";
@@ -305,13 +307,47 @@ describe("The pages with entries, with every form of the navigation bar", () => 
         const controls = [
           'header button[aria-label="Navigation bar"]',
           'header button[aria-label^="Pocket"]',
-          ...(isStrip ? ["nav button"] : []),
+          ...(isStrip ? ["nav button", 'nav button[role="switch"]'] : []),
         ];
         for (const control of controls) {
           await browser.execute(() => (document.activeElement as HTMLElement | null)?.blur());
           await pointAt(control);
           expect(await findTooltipProblems()).toEqual([]);
           await pointAwayFrom(control);
+        }
+      });
+    });
+  }
+});
+
+describe("The navigation bar while the theme cannot be saved", () => {
+  before(async () => {
+    await startWithoutEntries();
+    await setWindowSize(1000, 760);
+    refuseSavingTheme();
+    await sakuraToggle().click();
+    await expect($('nav [role="alert"]')).toBeDisplayed();
+  });
+
+  for (const [width, height] of [
+    [360, 480],
+    [360, 640],
+    [768, 480],
+    [768, 640],
+    [1000, 760],
+  ] as const) {
+    it(`fits a window of ${width} by ${height} pixels, with its message`, async () => {
+      await setWindowSize(width, height);
+      await waitUntilBarStops();
+      await forEachBarForm(async (form) => {
+        expect({ form, problems: await findLayoutProblems() }).toEqual({ form, problems: [] });
+        if (width >= 768 && form === "collapsed") {
+          // The bar's button still has focus, and so its own tooltip
+          await browser.execute(() => (document.activeElement as HTMLElement | null)?.blur());
+          await pointAt('nav button[role="switch"]');
+          await expect($('[role="tooltip"]')).toHaveText(/could not be saved/);
+          expect(await findTooltipProblems()).toEqual([]);
+          await pointAwayFrom('nav button[role="switch"]');
         }
       });
     });

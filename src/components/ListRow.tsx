@@ -18,7 +18,7 @@ interface ListRowProps {
  * of the list cannot cut it off, and the row gets wider at both sides, so that it does not touch the content.
  */
 const FOCUS_CLASSES =
-  "rounded-control focus:-mx-2 focus:px-2 focus:outline-2 focus:-outline-offset-2 focus:outline-ink";
+  "rounded-control focus:-mx-2 focus:px-2 focus:outline-2 focus:-outline-offset-2 focus:outline-accent";
 
 /** Wider than the content while it is pointed at, for the same reason. */
 const PRESSABLE_CLASSES = "relative -mx-2 px-2 hover:bg-control-hover";

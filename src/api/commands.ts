@@ -19,12 +19,22 @@ import type {
   LoanPreview,
   Overview,
   PaymentInput,
+  Theme,
 } from "./types";
 
 const UNEXPECTED_ERROR: CommandError = {
   kind: "storage",
   message: "Something went wrong. Please try again.",
 };
+
+/** The standard theme when none was ever chosen. */
+export function getTheme(): Promise<CommandResult<Theme>> {
+  return runCommand("get_theme");
+}
+
+export function setTheme(theme: Theme): Promise<CommandResult<null>> {
+  return runCommand("set_theme", { theme });
+}
 
 export function listCategories(): Promise<CommandResult<Categories>> {
   return runCommand("list_categories");

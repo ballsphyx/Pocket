@@ -59,7 +59,7 @@ describe("Button", () => {
     const button = screen.getByRole("button", { name: "Wallet" });
     expect(button).toHaveClass("glass", "rounded-panel", "p-4", "text-left");
     // The text of a card has its own weight, and a class for the same property twice would be unclear
-    for (const name of ["font-medium", "rounded-control", "py-2", "bg-ink"]) {
+    for (const name of ["font-medium", "rounded-control", "py-2", "bg-accent"]) {
       expect(button).not.toHaveClass(name);
     }
   });
@@ -109,7 +109,7 @@ describe("Button", () => {
     render(<Button variant={variant}>Income/Expense</Button>);
 
     const button = screen.getByRole("button", { name: "Income/Expense" });
-    expect(button).not.toHaveClass("bg-ink");
+    expect(button).not.toHaveClass("bg-accent");
     expect(button).not.toHaveClass("glass-control");
   });
 
@@ -121,7 +121,7 @@ describe("Button", () => {
     );
 
     const button = screen.getByRole("button", { name: "Income/Expense" });
-    expect(button).toHaveClass("bg-ink", "text-canvas");
+    expect(button).toHaveClass("bg-accent", "text-canvas");
     expect(button).toHaveAttribute("aria-current", "page");
   });
 
@@ -134,7 +134,7 @@ describe("Button", () => {
 
     const button = screen.getByRole("button", { name: "Pocket" });
     expect(button).toHaveAttribute("aria-current", "page");
-    expect(button).not.toHaveClass("bg-ink");
+    expect(button).not.toHaveClass("bg-accent");
   });
 
   it("is not marked when it is for another page", () => {

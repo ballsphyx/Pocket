@@ -2,6 +2,9 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc;
+use std::thread;
+use std::time::Duration;
 
 use pocket_lib::database::{Database, choose_data_folder};
 use pocket_lib::error::CommandError;
@@ -754,6 +757,41 @@ fn deleting_a_loan_deletes_its_entries_but_no_plans_and_its_id_is_not_used_again
         .unwrap();
 }
 
+/// The rules for `Theme choice` in 007's data-model.md.
+#[test]
+fn the_table_accepts_one_theme_choice_and_refuses_invalid_ones() {
+    let folder = TempDir::new().unwrap();
+
+    create_database_with_accounts(folder.path())
+        .with_connection(|connection| {
+            let insert = |values: &str| {
+                connection.execute(
+                    &format!("INSERT INTO preferences (id, theme) VALUES ({values})"),
+                    [],
+                )
+            };
+            for invalid in [
+                "0, 'sakura'",
+                "2, 'sakura'",
+                "1, NULL",
+                "1, ''",
+                "1, 'Sakura'",
+                "1, 'pink'",
+                "1, 1",
+            ] {
+                assert!(insert(invalid).is_err(), "{invalid}");
+            }
+            for theme in ["standard", "sakura"] {
+                insert(&format!("1, '{theme}'"))?;
+                assert!(insert("1, 'standard'").is_err(), "a second row");
+                assert!(insert("NULL, 'standard'").is_err(), "a second row");
+                connection.execute("DELETE FROM preferences", [])?;
+            }
+            Ok(())
+        })
+        .unwrap();
+}
+
 #[test]
 fn a_file_that_is_not_a_database_gives_an_error_and_is_left_unchanged() {
     let folder = TempDir::new().unwrap();
@@ -799,6 +837,41 @@ fn opening_is_tried_again_after_a_failure() {
     fs::remove_dir(database_file(folder.path())).unwrap();
 
     assert_eq!(count_entries(&database).unwrap(), 0);
+}
+
+/// The app closes only after this, so that nothing is lost that the user did just before. 007 FR-014
+#[test]
+fn changes_that_still_wait_for_others_are_finished_before_the_app_closes() {
+    let folder = TempDir::new().unwrap();
+    let database = create_database_with_accounts(folder.path());
+    let (report_reading, is_reading) = mpsc::channel();
+
+    thread::scope(|scope| {
+        scope.spawn(|| {
+            database.with_connection(|_| {
+                report_reading.send(()).unwrap();
+                thread::sleep(Duration::from_millis(300));
+                Ok(())
+            })
+        });
+        is_reading.recv().unwrap();
+        scope.spawn(|| {
+            database.with_connection(|connection| {
+                connection.execute(
+                    "INSERT INTO preferences (id, theme) VALUES (1, 'sakura')",
+                    [],
+                )?;
+                Ok(())
+            })
+        });
+        thread::sleep(Duration::from_millis(100));
+
+        database.wait_until_unused();
+
+        // Without the lock of `database`, which would wait for the change too
+        let connection = Connection::open(database_file(folder.path())).unwrap();
+        assert_eq!(count_rows(&connection, "preferences"), 1);
+    });
 }
 
 #[test]

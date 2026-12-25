@@ -44,9 +44,15 @@ import {
   openPayment,
   pocketName,
   pressEscape,
+  readTheme,
   recentRows,
   totalBalance,
 } from "./support/screen";
+
+/** How the page calls Rust. */
+interface TauriWindow {
+  __TAURI_INTERNALS__: { invoke: (command: string, args: Record<string, unknown>) => Promise<unknown> };
+}
 
 /** Clicks a button, and returns how long a row takes to show the change. */
 async function timeChange(
@@ -285,6 +291,37 @@ describe("With 10,000 entries, 1,000 transfers, 20 accounts, and 100 budgets", (
     await expect(entryRows()).toBeElementsArrayOfSize(200);
   });
 
+  // Measured in the window until it has drawn the new colors, because the driver alone needs longer than that
+  it(`switches the theme with 200 entries shown${isAppChosen ? " within 0.1 seconds" : ""}`, async () => {
+    const times: number[] = [];
+    for (const theme of ["sakura", "standard"]) {
+      const time = await browser.execute(async () => {
+        const toggle = document.querySelector<HTMLElement>('nav [role="switch"]');
+        const rows = document.querySelectorAll('section[aria-label="Entries"] li');
+        const last = rows[rows.length - 1];
+        if (!toggle || !last) {
+          throw new Error("There is no toggle, or no entry");
+        }
+        const before = getComputedStyle(last).color;
+        const start = performance.now();
+        toggle.click();
+        // What is asked for in one frame is on screen in the next
+        do {
+          await new Promise(requestAnimationFrame);
+        } while (getComputedStyle(last).color === before && performance.now() - start < 5_000);
+        await new Promise(requestAnimationFrame);
+        return performance.now() - start;
+      });
+      expect(await readTheme()).toBe(theme);
+      times.push(time);
+    }
+
+    console.log("Milliseconds:", { toSakura: times[0], toStandard: times[1] });
+    for (const time of times) {
+      expect(time).toBeLessThan(isAppChosen ? 100 : 1_000);
+    }
+  });
+
   it("shows the home page within a second of choosing it", async () => {
     const start = performance.now();
     await pocketName().click();
@@ -307,6 +344,26 @@ describe("With 10,000 entries, 1,000 transfers, 20 accounts, and 100 budgets", (
       expect(starting).toBeLessThan(2_000);
     }
     await expect(recentRows()).toBeElementsArrayOfSize(10);
+  });
+
+  it(`shows it in the Sakura theme ${isAppChosen ? "within 2 seconds of" : "after"} starting`, async () => {
+    // Closing the app right after this must not lose the choice, although it waits for all that is being read
+    await browser.execute(() => {
+      const { invoke } = (window as unknown as TauriWindow).__TAURI_INTERNALS__;
+      for (let count = 0; count < 5; count += 1) {
+        void invoke("get_overview", { limit: 100, loanId: null });
+      }
+      document.querySelector<HTMLElement>('nav [role="switch"]')?.click();
+    });
+    const startedAt = await restartApp();
+    await waitForBalance(/₱30,000\.00/);
+    const starting = performance.now() - startedAt;
+
+    console.log("Milliseconds:", { starting });
+    if (isAppChosen) {
+      expect(starting).toBeLessThan(2_000);
+    }
+    expect(await readTheme()).toBe("sakura");
   });
 
   it(`shows it ${isAppChosen ? "within 2 seconds of" : "after"} the first start with data from before budgets`, async () => {

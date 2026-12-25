@@ -58,7 +58,7 @@ export function ChoiceSwitch<Key extends string>({
         {choices.map(({ key, label: choiceLabel, isDisabled = false }) => (
           <label
             key={key}
-            className="flex min-h-10 cursor-pointer items-center justify-center rounded-option font-medium text-faded hover:text-ink has-checked:bg-ink has-checked:text-canvas has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink has-disabled:cursor-not-allowed has-disabled:opacity-60 has-disabled:hover:text-faded"
+            className="flex min-h-10 cursor-pointer items-center justify-center rounded-option font-medium text-faded hover:text-ink has-checked:bg-accent has-checked:text-canvas has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent has-disabled:cursor-not-allowed has-disabled:opacity-60 has-disabled:hover:text-faded"
           >
             <input
               type="radio"

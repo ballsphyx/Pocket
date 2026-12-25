@@ -5,7 +5,7 @@ keeps everything on your own computer.
 
 Pocket opens on a home page with your Total Balance, the balances of your first 4 accounts, and the 10
 entries, transfers, balance adjustments, and loan payments you added last. With a budget for today, it also shows how that is
-going, and with loans, the next payments that are due. Press the card of an account to go to it. The navigation bar on the
+going, and with loans, every one that is not paid yet, with the earliest due date at the top. Press the card of an account to go to it. The navigation bar on the
 left opens the other pages:
 
 - **Accounts**: add an account for your cash, each e-wallet, and each bank account. You need one before you
@@ -25,6 +25,9 @@ left opens the other pages:
 
 The Pocket name at the top of the bar takes you back home, and the button beside it collapses the bar to
 icons. In a narrow window, the button is in the upper right corner, and the bar covers the whole window.
+
+"Sakura Mode" at the bottom of the bar turns the whole app black and pink, and back to black and white. In the bar of
+icons, it is the cherry blossom. Pocket opens in the theme that you chose last.
 
 If you used Pocket before it had accounts, read the [release notes](CHANGELOG.md) before you update.
 
@@ -92,7 +95,7 @@ contain the test driver.
 | Folder | Contents |
 |---|---|
 | `src/` | The React pages. They show data and collect input, and leave every rule to Rust |
-| `src-tauri/src/` | The rules for accounts, entries, transfers, balance adjustments, budgets, and loans, the database, and the commands that the pages call |
+| `src-tauri/src/` | The rules for accounts, entries, transfers, balance adjustments, budgets, loans, and the theme, the database, and the commands that the pages call |
 | `src-tauri/tests/` | Rust tests that call the commands |
 | `tests/e2e/` | End-to-end tests |
 | `tests/fixtures/` | Examples that keep the Rust and TypeScript types the same |

@@ -8,6 +8,9 @@
 > page shows the current budget, in wide windows beside "Recently added". In that narrow column, the parts of an entry are
 > arranged differently.
 
+> **Changed by [Sakura Mode](../../007-sakura-mode/contracts/ui.md) (007):** the bar has the toggle "Sakura Mode" at its
+> bottom, in every form. In the Sakura theme, what is solid white here is solid pink.
+
 This adds the navigation bar and the home page to the
 [001 UI contract](../../001-log-income-expenses/contracts/ui.md). Its rules for the list, the form, and
 the dialogs still apply to the Income/Expense page. The change to the data behind the home page is in the

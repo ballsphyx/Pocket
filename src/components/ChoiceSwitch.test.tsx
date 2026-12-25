@@ -31,7 +31,7 @@ describe("ChoiceSwitch", () => {
 
     expect(screen.getByRole("radio", { name: "Bank" })).toBeChecked();
     expect(screen.getByRole("radio", { name: "Cash" })).not.toBeChecked();
-    expect(screen.getByText("Bank")).toHaveClass("has-checked:bg-ink", "has-checked:text-canvas");
+    expect(screen.getByText("Bank")).toHaveClass("has-checked:bg-accent", "has-checked:text-canvas");
   });
 
   it("can start with nothing chosen", () => {

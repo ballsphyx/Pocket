@@ -220,7 +220,7 @@ describe("BudgetPage", () => {
 
     const mainActions = screen
       .getAllByRole("button")
-      .filter((button) => button.classList.contains("bg-ink"));
+      .filter((button) => button.classList.contains("bg-accent"));
     expect(mainActions.map((button) => button.textContent)).toEqual(["Add budget"]);
     await userEvent.click(screen.getByRole("button", { name: "Add budget" }));
 

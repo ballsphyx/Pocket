@@ -2,6 +2,7 @@ import { $, browser, expect } from "@wdio/globals";
 import axe from "axe-core";
 import { Key } from "webdriverio";
 import {
+  refuseSavingTheme,
   startWithAccounts,
   startWithBudgets,
   startWithMoney,
@@ -50,27 +51,37 @@ import {
   pointAt,
   pressEscape,
   readFocus,
+  readTheme,
+  sakuraToggle,
   setWindowSize,
+  showTheme,
   tabTo,
   waitUntilBarStops,
 } from "./support/screen";
 
-/** Checks what is on screen against every WCAG 2.1 A and AA rule that can be automated. */
+/** Checks what is on screen against every WCAG 2.1 A and AA rule that can be automated, in both themes. */
 async function findAccessibilityProblems() {
   await browser.execute(axe.source);
   return browser.execute(async () => {
     const { axe } = window as unknown as { axe: typeof import("axe-core") };
     // While a dialog is open, nothing behind it can be used
     const context = [...document.querySelectorAll("dialog[open]")].at(-1) ?? document;
-    const { violations, passes } = await axe.run(context, {
-      runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"],
-    });
-    return {
-      hasRunChecks: passes.length > 0,
-      problems: violations.map(
-        ({ id, nodes }) => `${id}: ${nodes.map(({ html }) => html.slice(0, 120)).join(" | ")}`,
-      ),
-    };
+    const { dataset } = document.documentElement;
+    const chosenTheme = dataset.theme;
+    const problems: string[] = [];
+    let hasRunChecks = true;
+    for (const theme of ["standard", "sakura"]) {
+      dataset.theme = theme;
+      const { violations, passes } = await axe.run(context, {
+        runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"],
+      });
+      hasRunChecks &&= passes.length > 0;
+      for (const { id, nodes } of violations) {
+        problems.push(`${theme}, ${id}: ${nodes.map(({ html }) => html.slice(0, 120)).join(" | ")}`);
+      }
+    }
+    dataset.theme = chosenTheme;
+    return { hasRunChecks, problems };
   });
 }
 
@@ -80,7 +91,7 @@ const NO_PROBLEMS = { hasRunChecks: true, problems: [] };
 async function listTabStops() {
   await browser.execute(() => (document.activeElement as HTMLElement | null)?.blur());
   const names: string[] = [];
-  for (let presses = 0; presses < 12; presses += 1) {
+  for (let presses = 0; presses < 20; presses += 1) {
     await browser.keys(Key.Tab);
     const { name } = await readFocus();
     if (name === names[0] || name === "nothing") {
@@ -129,12 +140,17 @@ async function readTextLooks<Name extends string>(selectors: Record<Name, string
   return looks as Record<Name, TextLook>;
 }
 
-/** Lists everything in the header and the navigation bar that is filled in with solid white. */
-function listSolidWhite() {
-  return browser.execute(() =>
-    [...document.querySelectorAll("header, header *, nav, nav *")]
-      .filter((element) => getComputedStyle(element).backgroundColor === "rgb(250, 250, 250)")
-      .map((element) => element.textContent),
+/** The color that fills in what is selected. */
+const SOLID = { standard: "rgb(250, 250, 250)", sakura: "rgb(255, 138, 200)" };
+
+/** Lists everything in the header and the navigation bar that is filled in with the solid color of a theme. */
+function listSolid(theme: keyof typeof SOLID) {
+  return browser.execute(
+    (color: string) =>
+      [...document.querySelectorAll("header, header *, nav, nav *")]
+        .filter((element) => getComputedStyle(element).backgroundColor === color)
+        .map((element) => element.textContent),
+    SOLID[theme],
   );
 }
 
@@ -194,6 +210,7 @@ describe("Accessibility", () => {
         "Accounts",
         "Budget",
         "Loans",
+        "Sakura Mode",
         "Home",
         "Wallet, Cash, ₱7.50, go to account",
         "Go to Budget",
@@ -202,13 +219,14 @@ describe("Accessibility", () => {
       ]);
 
       await openIncomeExpense();
-      expect((await listTabStops()).slice(0, 8)).toEqual([
+      expect((await listTabStops()).slice(0, 9)).toEqual([
         ...header,
         "Home",
         "Income/Expense",
         "Accounts",
         "Budget",
         "Loans",
+        "Sakura Mode",
         "Log entry",
       ]);
 
@@ -220,6 +238,7 @@ describe("Accessibility", () => {
         "Accounts",
         "Budget",
         "Loans",
+        "Sakura Mode",
         "Add account",
         "Edit Wallet, Cash",
         "Delete Wallet, Cash",
@@ -244,6 +263,7 @@ describe("Accessibility", () => {
         "Accounts",
         "Budget",
         "Loans",
+        "Sakura Mode",
       ]);
       await barButton().click();
     });
@@ -266,9 +286,15 @@ describe("Accessibility", () => {
     });
 
     it("make the most important text the most prominent", async () => {
-      for (const width of [360, 1000]) {
+      for (const [width, theme] of [
+        [360, "standard"],
+        [1000, "standard"],
+        [360, "sakura"],
+        [1000, "sakura"],
+      ] as const) {
         await setWindowSize(width, 640);
         await openHome();
+        await showTheme(theme);
         const { balance, balanceLabel, heading, category, note, dateTime } = await readTextLooks({
           balance: 'section[aria-label="Total Balance"] > :last-child',
           balanceLabel: 'section[aria-label="Total Balance"] > :first-child',
@@ -292,12 +318,20 @@ describe("Accessibility", () => {
           expect(balanceLabel.brightness).toBeLessThan(mainText.brightness);
         }
       }
+      await showTheme("standard");
     });
 
-    it("fill in only the button of the open page with solid white", async () => {
-      await setWindowSize(1000, 760);
-      for (const width of [1000, 360]) {
+    it("fill in only the button of the open page, and the toggle while it is on", async () => {
+      for (const [width, theme] of [
+        [1000, "standard"],
+        [360, "standard"],
+        [1000, "sakura"],
+        [360, "sakura"],
+      ] as const) {
         await setWindowSize(width, 760);
+        if ((await readTheme()) !== theme) {
+          await sakuraToggle().click();
+        }
         await openHome();
         for (const [open, expected] of [
           [openHome, ["Home"]],
@@ -307,13 +341,38 @@ describe("Accessibility", () => {
         ] as const) {
           await open();
           for (let count = 0; count < 2; count += 1) {
-            expect(await listSolidWhite()).toEqual([...expected]);
+            // The strip has no room for the switch, which has no text of its own
+            const hasSwitch = width < 768 || (await barButton().getAttribute("aria-expanded")) === "true";
+            expect(await listSolid(theme)).toEqual(
+              theme === "sakura" && hasSwitch ? [...expected, ""] : [...expected],
+            );
             await barButton().click();
             await waitUntilBarStops();
           }
         }
       }
     });
+  });
+
+  describe("the message about a theme that cannot be saved", () => {
+    before(async () => {
+      await startWithoutEntries();
+      await setWindowSize(1000, 760);
+      refuseSavingTheme();
+      await sakuraToggle().click();
+      await expect($('nav [role="alert"]')).toBeDisplayed();
+    });
+
+    for (const width of [1000, 360]) {
+      it(`meets the WCAG 2.1 AA rules in every form of the bar in a window ${width} pixels wide`, async () => {
+        await setWindowSize(width, 480);
+        for (let count = 0; count < 2; count += 1) {
+          await waitUntilBarStops();
+          expect(await findAccessibilityProblems()).toEqual(NO_PROBLEMS);
+          await barButton().click();
+        }
+      });
+    }
   });
 
   describe("WCAG 2.1 AA rules", () => {
@@ -368,6 +427,7 @@ describe("Accessibility", () => {
         "Accounts",
         "Budget",
         "Loans",
+        "Sakura Mode",
         "Home",
         "Go to Accounts",
         "Go to Budget",

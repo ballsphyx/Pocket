@@ -31,6 +31,23 @@ export function pageButton(
   return $(`//nav//button[contains(normalize-space(.), "${page}")]`);
 }
 
+/** The toggle at the bottom of the navigation bar. */
+export function sakuraToggle() {
+  return $('nav button[role="switch"]');
+}
+
+/** The theme that the page is marked with. */
+export function readTheme() {
+  return browser.execute(() => document.documentElement.dataset.theme);
+}
+
+/** Shows a theme without choosing it, also while the toggle is out of reach. */
+export function showTheme(theme: "standard" | "sakura") {
+  return browser.execute((name: string) => {
+    document.documentElement.dataset.theme = name;
+  }, theme);
+}
+
 /** The Pocket name in the header. */
 export function pocketName() {
   return $('//header//button[contains(normalize-space(.), "Pocket")]');

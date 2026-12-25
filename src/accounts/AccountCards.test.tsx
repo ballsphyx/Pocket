@@ -91,13 +91,13 @@ describe("AccountCards", () => {
   it("keeps cards quiet, so that they are not main actions", () => {
     renderCards([WALLET]);
 
-    expect(screen.getByRole("button")).not.toHaveClass("bg-ink");
+    expect(screen.getByRole("button")).not.toHaveClass("bg-accent");
   });
 
   it("keeps See more quiet, so that it is not a main action", () => {
     renderCards(createAccounts(5));
 
-    expect(screen.getByRole("button", { name: "See more" })).not.toHaveClass("bg-ink");
+    expect(screen.getByRole("button", { name: "See more" })).not.toHaveClass("bg-accent");
   });
 
   it("shows a negative balance in red, with a minus sign", () => {

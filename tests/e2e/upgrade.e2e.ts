@@ -3,6 +3,7 @@ import {
   changeDatabase,
   restartWithDatabaseBeforeBudgets,
   restartWithDatabaseBeforeLoans,
+  restartWithDatabaseBeforeSakuraMode,
   startWithAccounts,
   startWithOldDatabase,
 } from "./support/app";
@@ -11,8 +12,10 @@ import {
   accountRows,
   accountsPanel,
   addBudget,
+  addLoan,
   budgetsPanel,
   button,
+  dayFromToday,
   editAccount,
   entryRow,
   entryRows,
@@ -24,6 +27,8 @@ import {
   openHome,
   openIncomeExpense,
   openLoans,
+  readTheme,
+  sakuraToggle,
   totalBalance,
 } from "./support/screen";
 
@@ -141,5 +146,46 @@ describe("Opening data from before loans existed", () => {
     expect(await budgetsPanel().getText()).toBe(budgets);
     await openLoans();
     await expect(loansPanel()).toHaveText(/You have no loans yet\./);
+  });
+});
+
+describe("Opening data from before Sakura Mode existed", () => {
+  it("shows everything as it was, in the standard theme", async () => {
+    await startWithAccounts([
+      { name: "Wallet", type: "cash", startCentavos: 100_000 },
+      { name: "GCash", type: "eWallet" },
+    ]);
+    await openIncomeExpense();
+    await logEntry({ amount: "12.50", category: "Food", account: "Wallet", note: "Lunch" });
+    await openLoans();
+    await addLoan({
+      kind: "installment",
+      name: "Home Credit",
+      bill: "10",
+      totalPayments: "2",
+      nextDueDate: dayFromToday(5),
+    });
+    const loans = await loansPanel().getText();
+    expect(loans).toMatch(/Home Credit/);
+    await openBudgets();
+    await addBudget({
+      name: "This month",
+      expectedIncome: "1000",
+      planned: [{ category: "Food", amount: "100" }],
+    });
+    const budgets = await budgetsPanel().getText();
+    const before = await readEverything();
+    await sakuraToggle().click();
+    expect(await readTheme()).toBe("sakura");
+
+    await restartWithDatabaseBeforeSakuraMode();
+
+    expect(await readTheme()).toBe("standard");
+    await expect(sakuraToggle()).toHaveAttribute("aria-checked", "false");
+    expect(await readEverything()).toEqual(before);
+    await openBudgets();
+    expect(await budgetsPanel().getText()).toBe(budgets);
+    await openLoans();
+    expect(await loansPanel().getText()).toBe(loans);
   });
 });

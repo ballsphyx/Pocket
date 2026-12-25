@@ -36,7 +36,7 @@ function renderPage(props: Partial<Parameters<typeof AccountsPage>[0]> = {}) {
 function listMainActions() {
   return screen
     .queryAllByRole("button")
-    .filter((button) => button.classList.contains("bg-ink"))
+    .filter((button) => button.classList.contains("bg-accent"))
     .map((button) => button.textContent);
 }
 

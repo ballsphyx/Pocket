@@ -1,4 +1,4 @@
-//! Stops the app in the middle of changes (001 FR-012, 005 FR-032, 006 FR-039).
+//! Stops the app in the middle of changes (001 FR-012, 005 FR-032, 006 FR-039, 007 FR-014).
 //!
 //! The test starts itself again as a second process, which makes one change after another and
 //! reports each finished one. Killing that process at different moments must leave the entries as
@@ -42,6 +42,7 @@ enum Changes {
     Payments,
     EditedLoan,
     DeletedLoans,
+    Themes,
 }
 
 impl Changes {
@@ -56,6 +57,7 @@ impl Changes {
             Self::Payments => "payments",
             Self::EditedLoan => "editedLoan",
             Self::DeletedLoans => "deletedLoans",
+            Self::Themes => "themes",
         }
     }
 }
@@ -330,6 +332,19 @@ fn delete_loan(app: &TestApp, number: u64) {
     app.delete_loan(&json!(number + 1)).unwrap();
 }
 
+/// The first change turns Sakura Mode on, and every further one switches again.
+fn switch_theme(app: &TestApp, number: u64) {
+    app.set_theme(theme_after(number + 1)).unwrap();
+}
+
+fn theme_after(finished_changes: u64) -> &'static str {
+    if finished_changes.is_multiple_of(2) {
+        "standard"
+    } else {
+        "sakura"
+    }
+}
+
 /// Runs in the second process until that is killed. Does nothing in a normal test run.
 #[test]
 fn make_changes_until_stopped() {
@@ -343,6 +358,7 @@ fn make_changes_until_stopped() {
         "accounts" => change_account,
         "balances" => change_name_type_and_balance,
         "newBudgets" => add_budget,
+        "themes" => switch_theme,
         "editedBudget" => {
             app.create_budget(budget_input_for(0)).unwrap();
             edit_budget
@@ -690,5 +706,28 @@ fn a_deleted_loan_is_gone_with_everything_or_fully_there_when_the_app_is_stopped
             let suffix = if is_deleted { " (deleted)" } else { "" };
             assert_eq!(planned["label"], format!("Loan {id}{suffix}"));
         }
+    }
+}
+
+/// 007 FR-014
+#[test]
+fn the_theme_is_the_last_one_that_was_saved_when_the_app_is_stopped() {
+    for round in 0..ROUNDS {
+        let folder = TempDir::new().unwrap();
+        let finished = make_changes_and_stop(folder.path(), running_time(round), Changes::Themes);
+
+        let app = TestApp::open(folder.path());
+        let theme = app.get_theme().unwrap();
+
+        println!("stopped after {finished} switches");
+        assert!(
+            [finished, finished + 1]
+                .map(theme_after)
+                .contains(&theme.as_str().unwrap())
+        );
+
+        // The app must also still work
+        app.set_theme("sakura").unwrap();
+        assert_eq!(app.get_theme(), Ok(json!("sakura")));
     }
 }

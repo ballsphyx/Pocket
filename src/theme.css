@@ -1,15 +1,18 @@
 @import "tailwindcss";
 
 /*
- * The black and white glass design, which follows Designs/design.md. These are the only colors, type
- * sizes, and radii the app uses. Tailwind's own are removed, so a one-off value cannot slip in.
+ * The glass design, which follows Designs/design.md. These are the only colors, type sizes, and radii the
+ * app uses. Tailwind's own are removed, so a one-off value cannot slip in.
  *
- * theme.test.ts reads the colors below. It checks that only colors with a meaning have a tint, and
- * that everything stays readable on the lightest background it can appear on.
+ * The colors here are those of the standard theme, black and white. The Sakura theme below replaces most of them.
+ *
+ * theme.test.ts reads both. It checks that only colors with a meaning have a tint in the standard theme, that
+ * red cannot be mistaken for pink in the other, and that everything stays readable on the lightest background it
+ * can appear on.
  */
 @theme {
   --color-*: initial;
-  --color-canvas: #0a0a0a; /* page background, and text on solid white */
+  --color-canvas: #0a0a0a; /* page background, and text on solid white or pink */
   --color-glow: rgb(255 255 255 / 14%); /* the light behind the glass */
 
   --color-glass-bright: rgb(255 255 255 / 10%); /* where light falls on glass */
@@ -31,8 +34,9 @@
   --color-outline: #999999; /* field borders */
   --color-seam: rgb(255 255 255 / 10%); /* dividers */
 
-  --color-ink: #fafafa; /* main text, main buttons, and focus */
-  --color-ink-hover: #d4d4d4; /* main buttons while hovered */
+  --color-accent: #fafafa; /* main buttons, selected options, and focus */
+  --color-accent-hover: #d4d4d4; /* main buttons while hovered */
+  --color-ink: #fafafa; /* main text */
   --color-faded: #bcbcbc; /* secondary text */
 
   --color-income: #4ade80;
@@ -154,9 +158,37 @@
     color-scheme: dark;
   }
 
+  /* Black and pink. Every color that is not here is the same in both themes */
+  :root[data-theme="sakura"] {
+    --color-glow: rgb(255 150 200 / 18%);
+
+    --color-glass-bright: rgb(255 150 200 / 11%);
+    --color-glass-dim: rgb(255 150 200 / 3%);
+    --color-glass-edge: rgb(255 150 200 / 22%);
+    --color-glass-shine: rgb(255 150 200 / 40%);
+    --color-floating-solid: #21161c;
+
+    --color-control: rgb(255 150 200 / 8%);
+    --color-control-hover: rgb(255 150 200 / 16%);
+    --color-card-hover: rgb(255 150 200 / 4%);
+    --color-outline: #c08aa8;
+    --color-seam: rgb(255 150 200 / 16%);
+
+    --color-accent: #ff8ac8;
+    --color-accent-hover: #f26fb4;
+    --color-ink: #fff5fa;
+    --color-faded: #d9b3c8;
+
+    --color-danger: #ff9070; /* warmer than in the standard theme, so that it is not another pink */
+  }
+
   body {
     @apply bg-canvas text-ink text-base;
-    /* The two lights do not overlap, so the page never gets lighter than one of them */
+  }
+
+  /* Only once the theme is known, so that nobody sees the light of the wrong one when the app starts. The two
+     lights do not overlap, so the page never gets lighter than one of them */
+  :root[data-theme] body {
     background-image:
       radial-gradient(circle at 85% -5%, var(--color-glow), transparent 45vmax),
       radial-gradient(circle at 0% 100%, var(--color-glow), transparent 40vmax);
@@ -176,7 +208,7 @@
   /* WebKit does not count a date or time field as :focus-visible, whatever the user does */
   :focus-visible,
   input:is([type="date"], [type="time"]):focus {
-    @apply outline-2 outline-offset-2 outline-ink;
+    @apply outline-2 outline-offset-2 outline-accent;
   }
 
   /* The part of a date or time that is being typed. The system's own colors can be hard to read */
@@ -187,7 +219,7 @@
   input::-webkit-datetime-edit-minute-field:focus,
   input::-webkit-datetime-edit-ampm-field:focus,
   input::-webkit-datetime-edit-meridiem-field:focus {
-    background-color: var(--color-ink);
+    background-color: var(--color-accent);
     color: var(--color-canvas);
     -webkit-text-fill-color: var(--color-canvas);
   }

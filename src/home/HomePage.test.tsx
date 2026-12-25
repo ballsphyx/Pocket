@@ -114,7 +114,7 @@ describe("HomePage", () => {
     const button = list.getByRole("button");
     expect(button).toHaveAccessibleName("See all entries");
     expect(button).toHaveTextContent("See all");
-    expect(button).not.toHaveClass("bg-ink");
+    expect(button).not.toHaveClass("bg-accent");
     await userEvent.click(button);
 
     expect(onGoToEntries).toHaveBeenCalledOnce();
@@ -193,10 +193,10 @@ describe("HomePage", () => {
       screen.getByRole("button", { name: "Go to Income/Expense" }),
     ]);
     expect(button).toHaveAccessibleName("Go to Accounts");
-    expect(button).toHaveClass("bg-ink");
+    expect(button).toHaveClass("bg-accent");
     // There is only one main action
     for (const other of others) {
-      expect(other).not.toHaveClass("bg-ink");
+      expect(other).not.toHaveClass("bg-accent");
     }
     await userEvent.click(button as HTMLElement);
 

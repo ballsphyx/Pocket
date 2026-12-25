@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use tauri::{Builder, Manager, Runtime};
+use tauri::{Builder, Manager, RunEvent, Runtime};
 
 use crate::database::{Database, choose_data_folder};
 
@@ -15,6 +15,7 @@ pub mod loans;
 mod names;
 mod numbers;
 mod pesos;
+mod theme;
 
 /// Only builds that are never released can keep entries in another folder.
 const IS_DATA_FOLDER_OVERRIDE_ALLOWED: bool = cfg!(any(debug_assertions, feature = "e2e"));
@@ -32,13 +33,19 @@ pub fn run() -> Result<(), tauri::Error> {
         IS_DATA_FOLDER_OVERRIDE_ALLOWED,
     );
     app.manage(Database::new(&data_folder));
-    app.run(|_, _| {});
+    app.run(|app, event| {
+        if let RunEvent::Exit = event {
+            app.state::<Database>().wait_until_unused();
+        }
+    });
     Ok(())
 }
 
 /// Lets the frontend call every command. The app must also manage a [`Database`].
 pub fn register_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
     builder.invoke_handler(tauri::generate_handler![
+        commands::get_theme,
+        commands::set_theme,
         commands::list_categories,
         commands::get_overview,
         commands::create_account,
