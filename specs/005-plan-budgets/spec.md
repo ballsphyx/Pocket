@@ -217,7 +217,8 @@ delete it and confirm that every entry and balance is unchanged.
 **Navigation**
 
 - **FR-001**: The navigation bar MUST have a "Budget" button with an icon, after "Accounts", which opens the Budget page. It
-  MUST behave like the other page buttons in the full bar, in the strip, and in narrow windows.
+  MUST behave like the other page buttons in the full bar, in the strip, and in narrow windows. *(Extended by
+  [006 FR-001](../006-track-loans/spec.md): after it comes "Loans".)*
 
 **Budget form**
 
@@ -248,6 +249,7 @@ delete it and confirm that every entry and balance is unchanged.
   ₱0.00.
 - **FR-009**: Planned expenses MUST be one or more pairs of an expense category from 001 FR-004 and an amount under the rules
   of 001 FR-003. Users MUST be able to add and remove them in the form. Each category MUST be used at most once per budget.
+  *(Extended by [006 FR-024](../006-track-loans/spec.md): a planned expense can also be for a loan that the user owes.)*
 - **FR-010**: While the user fills in the form, it MUST show the total of the planned expenses, and either how much of the
   expected income is left to plan or by how much the plan is above it. A plan above the expected income MUST be possible to
   save. Both MUST follow every change within the time of SC-006. Planned amounts that are missing or not valid yet MUST be left out of
@@ -258,6 +260,7 @@ delete it and confirm that every entry and balance is unchanged.
 - **FR-012**: Adding and editing MUST use a form in the middle of the window, with the same rules for opening, closing,
   discarding, focus, and confirmation as the form for an account (003 FR-011). Besides the dates of
   FR-004, the form for a new budget MUST start with an empty name, an empty expected income, and one empty planned expense.
+  *(Extended by [006 FR-023](../006-track-loans/spec.md): it also has the loans that are due within its dates.)*
 
 **Comparing the plan with what happened**
 
@@ -268,7 +271,8 @@ delete it and confirm that every entry and balance is unchanged.
   expected income minus the total spent, or by how much it is over when more is spent. The total spent MUST include all
   expenses within its dates, also those whose category is not in the budget. When the amount of those is more than zero,
   it MUST also be shown separately as not planned. Neither the planned expenses nor the income received MUST change what
-  remains.
+  remains. *(FR-013 and FR-014 are extended by [006 FR-026](../006-track-loans/spec.md): payments of loans that the user owes also
+  count as spent.)*
 - **FR-015**: Each budget MUST show the income received next to the expected income. Received MUST be exactly the sum of all
   income entries within its dates.
 - **FR-016**: Transfers and balance adjustments MUST NOT count in a budget.
@@ -285,6 +289,7 @@ delete it and confirm that every entry and balance is unchanged.
 
 - **FR-020**: The Budget page MUST list every budget with its name, dates, number of days, whether it is current, upcoming, or
   ended, and its totals from FR-014 and FR-015. A current budget MUST also show how many days are left, counting today.
+  *(Extended by [006 FR-045](../006-track-loans/spec.md): also the loans that are due within its dates and not planned.)*
 - **FR-021**: Current budgets MUST come first, the one that ends soonest first and, when two end on the same day, the one that starts
   later first. Then MUST come upcoming ones, the one that starts soonest first, and then ended ones, the one that ended last first.
   When these are the same, the one added last MUST come first. The planned categories of a budget MUST be in the order of 001 FR-004.
@@ -302,6 +307,7 @@ delete it and confirm that every entry and balance is unchanged.
   half of a calendar month when the original is exactly one, the next month or year when the original is exactly one from any day on, and
   otherwise as many days as the original has. It MUST start on the day after the end of the original. Everything MUST be changeable before saving. Nothing MUST be saved until the user does so, and the original
   MUST NOT change. Closing the form MUST ask for confirmation first only when something in it was changed.
+  *(Extended by [006 FR-027](../006-track-loans/spec.md): planned expenses for loans follow the new dates.)*
 
 **Home page**
 
@@ -311,6 +317,7 @@ delete it and confirm that every entry and balance is unchanged.
   added" on the right with 30%, each within 1 percentage point. Both MUST be equally high, and the page MUST scroll as a
   whole. In narrower page areas, the overview MUST be above "Recently added", both at full width. While loading and
   after a failure, FR-034 applies instead.
+  *(Extended by [006 FR-047](../006-track-loans/spec.md): an overview of loans is below that of the budget.)*
 - **FR-027**: The overview MUST show the current budget that ends soonest. When two end on the same day, it MUST show the one that
   starts later, and then the one added last.
 - **FR-028**: The overview MUST show the budget's name, dates, number of days, days left, totals from FR-014 and FR-015,

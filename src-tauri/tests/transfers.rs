@@ -95,6 +95,7 @@ fn a_transfer_changes_both_balances_and_not_the_total() {
             "category": null,
             "accountId": accounts.bpi,
             "toAccountId": accounts.wallet,
+            "loanId": null,
             "note": "For the week",
             "occurredAt": "2026-01-02T09:00",
         })
@@ -190,6 +191,7 @@ fn editing_every_field_and_deleting_correct_both_balances() {
             "category": null,
             "accountId": wallet,
             "toAccountId": bpi,
+            "loanId": null,
             "note": "Back",
             "occurredAt": "2026-01-03T10:00",
         })

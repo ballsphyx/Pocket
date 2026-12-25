@@ -47,6 +47,11 @@ pub enum Field {
     /// The category and amount of one of them.
     PlannedCategory,
     PlannedAmount,
+    /// The date of a personal loan or a payment.
+    Date,
+    PaymentCount,
+    PaidBeforeCount,
+    NextDueDate,
 }
 
 impl From<rusqlite::Error> for CommandError {
@@ -118,6 +123,13 @@ mod tests {
                 field_error(Field::PlannedExpenses, "Plan at least one expense."),
                 error_in_row(Field::PlannedCategory, 0, "Choose a category."),
                 error_in_row(Field::PlannedAmount, 1, "Enter an amount."),
+                field_error(Field::Date, "Enter a date that exists."),
+                field_error(Field::PaymentCount, "Enter a whole number from 1 to 3,650."),
+                field_error(
+                    Field::PaidBeforeCount,
+                    "Enter less than the total payments.",
+                ),
+                field_error(Field::NextDueDate, "Enter a date that exists."),
             ],
         };
 

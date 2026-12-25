@@ -26,6 +26,7 @@ export function useOverview() {
   const section = useRef<HTMLElement>(null);
   const areCategoriesLoaded = useRef(false);
   const limit = useRef(PAGE_SIZE);
+  const openLoanId = useRef<number | null>(null);
   const latestRequest = useRef(0);
 
   const showState = useCallback((newState: OverviewState) => {
@@ -57,17 +58,21 @@ export function useOverview() {
         setCategories(result.value);
       }
 
-      const result = await getOverview(limit.current);
+      const result = await getOverview(limit.current, openLoanId.current);
       // An answer that a newer request has overtaken would show old entries
       if (request !== latestRequest.current) {
         return null;
       }
-      showState(
-        result.ok
-          ? { status: "ready", overview: result.value }
-          : { status: "failed", message: failurePrefix + getErrorMessage(result.error) },
-      );
-      return result.ok ? result.value : null;
+      if (!result.ok) {
+        showState({ status: "failed", message: failurePrefix + getErrorMessage(result.error) });
+        return null;
+      }
+      // The loan can have been closed since then, or be gone, and must not open again by itself
+      const openLoan = openLoanId.current === null ? null : result.value.openLoan;
+      openLoanId.current = openLoan?.loan.id ?? null;
+      const overview = { ...result.value, openLoan };
+      showState({ status: "ready", overview });
+      return overview;
     },
     [showState],
   );
@@ -89,6 +94,19 @@ export function useOverview() {
     showMore() {
       limit.current += PAGE_SIZE;
       void load();
+    },
+    /** Reads the details of a loan as well, now and from then on. Without them, there is only the list. */
+    openLoan(id: number) {
+      openLoanId.current = id;
+      return load();
+    },
+    closeLoan() {
+      openLoanId.current = null;
+      setState((current) =>
+        current.status === "ready" && current.overview.openLoan
+          ? { ...current, overview: { ...current.overview, openLoan: null } }
+          : current,
+      );
     },
     refresh: () => load(),
     /**

@@ -33,3 +33,7 @@ All your entries stay as they are, and so does your Total Balance. They will be 
 - Plan a budget for any dates, such as a month from today, and see what you have spent, what is left, and where you are over.
   You can copy it to the time right after it.
 - See how your current budget is going on the home page.
+- Keep track of installment loans, money you borrowed, and money you lent: what is left, when the next payment is due, and
+  every payment so far. Payments change the balance of the account that you choose.
+- See the next payment of the 4 loans that are due first on the home page.
+- Payments of loans that are due on the days of a budget are filled in when you plan it.

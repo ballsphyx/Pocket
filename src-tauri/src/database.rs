@@ -125,6 +125,94 @@ const MIGRATION_STEPS: &[M<'_>] = &[
         PRIMARY KEY (budget_id, category)
     ) STRICT, WITHOUT ROWID;",
     ),
+    // Loans, and the entries for the money that moved because of them. The entries move to a new table for the
+    // same reason as before. A planned loan stays when its loan is deleted, so it has no reference to it
+    M::up(
+        "CREATE TABLE loans (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        kind TEXT NOT NULL CHECK (kind IN ('installment', 'borrowed', 'lent')),
+        name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 50),
+        amount_centavos INTEGER NOT NULL CHECK (amount_centavos BETWEEN 1 AND 99999999999),
+        account_id INTEGER REFERENCES accounts (id),
+        loan_date TEXT CHECK (loan_date BETWEEN '1900-01-01' AND '9999-12-31'),
+        payment_count INTEGER CHECK (payment_count BETWEEN 1 AND 3650),
+        paid_before_count INTEGER NOT NULL,
+        next_due_date TEXT CHECK (next_due_date BETWEEN '1900-01-01' AND '9999-12-31'),
+        payment_interval TEXT
+            CHECK (payment_interval IN ('daily', 'weekly', 'monthly', 'yearly')),
+        CHECK ((payment_count IS NULL) = (payment_interval IS NULL)),
+        CHECK (
+            CASE kind
+                WHEN 'installment' THEN
+                    account_id IS NULL AND loan_date IS NULL
+                    AND payment_count IS NOT NULL AND next_due_date IS NOT NULL
+                    AND paid_before_count BETWEEN 0 AND payment_count - 1
+                ELSE
+                    account_id IS NOT NULL AND loan_date IS NOT NULL
+                    AND next_due_date IS NULL AND paid_before_count = 0
+                    AND (kind = 'borrowed' OR payment_count IS NULL)
+            END
+        )
+    ) STRICT;
+
+    CREATE TABLE planned_loans (
+        budget_id INTEGER NOT NULL REFERENCES budgets (id) ON DELETE CASCADE,
+        loan_id INTEGER NOT NULL,
+        deleted_loan_label TEXT,
+        amount_centavos INTEGER NOT NULL CHECK (amount_centavos BETWEEN 1 AND 99999999999),
+        PRIMARY KEY (budget_id, loan_id)
+    ) STRICT, WITHOUT ROWID;
+
+    CREATE TABLE new_entries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        entry_type TEXT NOT NULL CHECK (
+            entry_type IN (
+                'income', 'expense', 'transfer', 'adjustment',
+                'borrowing', 'lending', 'payment', 'repayment'
+            )
+        ),
+        amount_centavos INTEGER NOT NULL,
+        account_id INTEGER NOT NULL REFERENCES accounts (id),
+        to_account_id INTEGER REFERENCES accounts (id),
+        category TEXT,
+        note TEXT,
+        occurred_at TEXT NOT NULL,
+        loan_id INTEGER REFERENCES loans (id) ON DELETE CASCADE,
+        CHECK (
+            CASE entry_type
+                WHEN 'adjustment' THEN amount_centavos <> 0
+                ELSE amount_centavos BETWEEN 1 AND 99999999999
+            END
+        ),
+        CHECK (
+            CASE
+                WHEN entry_type = 'transfer' THEN
+                    to_account_id IS NOT NULL AND to_account_id <> account_id AND category IS NULL
+                    AND loan_id IS NULL
+                WHEN entry_type = 'adjustment' THEN
+                    to_account_id IS NULL AND category IS NULL AND note IS NULL AND loan_id IS NULL
+                WHEN entry_type IN ('borrowing', 'lending', 'payment', 'repayment') THEN
+                    to_account_id IS NULL AND category IS NULL AND note IS NULL
+                    AND loan_id IS NOT NULL
+                ELSE to_account_id IS NULL AND category IS NOT NULL AND loan_id IS NULL
+            END
+        )
+    ) STRICT;
+    INSERT INTO new_entries
+        (id, entry_type, amount_centavos, account_id, to_account_id, category, note, occurred_at)
+        SELECT id, entry_type, amount_centavos, account_id, to_account_id, category, note, occurred_at
+        FROM entries;
+
+    DELETE FROM sqlite_sequence WHERE name = 'new_entries';
+    INSERT INTO sqlite_sequence (name, seq)
+        SELECT 'new_entries', seq FROM sqlite_sequence WHERE name = 'entries';
+    DROP TABLE entries;
+    ALTER TABLE new_entries RENAME TO entries;
+    CREATE INDEX entries_newest_first ON entries (occurred_at DESC, id DESC);
+    CREATE INDEX entries_of_loans ON entries (loan_id) WHERE loan_id IS NOT NULL;
+    CREATE UNIQUE INDEX one_origin_of_each_loan ON entries (loan_id)
+        WHERE entry_type IN ('borrowing', 'lending');",
+    ),
 ];
 const MIGRATIONS: Migrations<'_> = Migrations::from_slice(MIGRATION_STEPS);
 
@@ -179,7 +267,7 @@ fn open_database(file: &Path) -> Result<Connection, CommandError> {
         return Err(cannot_open());
     }
     // Refuses entries without an account and the deletion of an account in use, and deletes the planned
-    // expenses of a deleted budget
+    // expenses of a deleted budget and the entries of a deleted loan
     connection
         .pragma_update(None, "foreign_keys", true)
         .map_err(|_| cannot_open())?;

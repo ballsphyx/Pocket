@@ -22,7 +22,7 @@ SQLite table `entries`. A row is income, an expense, or a transfer.
 
 | Column | Change |
 |---|---|
-| `entry_type` | Also accepts `transfer`, and since [004](../004-edit-account-balance/data-model.md) `adjustment` |
+| `entry_type` | Also accepts `transfer`, since [004](../004-edit-account-balance/data-model.md) `adjustment`, and since [006](../006-track-loans/data-model.md) four types for loans |
 | `account_id` | New. Required; refers to `accounts`. For a transfer, the account it comes from. |
 | `to_account_id` | New. Refers to `accounts`. Only for a transfer: the account it goes to. |
 | `category` | Now empty for a transfer; still required for income and expenses |
@@ -46,7 +46,8 @@ Total Balance         = sum of the balances of all accounts, or 0 without accoun
 
 A transfer adds and subtracts the same amount, so it never changes the Total Balance.
 
-Since [004](../004-edit-account-balance/data-model.md), balance adjustments are also part of the balance of an account.
+Since [004](../004-edit-account-balance/data-model.md), balance adjustments are also part of the balance of an account, and since
+[006](../006-track-loans/data-model.md), so are borrowing, lending, and payments of loans.
 
 ## Existing data
 
@@ -103,7 +104,7 @@ Kept in memory only.
 |---|---|
 | Current page | Also `accounts` |
 | Open dialog | Also the form for a new account, the form for editing one, and the question or explanation before deleting one |
-| Overview | Also holds the accounts, and since [005](../005-plan-budgets/data-model.md) the budgets. All pages show the same state, so trying again on one updates all. |
+| Overview | Also holds the accounts, since [005](../005-plan-budgets/data-model.md) the budgets, and since [006](../006-track-loans/data-model.md) the loans. All pages show the same state, so trying again on one updates all. |
 | Log form | Also the chosen account and the account a transfer goes to. With exactly one account, a new entry starts with it chosen, which does not count as a change when closing. |
 
 Switching the type in the Log form (FR-036):

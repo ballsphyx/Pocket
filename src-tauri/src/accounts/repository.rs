@@ -4,7 +4,7 @@ use chrono::NaiveDateTime;
 use rusqlite::{Connection, Row, TransactionBehavior, params};
 
 use super::model::{
-    Account, AccountChanges, AccountDetails, AccountType, describe_empty, describe_use,
+    Account, AccountChanges, AccountDetails, AccountType, AccountUses, describe_empty, describe_use,
 };
 use super::validation::make_name_key;
 use crate::database::read_known_text;
@@ -109,7 +109,8 @@ pub fn read_accounts(connection: &Connection) -> Result<Vec<Account>, rusqlite::
         .prepare(
             "WITH changes (account_id, centavos, entry_type) AS (
                  SELECT account_id,
-                        CASE WHEN entry_type IN ('income', 'adjustment') THEN amount_centavos
+                        CASE WHEN entry_type IN ('income', 'adjustment', 'borrowing', 'repayment')
+                             THEN amount_centavos
                              ELSE -amount_centavos
                         END,
                         entry_type
@@ -123,7 +124,11 @@ pub fn read_accounts(connection: &Connection) -> Result<Vec<Account>, rusqlite::
                     COALESCE(SUM(centavos), 0) AS balance_centavos,
                     COUNT(*) FILTER (WHERE entry_type IN ('income', 'expense')) AS entry_count,
                     COUNT(*) FILTER (WHERE entry_type = 'transfer') AS transfer_count,
-                    COUNT(*) FILTER (WHERE entry_type = 'adjustment') AS adjustment_count
+                    COUNT(*) FILTER (WHERE entry_type = 'adjustment') AS adjustment_count,
+                    COUNT(*) FILTER (WHERE entry_type IN ('payment', 'repayment'))
+                        AS loan_payment_count,
+                    (SELECT COUNT(*) FROM loans WHERE loans.account_id = accounts.id)
+                        AS loan_count
              FROM accounts LEFT JOIN changes ON changes.account_id = accounts.id
              GROUP BY id
              ORDER BY id",
@@ -141,9 +146,13 @@ fn read_account(row: &Row<'_>) -> Result<Account, rusqlite::Error> {
         balance_centavos,
         in_use_message: describe_use(
             &name,
-            row.get("entry_count")?,
-            row.get("transfer_count")?,
-            row.get("adjustment_count")?,
+            &AccountUses {
+                entries: row.get("entry_count")?,
+                transfers: row.get("transfer_count")?,
+                adjustments: row.get("adjustment_count")?,
+                loans: row.get("loan_count")?,
+                loan_payments: row.get("loan_payment_count")?,
+            },
         ),
         empty_message: describe_empty(balance_centavos),
         name,

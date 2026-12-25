@@ -1,4 +1,4 @@
-//! Stops the app in the middle of changes (001 FR-012, 005 FR-032).
+//! Stops the app in the middle of changes (001 FR-012, 005 FR-032, 006 FR-039).
 //!
 //! The test starts itself again as a second process, which makes one change after another and
 //! reports each finished one. Killing that process at different moments must leave the entries as
@@ -13,7 +13,8 @@ use std::thread;
 use std::time::Duration;
 
 use common::{
-    ACCOUNT_ID, TestApp, budget_input, expense_input, insert_account, insert_income, write_balance,
+    ACCOUNT_ID, TestApp, borrowed_input, budget_input, day_from_today, expense_input,
+    insert_account, insert_income, installment_input, lent_input, write_balance,
 };
 use rusqlite::Connection;
 use serde_json::{Value, json};
@@ -37,6 +38,10 @@ enum Changes {
     Balances,
     NewBudgets,
     EditedBudget,
+    Loans,
+    Payments,
+    EditedLoan,
+    DeletedLoans,
 }
 
 impl Changes {
@@ -47,6 +52,10 @@ impl Changes {
             Self::Balances => "balances",
             Self::NewBudgets => "newBudgets",
             Self::EditedBudget => "editedBudget",
+            Self::Loans => "loans",
+            Self::Payments => "payments",
+            Self::EditedLoan => "editedLoan",
+            Self::DeletedLoans => "deletedLoans",
         }
     }
 }
@@ -111,6 +120,7 @@ fn expected_entries(finished_changes: u64) -> Vec<Value> {
         "category": input["category"],
         "accountId": input["accountId"],
         "toAccountId": input["toAccountId"],
+        "loanId": null,
         "note": input["note"],
         "occurredAt": format!(
             "{}T{}",
@@ -249,6 +259,77 @@ fn is_version(budget: &Value, version: u64) -> bool {
         && found == planned
 }
 
+/// Borrows into the first account and lends from the second one in turn, always ₱1.00.
+fn add_loan(app: &TestApp, number: u64) {
+    let input = if number.is_multiple_of(2) {
+        borrowed_input(json!({ "amount": "1" }))
+    } else {
+        lent_input(json!({ "amount": "1", "accountId": OTHER_ACCOUNT_ID }))
+    };
+    app.create_loan(input).unwrap();
+}
+
+fn add_payment(app: &TestApp, _number: u64) {
+    app.pay(&json!(1), ACCOUNT_ID, "").unwrap();
+}
+
+/// What the edited loan has after a number of finished changes: the account, the amount, and whether it changed
+/// the balance.
+fn expected_loan(finished_changes: u64) -> (i64, i64, bool) {
+    let account_id = if finished_changes.is_multiple_of(2) {
+        ACCOUNT_ID
+    } else {
+        OTHER_ACCOUNT_ID
+    };
+    let centavos = i64::try_from(finished_changes + 1).unwrap() * 100;
+    (account_id, centavos, finished_changes % 3 != 2)
+}
+
+/// Moves the only loan to the other account, with another amount, and sometimes to a day before today and back.
+fn edit_loan(app: &TestApp, number: u64) {
+    app.update_loan(&json!(1), loan_input_for(number + 1))
+        .unwrap();
+}
+
+fn loan_input_for(version: u64) -> Value {
+    let (account_id, centavos, changes_balance) = expected_loan(version);
+    borrowed_input(json!({
+        "name": format!("Version {version}"),
+        "amount": (centavos / 100).to_string(),
+        "accountId": account_id,
+        "date": day_from_today(if changes_balance { 0 } else { -1 }),
+    }))
+}
+
+const DELETED_LOANS: i64 = 200;
+const PAYMENTS_OF_EACH: i64 = 100;
+
+/// Adds loans of ₱1.00 for each payment, all of which are planned in one budget.
+fn insert_loans_to_delete(folder: &Path) {
+    Connection::open(folder.join("pocket.db"))
+        .unwrap()
+        .execute_batch(&format!(
+            "BEGIN;
+             INSERT INTO budgets (name, start_date, end_date, expected_income_centavos)
+             VALUES ('All', '2026-12-01', '2026-12-31', 1);
+             WITH RECURSIVE numbers (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM numbers WHERE n < {DELETED_LOANS})
+             INSERT INTO loans (id, kind, name, amount_centavos, payment_count, paid_before_count,
+                                next_due_date, payment_interval)
+             SELECT n, 'installment', 'Loan ' || n, 100, {PAYMENTS_OF_EACH}, 0, '2026-01-01', 'daily' FROM numbers;
+             INSERT INTO planned_loans (budget_id, loan_id, amount_centavos) SELECT 1, id, 100 FROM loans;
+             WITH RECURSIVE numbers (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM numbers WHERE n < {PAYMENTS_OF_EACH})
+             INSERT INTO entries (entry_type, loan_id, account_id, amount_centavos, occurred_at)
+             SELECT 'payment', id, {ACCOUNT_ID}, 100, '2026-12-05T09:00' FROM loans, numbers;
+             COMMIT;"
+        ))
+        .unwrap();
+}
+
+/// Deletes the loan that was added first.
+fn delete_loan(app: &TestApp, number: u64) {
+    app.delete_loan(&json!(number + 1)).unwrap();
+}
+
 /// Runs in the second process until that is killed. Does nothing in a normal test run.
 #[test]
 fn make_changes_until_stopped() {
@@ -266,11 +347,29 @@ fn make_changes_until_stopped() {
             app.create_budget(budget_input_for(0)).unwrap();
             edit_budget
         }
-        _ => {
+        changes => {
             for account_id in [ACCOUNT_ID, OTHER_ACCOUNT_ID] {
                 insert_income(folder, account_id, START_CENTAVOS);
             }
-            make_change
+            match changes {
+                "loans" => add_loan,
+                "payments" => {
+                    app.create_loan(installment_input(
+                        json!({ "amount": "1", "paymentCount": "3650" }),
+                    ))
+                    .unwrap();
+                    add_payment
+                }
+                "editedLoan" => {
+                    app.create_loan(loan_input_for(0)).unwrap();
+                    edit_loan
+                }
+                "deletedLoans" => {
+                    insert_loans_to_delete(folder);
+                    delete_loan
+                }
+                _ => make_change,
+            }
         }
     };
     let mut finished_changes = 0;
@@ -472,5 +571,124 @@ fn an_edited_budget_is_fully_new_or_fully_old_when_the_app_is_stopped() {
 
         // The app must also still work
         app.delete_budget(&budgets[0]["id"]).unwrap();
+    }
+}
+
+/// 006 FR-039
+#[test]
+fn a_loan_and_its_change_of_a_balance_are_both_there_or_not_when_the_app_is_stopped() {
+    for round in 0..ROUNDS {
+        let folder = TempDir::new().unwrap();
+        let finished = make_changes_and_stop(folder.path(), running_time(round), Changes::Loans);
+
+        let app = TestApp::open(folder.path());
+        let count = app.get_overview(1)["loans"].as_array().unwrap().len() as u64;
+
+        println!("stopped after {finished} new loans");
+        assert!([finished, finished + 1].contains(&count));
+        let borrowed = i64::try_from(count.div_ceil(2)).unwrap() * 100;
+        let lent = i64::try_from(count / 2).unwrap() * 100;
+        assert_eq!(
+            [ACCOUNT_ID, OTHER_ACCOUNT_ID].map(|id| app.read_account_balance(id)),
+            [START_CENTAVOS + borrowed, START_CENTAVOS - lent]
+        );
+
+        // The app must also still work
+        app.create_loan(borrowed_input(json!({}))).unwrap();
+    }
+}
+
+/// 006 FR-039
+#[test]
+fn a_payment_and_its_change_of_a_balance_are_both_there_or_not_when_the_app_is_stopped() {
+    for round in 0..ROUNDS {
+        let folder = TempDir::new().unwrap();
+        let finished = make_changes_and_stop(folder.path(), running_time(round), Changes::Payments);
+
+        let app = TestApp::open(folder.path());
+        let paid_count = app.find_loan(&json!(1))["paidCount"].as_u64().unwrap();
+
+        println!("stopped after {finished} payments");
+        assert!([finished, finished + 1].contains(&paid_count));
+        assert_eq!(
+            app.read_account_balance(ACCOUNT_ID),
+            START_CENTAVOS - i64::try_from(paid_count).unwrap() * 100
+        );
+
+        // The app must also still work
+        app.pay(&json!(1), ACCOUNT_ID, "").unwrap();
+    }
+}
+
+/// 006 FR-039
+#[test]
+fn an_edited_loan_and_its_balances_are_fully_new_or_fully_old_when_the_app_is_stopped() {
+    for round in 0..ROUNDS {
+        let folder = TempDir::new().unwrap();
+        let finished =
+            make_changes_and_stop(folder.path(), running_time(round), Changes::EditedLoan);
+
+        let app = TestApp::open(folder.path());
+        let loan = app.find_loan(&json!(1));
+        let is_version = |version: &u64| loan["name"] == format!("Version {version}");
+        let version = [finished, finished + 1]
+            .into_iter()
+            .find(is_version)
+            .unwrap();
+
+        println!("stopped after {finished} edits");
+        let (account_id, centavos, changed_balance) = expected_loan(version);
+        assert_eq!(loan["accountId"], account_id);
+        assert_eq!(loan["amountCentavos"], centavos);
+        assert_eq!(loan["changedBalance"], changed_balance);
+        for id in [ACCOUNT_ID, OTHER_ACCOUNT_ID] {
+            let borrowed = if changed_balance && id == account_id {
+                centavos
+            } else {
+                0
+            };
+            assert_eq!(app.read_account_balance(id), START_CENTAVOS + borrowed);
+        }
+
+        // The app must also still work
+        app.update_loan(&json!(1), borrowed_input(json!({})))
+            .unwrap();
+    }
+}
+
+/// 006 FR-038 and FR-039
+#[test]
+fn a_deleted_loan_is_gone_with_everything_or_fully_there_when_the_app_is_stopped() {
+    for round in 0..ROUNDS {
+        let folder = TempDir::new().unwrap();
+        // Each deletion is a small change, so there are always loans left after these times
+        let finished =
+            make_changes_and_stop(folder.path(), running_time(round), Changes::DeletedLoans);
+
+        let app = TestApp::open(folder.path());
+        let overview = app.get_overview(1);
+        let loans = overview["loans"].as_array().unwrap();
+        let deleted = DELETED_LOANS - loans.len() as i64;
+
+        println!("stopped after {finished} deleted loans");
+        let finished = i64::try_from(finished).unwrap();
+        assert!([finished, finished + 1].contains(&deleted));
+        assert!(loans.iter().all(|loan| loan["status"] == "paid"));
+        let paid_centavos = loans.len() as i64 * PAYMENTS_OF_EACH * 100;
+        assert_eq!(
+            app.read_account_balance(ACCOUNT_ID),
+            START_CENTAVOS - paid_centavos
+        );
+        let planned = overview["budgets"][0]["plannedExpenses"]
+            .as_array()
+            .unwrap();
+        assert_eq!(planned.len() as i64, DELETED_LOANS);
+        for planned in planned {
+            let id: i64 = planned["category"].as_str().unwrap()[5..].parse().unwrap();
+            let is_deleted = id <= deleted;
+            assert_eq!(planned["isLoanDeleted"], is_deleted);
+            let suffix = if is_deleted { " (deleted)" } else { "" };
+            assert_eq!(planned["label"], format!("Loan {id}{suffix}"));
+        }
     }
 }

@@ -1,4 +1,5 @@
 import { type Ref, useRef, useState } from "react";
+import { AccountField, findOnlyAccountId, keepExisting } from "../accounts/AccountField";
 import type {
   Account,
   Categories,
@@ -15,7 +16,7 @@ import { Form } from "../components/Form";
 import { SelectField } from "../components/SelectField";
 import { TextField } from "../components/TextField";
 import { type FormHandle, useForm } from "../components/use-form";
-import { formatAmount, formatPesos } from "../format/peso";
+import { formatAmount } from "../format/peso";
 import { TYPE_LABELS } from "./describe-entry";
 
 /** The values this form keeps. The date and time stay in their own field until saving. */
@@ -59,11 +60,8 @@ export function EntryForm({ categories, accounts, entry, onSave, onCancel, ref }
   const isTransfer = values.entryType === "transfer";
   const canTransfer = accounts.length >= 2;
 
-  // Another window can delete a chosen account while the form is open
-  const keepExisting = (chosen: number | null) =>
-    accounts.some(({ id }) => id === chosen) ? chosen : null;
-  const accountId = keepExisting(values.accountId);
-  const toAccountId = keepExisting(values.toAccountId);
+  const accountId = keepExisting(accounts, values.accountId);
+  const toAccountId = keepExisting(accounts, values.toAccountId);
 
   const form = useForm<EntryInput>({
     startInput,
@@ -109,8 +107,6 @@ export function EntryForm({ categories, accounts, entry, onSave, onCancel, ref }
       form.clearFieldMessages("balance", ...(accountId === null ? [] : ["account" as const]));
     }
   }
-
-  const accountOptions = accounts.map(describeAccountOption);
 
   return (
     <Form
@@ -164,26 +160,22 @@ export function EntryForm({ categories, accounts, entry, onSave, onCancel, ref }
           error={fieldMessages.category}
         />
       )}
-      <SelectField
+      <AccountField
         label={isTransfer ? "From" : "Account"}
-        placeholder="Choose an account"
-        required
-        options={accountOptions}
-        value={writeAccountKey(accountId)}
-        onChange={(key) => {
-          changeValues("account", { accountId: readAccountKey(key) });
+        accounts={accounts}
+        accountId={accountId}
+        onChange={(chosen) => {
+          changeValues("account", { accountId: chosen });
           form.clearFieldMessages("balance");
         }}
         error={emptyMessage ?? fieldMessages.account}
       />
       {isTransfer && (
-        <SelectField
+        <AccountField
           label="To"
-          placeholder="Choose an account"
-          required
-          options={accountOptions}
-          value={writeAccountKey(toAccountId)}
-          onChange={(key) => changeValues("toAccount", { toAccountId: readAccountKey(key) })}
+          accounts={accounts}
+          accountId={toAccountId}
+          onChange={(chosen) => changeValues("toAccount", { toAccountId: chosen })}
           error={fieldMessages.toAccount}
         />
       )}
@@ -208,24 +200,6 @@ export function EntryForm({ categories, accounts, entry, onSave, onCancel, ref }
       />
     </Form>
   );
-}
-
-/** With one account there is nothing to choose, so a new entry starts with it. */
-function findOnlyAccountId(accounts: Account[]): number | null {
-  return accounts.length === 1 ? (accounts[0]?.id ?? null) : null;
-}
-
-function describeAccountOption({ id, name, balanceCentavos }: Account) {
-  return { key: String(id), label: `${name} (${formatPesos(balanceCentavos)})` };
-}
-
-/** The options of a field are known by text, and accounts by number. */
-function writeAccountKey(id: number | null): string | null {
-  return id === null ? null : String(id);
-}
-
-function readAccountKey(key: string | null): number | null {
-  return key === null ? null : Number(key);
 }
 
 /** What the form shows for a saved entry. */

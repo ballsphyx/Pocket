@@ -1,5 +1,5 @@
 import type { RefObject } from "react";
-import type { Categories, EditableEntry, Entry } from "../api/types";
+import type { Categories, DeletableEntry, EditableEntry } from "../api/types";
 import { Button } from "../components/Button";
 import { EntryList } from "./EntryList";
 import { OverviewSection } from "./OverviewSection";
@@ -16,7 +16,7 @@ interface IncomeExpensePageProps {
   /** Opens the page where accounts can be added. */
   onGoToAccounts: () => void;
   onEdit: (entry: EditableEntry) => void;
-  onDelete: (entry: Entry) => void;
+  onDelete: (entry: DeletableEntry) => void;
 }
 
 /** Every entry, newest first, with everything that can be done with them. */
@@ -54,12 +54,13 @@ export function IncomeExpensePage({
         section={section}
         onTryAgain={onTryAgain}
       >
-        {({ accounts, entries, hasMore }) =>
+        {({ accounts, loans, entries, hasMore }) =>
           categories && (
             <EntryList
               entries={entries}
               categories={categories}
               accounts={accounts}
+              loans={loans}
               emptyMessage={
                 accounts.length === 0
                   ? "You need an account before you can log an entry."

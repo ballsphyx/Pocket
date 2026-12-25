@@ -103,8 +103,10 @@ Rationale: quiet icons let the user's names and amounts stand out, and the toolt
   a transfer between accounts, it MUST show the amount in the normal text color, and both accounts. When it is
   about an account, it MUST show the account's name. When it is about a balance adjustment, it MUST show the
   difference with a plus or minus sign in the normal text color, and the account. When it is about a budget, it
-  MUST show the budget's name.
-- It MUST float over the page without moving it or blocking what is behind it. It MUST disappear
+  MUST show the budget's name. When it is about a loan, it MUST show only the loan's name and, as long as the
+  loan exists, an icon button with a ">" that opens the loan's details.
+- It MUST float over the page without moving it or blocking what is behind it, except for the button of a
+  notification about a loan. It MUST disappear
   on its own after 5 seconds, or when the next one replaces it. Clicking MUST NOT close it.
 - Screen readers MUST announce it, and it MUST NOT take focus.
 - Errors MUST stay beside what they are about until they are dealt with, and MUST NOT disappear like a

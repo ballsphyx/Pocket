@@ -1,22 +1,27 @@
 # Pocket
 
-A desktop app for logging your income, expenses, and transfers between accounts in Philippine pesos. It
+A desktop app for logging your income, expenses, transfers between accounts, and loans in Philippine pesos. It
 keeps everything on your own computer.
 
 Pocket opens on a home page with your Total Balance, the balances of your first 4 accounts, and the 10
-entries, transfers, and balance adjustments you added last. With a budget for today, it also shows how that is
-going. Press the card of an account to go to it. The navigation bar on the left opens the other pages:
+entries, transfers, balance adjustments, and loan payments you added last. With a budget for today, it also shows how that is
+going, and with loans, the next payments that are due. Press the card of an account to go to it. The navigation bar on the
+left opens the other pages:
 
 - **Accounts**: add an account for your cash, each e-wallet, and each bank account. You need one before you
   can log anything. If you lost track, edit the account and enter the balance it really has. Pocket records the
-  difference as a balance adjustment. An account can be deleted once no entry, transfer, or balance adjustment
-  uses it.
+  difference as a balance adjustment. An account can be deleted once no entry, transfer, balance adjustment, loan,
+  or loan payment uses it.
 - **Income/Expense**: log, edit, and delete income and expenses, each in one account. With two accounts or
   more, you can also log a transfer from one to another, which does not change your Total Balance. Balance
   adjustments are listed here too. Deleting one undoes it.
 - **Budget**: plan what you want to spend in each category from one date to another, such as a month from today, and
   compare it with the income and expenses you log on those days. You can edit and delete a budget, or copy it to
   the time right after it. A budget never changes your entries or balances.
+- **Loans**: keep track of what you pay in installments, what you borrowed, and what you lent. Each loan shows
+  what is left and when the next payment is due, and opens to every due date and payment. Money that you borrow
+  or lend today, and every payment, changes the balance of the account that you choose. What you owe can be
+  planned in a budget, and payments due on its days are filled in for you.
 
 The Pocket name at the top of the bar takes you back home, and the button beside it collapses the bar to
 icons. In a narrow window, the button is in the upper right corner, and the bar covers the whole window.
@@ -87,7 +92,7 @@ contain the test driver.
 | Folder | Contents |
 |---|---|
 | `src/` | The React pages. They show data and collect input, and leave every rule to Rust |
-| `src-tauri/src/` | The rules for accounts, entries, transfers, balance adjustments, and budgets, the database, and the commands that the pages call |
+| `src-tauri/src/` | The rules for accounts, entries, transfers, balance adjustments, budgets, and loans, the database, and the commands that the pages call |
 | `src-tauri/tests/` | Rust tests that call the commands |
 | `tests/e2e/` | End-to-end tests |
 | `tests/fixtures/` | Examples that keep the Rust and TypeScript types the same |

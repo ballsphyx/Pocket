@@ -1,21 +1,19 @@
-import type { Budget, Categories } from "../api/types";
+import type { Budget } from "../api/types";
 import { Button } from "../components/Button";
 import { Panel } from "../components/Panel";
 import { BudgetTime } from "./BudgetTime";
 import { BudgetTotals } from "./BudgetTotals";
 import { CategoryProgress } from "./CategoryProgress";
-import { findExpenseLabel } from "./describe-budget";
 
 interface BudgetOverviewProps {
   /** In the order given by Rust, where current ones come first. */
   budgets: Budget[];
-  categories: Categories;
   /** Opens the page with all budgets, where they can be changed. */
   onGoToBudgets: () => void;
 }
 
 /** How the current budget that ends first is going, or where to add one. Nothing can be changed here. */
-export function BudgetOverview({ budgets, categories, onGoToBudgets }: BudgetOverviewProps) {
+export function BudgetOverview({ budgets, onGoToBudgets }: BudgetOverviewProps) {
   const [first] = budgets;
 
   if (first?.status !== "current") {
@@ -49,11 +47,7 @@ export function BudgetOverview({ budgets, categories, onGoToBudgets }: BudgetOve
         <BudgetTotals budget={first} />
         <ul className="flex flex-col gap-3">
           {mostUsed.map((planned) => (
-            <CategoryProgress
-              key={planned.category}
-              label={findExpenseLabel(categories, planned.category)}
-              planned={planned}
-            />
+            <CategoryProgress key={planned.category} planned={planned} />
           ))}
         </ul>
       </div>

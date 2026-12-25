@@ -7,31 +7,67 @@
   "status": "current",
   "daysLeft": 13,
   "expectedIncomeCentavos": 2000000,
-  "plannedCentavos": 800000,
+  "plannedCentavos": 1000000,
   "receivedCentavos": 1500000,
-  "spentCentavos": 730000,
+  "spentCentavos": 880000,
   "notPlannedCentavos": 30000,
-  "remainingCentavos": 1270000,
+  "remainingCentavos": 1120000,
   "plannedExpenses": [
     {
       "category": "food",
+      "label": "Food",
+      "isLoanDeleted": false,
       "plannedCentavos": 600000,
       "spentCentavos": 650000,
       "leftCentavos": -50000
     },
     {
       "category": "transport",
+      "label": "Transport",
+      "isLoanDeleted": false,
       "plannedCentavos": 200000,
       "spentCentavos": 50000,
       "leftCentavos": 150000
+    },
+    {
+      "category": "loan-2",
+      "label": "Ana's debt (deleted)",
+      "isLoanDeleted": true,
+      "plannedCentavos": 50000,
+      "spentCentavos": 0,
+      "leftCentavos": 50000
+    },
+    {
+      "category": "loan-3",
+      "label": "Home Credit",
+      "isLoanDeleted": false,
+      "plannedCentavos": 150000,
+      "spentCentavos": 150000,
+      "leftCentavos": 0
     }
   ],
   "mostUsedCategories": [
     "food",
-    "transport"
+    "loan-3",
+    "transport",
+    "loan-2"
   ],
   "nextRange": {
     "startDate": "2027-01-06",
     "endDate": "2027-01-22"
-  }
+  },
+  "nextDueLoans": [
+    {
+      "category": "loan-3",
+      "label": "Home Credit",
+      "dueCentavos": 150000
+    }
+  ],
+  "dueNotPlanned": [
+    {
+      "category": "loan-5",
+      "label": "Phone",
+      "dueCentavos": 20000
+    }
+  ]
 }

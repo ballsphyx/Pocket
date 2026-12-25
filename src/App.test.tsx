@@ -4,12 +4,26 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { mockCommands } from "./api/mock-commands";
-import type { Account, Budget, Entry, IncomeOrExpense, Transfer } from "./api/types";
+import type {
+  Account,
+  Budget,
+  Entry,
+  IncomeOrExpense,
+  Loan,
+  LoanEntry,
+  Transfer,
+} from "./api/types";
 import {
   ADJUSTMENT,
+  ANA,
+  BEN,
   DECEMBER,
   EMPTY_OVERVIEW,
   GCASH,
+  HOME_CREDIT,
+  HOME_CREDIT_DETAILS,
+  HOME_CREDIT_DUE,
+  LOAN_PAYMENT,
   pressEscape,
   setWindowWidth,
   WALLET,
@@ -24,6 +38,7 @@ const lunch: IncomeOrExpense = {
   category: "food",
   accountId: 1,
   toAccountId: null,
+  loanId: null,
   note: "Lunch",
   occurredAt: "2026-12-23T18:30",
 };
@@ -56,6 +71,10 @@ async function openAccounts() {
 
 async function openBudgets() {
   await userEvent.click(screen.getByRole("button", { name: "Budget" }));
+}
+
+async function openLoans() {
+  await userEvent.click(screen.getByRole("button", { name: "Loans" }));
 }
 
 async function openHome() {
@@ -104,7 +123,7 @@ describe("App", () => {
       await openIncomeExpense();
       await screen.findByText("Lunch");
 
-      expect(getOverview).toHaveBeenCalledExactlyOnceWith({ limit: 100 });
+      expect(getOverview).toHaveBeenCalledExactlyOnceWith({ limit: 100, loanId: null });
     });
 
     it("invites the user to log a first entry when there are none", async () => {
@@ -178,9 +197,9 @@ describe("App", () => {
       await openIncomeExpense();
 
       await userEvent.click(await screen.findByRole("button", { name: "Show more" }));
-      await vi.waitFor(() => expect(getOverview).toHaveBeenLastCalledWith({ limit: 200 }));
+      await vi.waitFor(() => expect(getOverview).toHaveBeenLastCalledWith({ limit: 200, loanId: null }));
       await userEvent.click(screen.getByRole("button", { name: "Show more" }));
-      await vi.waitFor(() => expect(getOverview).toHaveBeenLastCalledWith({ limit: 300 }));
+      await vi.waitFor(() => expect(getOverview).toHaveBeenLastCalledWith({ limit: 300, loanId: null }));
 
       await vi.waitFor(() =>
         expect(screen.queryByRole("button", { name: "Show more" })).not.toBeInTheDocument(),
@@ -198,7 +217,7 @@ describe("App", () => {
       await logExpense("5");
 
       await vi.waitFor(() => expect(getOverview).toHaveBeenCalledTimes(3));
-      expect(getOverview).toHaveBeenLastCalledWith({ limit: 200 });
+      expect(getOverview).toHaveBeenLastCalledWith({ limit: 200, loanId: null });
     });
   });
 
@@ -514,6 +533,7 @@ describe("App", () => {
       category: "salary",
       accountId: 1,
       toAccountId: null,
+      loanId: null,
       note: "December pay",
       occurredAt: "2025-12-01T09:05",
     };
@@ -1047,6 +1067,7 @@ describe("App", () => {
       category: null,
       accountId: 2,
       toAccountId: 1,
+      loanId: null,
       note: null,
       occurredAt: "2026-12-23T18:30",
     };
@@ -1352,8 +1373,11 @@ describe("App", () => {
       await openIncomeExpense();
       expect(entriesSection().getByRole("listitem")).toHaveTextContent("Maya");
       await openHome();
-      for (const item of screen.getAllByRole("listitem")) {
-        expect(item).toHaveTextContent("Maya");
+      for (const list of [
+        screen.getByRole("list", { name: "Accounts" }),
+        screen.getByRole("region", { name: "Recently added" }),
+      ]) {
+        expect(within(list).getByRole("listitem")).toHaveTextContent("Maya");
       }
     });
 
@@ -1897,6 +1921,687 @@ describe("App", () => {
 
         expect(form.getByText(/^Dec 24, 2026 – Jan 23, 2027/)).toBeVisible();
         expect(getOverview).toHaveBeenCalledTimes(1);
+      });
+    });
+  });
+
+  describe("loans", () => {
+    function overviewWith(
+      loans: Loan[],
+      { accounts = [WALLET], entries = [] }: { accounts?: Account[]; entries?: Entry[] } = {},
+    ) {
+      const balanceCentavos = accounts.reduce((sum, account) => sum + account.balanceCentavos, 0);
+      return { ...overviewOf(entries, false, balanceCentavos), accounts, loans };
+    }
+
+    const isClosed = () =>
+      vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    async function openLoanForm() {
+      await userEvent.click(await screen.findByRole("button", { name: "Add loan" }));
+      return within(await screen.findByRole("dialog", { name: "New loan" }));
+    }
+
+    async function openPaymentForm({ name }: Loan, title = "Record payment") {
+      await userEvent.click(
+        await screen.findByRole("button", { name: new RegExp(`^${title}, ${name}`) }),
+      );
+      return within(await screen.findByRole("dialog", { name: title }));
+    }
+
+    async function addInstallmentLoan() {
+      const form = await openLoanForm();
+      await userEvent.type(form.getByRole("textbox", { name: "Store or lender" }), "Home Credit");
+      await userEvent.type(form.getByRole("textbox", { name: "Bill" }), "1500");
+      await userEvent.type(form.getByRole("textbox", { name: "Total payments" }), "12");
+      await userEvent.type(form.getByLabelText(/^Next payment due/), "2027-01-15");
+      await userEvent.click(form.getByRole("button", { name: "Save loan" }));
+      return form;
+    }
+
+    it("have a page with a name for screen readers, and focus at its start", async () => {
+      mockCommands();
+      render(<App />);
+
+      await openLoans();
+
+      expect(screen.getByRole("main", { name: "Loans" })).toHaveFocus();
+      expect(screen.getByRole("button", { name: "Loans" })).toHaveAttribute("aria-current", "page");
+    });
+
+    it("are saved, confirmed with only their name, and listed", async () => {
+      const createLoan = vi.fn(() => HOME_CREDIT);
+      const getOverview = vi
+        .fn()
+        .mockReturnValueOnce(overviewWith([]))
+        .mockReturnValueOnce(overviewWith([HOME_CREDIT]));
+      mockCommands({ get_overview: getOverview, create_loan: createLoan });
+      render(<App />);
+      await openLoans();
+
+      await addInstallmentLoan();
+
+      await isClosed();
+      expect(createLoan).toHaveBeenCalledExactlyOnceWith({
+        input: {
+          kind: "installment",
+          name: "Home Credit",
+          amount: "1,500",
+          accountId: null,
+          date: "",
+          isScheduled: false,
+          paymentCount: "12",
+          interval: "monthly",
+          paidBeforeCount: "0",
+          nextDueDate: "2027-01-15",
+          openedOn: "2026-12-24",
+        },
+      });
+      expect(screen.getByRole("status")).toHaveTextContent(/^Successfully added Home Credit$/);
+      expect(screen.getByRole("heading", { level: 3, name: "Home Credit" })).toBeVisible();
+      expect(screen.getByRole("button", { name: "Add loan" })).toHaveFocus();
+    });
+
+    it("keep every value in the form when they are refused", async () => {
+      mockCommands({
+        create_loan: () =>
+          Promise.reject({
+            kind: "validation",
+            fields: [{ field: "paymentCount", message: "Enter a whole number." }],
+          }),
+      });
+      render(<App />);
+      await openLoans();
+
+      const form = await addInstallmentLoan();
+
+      expect(await form.findByRole("alert")).toHaveTextContent("Enter a whole number.");
+      expect(form.getByRole("textbox", { name: "Total payments" })).toHaveFocus();
+      expect(form.getByRole("textbox", { name: "Total payments" })).toHaveValue("12");
+      expect(form.getByRole("textbox", { name: "Store or lender" })).toHaveValue("Home Credit");
+      expect(form.getByRole("textbox", { name: "Bill" })).toHaveValue("1,500");
+      expect(form.getByLabelText(/^Next payment due/)).toHaveValue("2027-01-15");
+      expect(screen.queryByText(/Successfully/)).not.toBeInTheDocument();
+    });
+
+    it("that are due are added to a budget, which then points out nothing", async () => {
+      const pointedOut: Budget = { ...DECEMBER, dueNotPlanned: [HOME_CREDIT_DUE] };
+      const updated: Budget = {
+        ...DECEMBER,
+        plannedExpenses: [
+          ...DECEMBER.plannedExpenses,
+          {
+            category: "loan-3",
+            label: "Home Credit",
+            isLoanDeleted: false,
+            plannedCentavos: 150_000,
+            spentCentavos: 0,
+            leftCentavos: 150_000,
+          },
+        ],
+      };
+      const updateBudget = vi.fn((_: Record<string, unknown>) => updated);
+      const getOverview = vi
+        .fn()
+        .mockReturnValueOnce({ ...overviewWith([HOME_CREDIT]), budgets: [pointedOut] })
+        .mockReturnValueOnce({ ...overviewWith([HOME_CREDIT]), budgets: [updated] });
+      mockCommands({ get_overview: getOverview, update_budget: updateBudget });
+      render(<App />);
+      await openBudgets();
+
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Add to this budget, December" }),
+      );
+      const form = within(screen.getByRole("dialog", { name: "Edit budget" }));
+      expect(form.getByRole("group", { name: "Planned expense 3" })).toBeVisible();
+      await userEvent.click(form.getByRole("button", { name: "Save changes" }));
+
+      await isClosed();
+      expect(updateBudget.mock.lastCall?.[0]).toMatchObject({
+        id: DECEMBER.id,
+        input: {
+          plannedExpenses: [
+            { category: "food" },
+            { category: "transport" },
+            { category: "loan-3", amount: "1,500.00" },
+          ],
+        },
+      });
+      expect(screen.queryByText("Due and not planned:")).not.toBeInTheDocument();
+      expect(screen.getByText("Home Credit")).toBeVisible();
+      expect(screen.getByRole("region", { name: "Budgets" })).toHaveFocus();
+    });
+
+    it.each([
+      ["See all loans", [HOME_CREDIT]],
+      ["Go to Loans", []],
+    ])("open from the home page with %s, with focus on their page", async (name, loans) => {
+      mockCommands({ get_overview: () => overviewWith(loans) });
+      render(<App />);
+
+      await userEvent.click(await screen.findByRole("button", { name }));
+
+      expect(screen.getByRole("main", { name: "Loans" })).toHaveFocus();
+      expect(screen.getByRole("button", { name: "Add loan" })).toBeVisible();
+    });
+
+    it.each(["Budget", "Home"])("change the %s page when they are paid", async (pageName) => {
+      const paidFor: Budget = { ...DECEMBER, spentCentavos: 870_000, remainingCentavos: 1_130_000 };
+      const getOverview = vi
+        .fn()
+        .mockReturnValueOnce({ ...overviewWith([HOME_CREDIT]), budgets: [DECEMBER] })
+        .mockReturnValueOnce({ ...overviewWith([HOME_CREDIT]), budgets: [paidFor] });
+      mockCommands({ get_overview: getOverview, create_payment: () => LOAN_PAYMENT });
+      render(<App />);
+      await openLoans();
+      const form = await openPaymentForm(HOME_CREDIT);
+      await userEvent.click(form.getByRole("button", { name: "Save payment" }));
+      await isClosed();
+
+      await (pageName === "Home" ? openHome() : openBudgets());
+
+      expect(screen.getByText("₱11,300.00")).toBeVisible();
+      expect(screen.getByText("₱8,700.00 of ₱20,000.00 spent")).toBeVisible();
+    });
+
+    it("are paid, which every page shows", async () => {
+      const paid: Loan = {
+        ...HOME_CREDIT,
+        paidCount: 4,
+        paidCentavos: 600_000,
+        leftCentavos: 1_200_000,
+        nextDueDate: "2027-02-15",
+      };
+      const createPayment = vi.fn(() => LOAN_PAYMENT);
+      const getOverview = vi
+        .fn()
+        .mockReturnValueOnce(overviewWith([HOME_CREDIT]))
+        .mockReturnValueOnce(
+          overviewWith([paid], {
+            accounts: [{ ...WALLET, balanceCentavos: 5_000 }],
+            entries: [LOAN_PAYMENT],
+          }),
+        );
+      mockCommands({ get_overview: getOverview, create_payment: createPayment });
+      render(<App />);
+      await openLoans();
+      const form = await openPaymentForm(HOME_CREDIT);
+
+      await userEvent.click(form.getByRole("button", { name: "Save payment" }));
+
+      await isClosed();
+      expect(createPayment).toHaveBeenCalledExactlyOnceWith({
+        loanId: HOME_CREDIT.id,
+        input: {
+          amount: "",
+          accountId: WALLET.id,
+          date: "2026-12-24",
+          shownLeftCentavos: 1_350_000,
+        },
+      });
+      expect(screen.getByRole("status")).toHaveTextContent(/^Successfully recorded Home Credit$/);
+      expect(screen.getByText("4/12 paid")).toBeVisible();
+      expect(screen.getByText("Due Feb 15, 2027")).toBeVisible();
+      expect(screen.getByRole("button", { name: /^Record payment, Home Credit/ })).toHaveFocus();
+      await openIncomeExpense();
+      expect(screen.getByRole("listitem")).toHaveTextContent("Home Credit");
+      await openAccounts();
+      expect(screen.getByText("₱50.00")).toBeVisible();
+      await openHome();
+      expect(screen.getAllByText("₱50.00")[0]).toBeVisible();
+    });
+
+    it("are borrowed, lent, and paid back, which every page shows", async () => {
+      const lending: LoanEntry = {
+        ...LOAN_PAYMENT,
+        entryType: "lending",
+        amountCentavos: 50_000,
+        accountId: GCASH.id,
+        loanId: BEN.id,
+      };
+      const accounts = [WALLET, GCASH];
+      const createLoan = vi.fn().mockReturnValueOnce(ANA).mockReturnValueOnce(BEN);
+      const createPayment = vi.fn(() => ({ ...lending, entryType: "repayment" }));
+      const getOverview = vi
+        .fn()
+        .mockReturnValueOnce(overviewWith([], { accounts }))
+        .mockReturnValueOnce(overviewWith([ANA], { accounts }))
+        .mockReturnValueOnce(
+          overviewWith([BEN, ANA], {
+            accounts: [WALLET, { ...GCASH, balanceCentavos: 40_000 }],
+            entries: [lending],
+          }),
+        )
+        .mockReturnValueOnce(
+          overviewWith([{ ...BEN, paidCentavos: 20_000, leftCentavos: 30_000 }, ANA], {
+            accounts: [WALLET, { ...GCASH, balanceCentavos: 60_000 }],
+          }),
+        );
+      mockCommands({
+        get_overview: getOverview,
+        create_loan: createLoan,
+        create_payment: createPayment,
+      });
+      render(<App />);
+      await openLoans();
+
+      let form = await openLoanForm();
+      await userEvent.click(form.getByRole("radio", { name: "Personal loan" }));
+      await userEvent.type(form.getByRole("textbox", { name: "Amount" }), "3000");
+      await userEvent.type(form.getByRole("textbox", { name: "Who from" }), "Ana");
+      await userEvent.selectOptions(form.getByRole("combobox"), "GCash (₱900.00)");
+      await userEvent.click(form.getByRole("button", { name: "Save loan" }));
+      await isClosed();
+      expect(createLoan).toHaveBeenLastCalledWith({
+        input: expect.objectContaining({ kind: "borrowed", name: "Ana", accountId: GCASH.id }),
+      });
+
+      form = await openLoanForm();
+      await userEvent.click(form.getByRole("radio", { name: "Personal loan" }));
+      await userEvent.click(form.getByRole("radio", { name: "I lent" }));
+      await userEvent.click(form.getByRole("button", { name: "Save loan" }));
+      await isClosed();
+      expect(createLoan).toHaveBeenLastCalledWith({
+        input: expect.objectContaining({ kind: "lent" }),
+      });
+      await openIncomeExpense();
+      expect(screen.getByRole("listitem")).toHaveTextContent(/Lent.*Ben|Ben.*Lent/);
+
+      await openLoans();
+      form = await openPaymentForm(BEN, "Record money received");
+      await userEvent.type(form.getByRole("textbox", { name: "Amount" }), "200");
+      await userEvent.click(form.getByRole("button", { name: "Save payment" }));
+      await isClosed();
+      expect(createPayment).toHaveBeenCalledExactlyOnceWith({
+        loanId: BEN.id,
+        input: expect.objectContaining({ amount: "200", shownLeftCentavos: 50_000 }),
+      });
+      expect(screen.getByText("₱200.00 of ₱500.00 paid")).toBeVisible();
+      await openAccounts();
+      expect(screen.getByText("₱600.00")).toBeVisible();
+    });
+
+    describe("in their details", () => {
+      const withDetails = (loanId: unknown) => ({
+        ...overviewWith([HOME_CREDIT, ANA]),
+        openLoan: loanId === HOME_CREDIT.id ? HOME_CREDIT_DETAILS : null,
+      });
+      const readLoans = ({ loanId }: Record<string, unknown>) => withDetails(loanId);
+      const openButton = (name = "Home Credit") =>
+        screen.findByRole("button", { name: `${name}, open loan` });
+      const details = () => screen.queryByRole("region", { name: "Home Credit" });
+      const list = () => screen.queryByRole("region", { name: "Loans" });
+
+      async function openDetails() {
+        await openLoans();
+        await userEvent.click(await openButton());
+        await vi.waitFor(() => expect(details()).toBeInTheDocument());
+      }
+
+      it("are opened with focus on them, and left with focus on the same loan", async () => {
+        mockCommands({ get_overview: readLoans });
+        render(<App />);
+
+        await openDetails();
+        expect(details()).toHaveFocus();
+        expect(list()).not.toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole("button", { name: "Back to loans" }));
+        expect(details()).not.toBeInTheDocument();
+        expect(await openButton()).toHaveFocus();
+      });
+
+      it.each(["Loans", "Budget"])("are closed by %s in the navigation bar", async (name) => {
+        mockCommands({ get_overview: readLoans });
+        render(<App />);
+        await openDetails();
+
+        await userEvent.click(screen.getByRole("button", { name }));
+        if (name === "Loans") {
+          expect(screen.getByRole("button", { name })).toHaveFocus();
+        } else {
+          await openLoans();
+        }
+
+        expect(details()).not.toBeInTheDocument();
+        expect(list()).toBeVisible();
+      });
+
+      it("are updated by a payment, and then have its button again", async () => {
+        let isPaid = false;
+        mockCommands({
+          get_overview: ({ loanId }) => ({
+            ...withDetails(loanId),
+            openLoan: loanId
+              ? { ...HOME_CREDIT_DETAILS, loan: isPaid ? HOME_CREDIT_DETAILS.loan : HOME_CREDIT }
+              : null,
+          }),
+          create_payment: () => {
+            isPaid = true;
+            return LOAN_PAYMENT;
+          },
+        });
+        render(<App />);
+        await openDetails();
+        expect(screen.getByText("₱13,500.00 left")).toBeVisible();
+
+        const form = await openPaymentForm(HOME_CREDIT);
+        await userEvent.click(form.getByRole("button", { name: "Save payment" }));
+
+        await isClosed();
+        expect(screen.getByText("₱12,000.00 left")).toBeVisible();
+        expect(screen.getByRole("button", { name: /^Record payment/ })).toHaveFocus();
+      });
+
+      it("give way to the list, which gets focus, when the loan is gone", async () => {
+        let isGone = false;
+        mockCommands({
+          get_overview: ({ loanId }) => (isGone ? overviewWith([ANA]) : withDetails(loanId)),
+          create_payment: () => {
+            isGone = true;
+            return Promise.reject({ kind: "notFound", message: "This loan no longer exists." });
+          },
+        });
+        render(<App />);
+        await openDetails();
+        const form = await openPaymentForm(HOME_CREDIT);
+
+        await userEvent.click(form.getByRole("button", { name: "Save payment" }));
+        await form.findByRole("alert");
+        await userEvent.click(form.getByRole("button", { name: "Cancel" }));
+
+        expect(details()).not.toBeInTheDocument();
+        expect(list()).toHaveFocus();
+      });
+
+      it("explain why they cannot be read, and are there after trying again", async () => {
+        let fails = false;
+        mockCommands({
+          get_overview: ({ loanId }) => (fails ? Promise.reject(STORAGE_ERROR) : withDetails(loanId)),
+        });
+        render(<App />);
+        await openLoans();
+        const button = await openButton();
+        fails = true;
+        await userEvent.click(button);
+        expect(await screen.findByRole("alert")).toHaveTextContent(STORAGE_ERROR.message);
+        expect(list()).toHaveFocus();
+
+        fails = false;
+        await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+        await vi.waitFor(() => expect(details()).toHaveFocus());
+      });
+
+      it.each([
+        ["Loans", null],
+        ["Home", openHome],
+        ["Budget", openBudgets],
+        ["Income/Expense", openIncomeExpense],
+        ["Accounts", openAccounts],
+      ])("are opened by a notification on the page %s", async (_, openPage) => {
+        mockCommands({ get_overview: readLoans, create_payment: () => LOAN_PAYMENT });
+        render(<App />);
+        await openLoans();
+        const form = await openPaymentForm(HOME_CREDIT);
+        await userEvent.click(form.getByRole("button", { name: "Save payment" }));
+        await isClosed();
+        expect(screen.getByRole("status")).toHaveTextContent(/^Successfully recorded Home Credit$/);
+        await openPage?.();
+
+        await userEvent.click(screen.getByRole("button", { name: "Open loan Home Credit" }));
+
+        await vi.waitFor(() => expect(details()).toHaveFocus());
+        expect(screen.getByRole("main", { name: "Loans" })).toBeVisible();
+      });
+
+      describe("and in the list, are corrected", () => {
+        const NEW: Loan = { ...HOME_CREDIT, name: "Home Credit PH" };
+        const openLoanButton = () => screen.queryByRole("button", { name: /^Open loan/ });
+
+        /** The overview has `NEW` after the first change, and no such loan after it was deleted. */
+        function answerWith(handlers: Parameters<typeof mockCommands>[0], hasPayments = false) {
+          const saved = { loan: { ...HOME_CREDIT, hasPayments } as Loan | null };
+          const answers = Object.entries(handlers ?? {}).map(([command, handler]) => [
+            command,
+            (args: Record<string, unknown>) => {
+              const answer = handler(args);
+              saved.loan = command === "delete_loan" ? null : { ...NEW, hasPayments };
+              return answer;
+            },
+          ]);
+          mockCommands({
+            get_overview: ({ loanId }) => ({
+              ...overviewWith([...(saved.loan ? [saved.loan] : []), ANA]),
+              openLoan:
+                saved.loan && loanId === saved.loan.id
+                  ? { ...HOME_CREDIT_DETAILS, loan: saved.loan }
+                  : null,
+            }),
+            ...Object.fromEntries(answers),
+          });
+        }
+
+        async function openFrom(place: string) {
+          render(<App />);
+          await (place === "details" ? openDetails() : openLoans());
+          await openButtonOrDetails();
+        }
+        const openButtonOrDetails = () =>
+          screen.findByRole("button", { name: /^Delete Home Credit,/ });
+        const act = (action: string) =>
+          userEvent.click(screen.getByRole("button", { name: new RegExp(`^${action} Home Credit`) }));
+
+        it.each(["details", "list"])("when they are edited from the %s", async (place) => {
+          const updateLoan = vi.fn((_: Record<string, unknown>) => NEW);
+          answerWith({ update_loan: updateLoan });
+          await openFrom(place);
+          await act("Edit");
+          const form = within(await screen.findByRole("dialog", { name: "Edit loan" }));
+
+          await userEvent.type(form.getByRole("textbox", { name: "Store or lender" }), " PH");
+          await userEvent.click(form.getByRole("button", { name: "Save changes" }));
+
+          await isClosed();
+          expect(updateLoan).toHaveBeenCalledExactlyOnceWith({
+            id: HOME_CREDIT.id,
+            input: expect.objectContaining({
+              name: "Home Credit PH",
+              amount: "1,500.00",
+              openedOn: "2026-12-24",
+            }),
+          });
+          expect(screen.getByRole("status")).toHaveTextContent(
+            /^Successfully updated Home Credit PH$/,
+          );
+          expect(openLoanButton()).toBeVisible();
+          expect(screen.getByRole("heading", { name: /^Home Credit PH/ })).toBeVisible();
+          expect(screen.getByRole("button", { name: /^Edit Home Credit PH/ })).toHaveFocus();
+        });
+
+        it("when they have payments, with only another name", async () => {
+          const renameLoan = vi.fn((_: Record<string, unknown>) => NEW);
+          answerWith({ rename_loan: renameLoan }, true);
+          await openFrom("list");
+          await act("Edit");
+          const form = within(await screen.findByRole("dialog", { name: "Edit loan" }));
+
+          await userEvent.type(form.getByRole("textbox"), " PH");
+          await userEvent.click(form.getByRole("button", { name: "Save changes" }));
+
+          await isClosed();
+          expect(renameLoan).toHaveBeenCalledExactlyOnceWith({
+            id: HOME_CREDIT.id,
+            name: "Home Credit PH",
+          });
+          expect(screen.getByRole("status")).toHaveTextContent(/^Successfully updated/);
+        });
+
+        it.each(["details", "list"])("when they are deleted from the %s", async (place) => {
+          const deleteLoan = vi.fn((_: Record<string, unknown>) => null);
+          answerWith({ delete_loan: deleteLoan });
+          await openFrom(place);
+          await act("Delete");
+
+          await userEvent.click(screen.getByRole("button", { name: "Delete loan" }));
+
+          await isClosed();
+          expect(deleteLoan).toHaveBeenCalledExactlyOnceWith({ id: HOME_CREDIT.id });
+          expect(screen.getByRole("status")).toHaveTextContent(/^Successfully deleted Home Credit$/);
+          // There is nothing left to open
+          expect(openLoanButton()).not.toBeInTheDocument();
+          expect(details()).not.toBeInTheDocument();
+          expect(screen.getAllByRole("listitem")).toHaveLength(1);
+          expect(list()).toHaveFocus();
+        });
+
+        it("when a payment is deleted, after which the loan can still be opened", async () => {
+          let isDeleted = false;
+          const deletePayment = vi.fn((_: Record<string, unknown>) => {
+            isDeleted = true;
+            return null;
+          });
+          mockCommands({
+            get_overview: ({ loanId }) => ({
+              ...overviewWith([HOME_CREDIT]),
+              openLoan: loanId
+                ? isDeleted
+                  ? { ...HOME_CREDIT_DETAILS, loan: HOME_CREDIT, history: [] }
+                  : HOME_CREDIT_DETAILS
+                : null,
+            }),
+            delete_payment: deletePayment,
+          });
+          render(<App />);
+          await openDetails();
+          await userEvent.click(screen.getByRole("button", { name: /^Delete Loan payment/ }));
+
+          await userEvent.click(screen.getByRole("button", { name: "Delete payment" }));
+
+          await isClosed();
+          expect(deletePayment).toHaveBeenCalledExactlyOnceWith({ id: LOAN_PAYMENT.id });
+          expect(screen.getByText("₱13,500.00 left")).toBeVisible();
+          expect(screen.getByRole("group", { name: "History" })).toHaveFocus();
+          expect(screen.getByRole("status")).toHaveTextContent(/^Successfully deleted Home Credit$/);
+          await userEvent.click(openLoanButton() as HTMLElement);
+          await vi.waitFor(() => expect(details()).toHaveFocus());
+        });
+
+        it.each([
+          ["Edit", "update_loan", "Save changes", "inUse", "This loan has payments."],
+          ["Delete", "delete_loan", "Delete loan", "notFound", "This loan no longer exists."],
+        ])("but not when %s is refused, which updates the page", async (...values) => {
+          const [action, command, button, kind, message] = values;
+          let count = 0;
+          mockCommands({
+            get_overview: () => {
+              count += 1;
+              return overviewWith(count === 1 ? [HOME_CREDIT] : []);
+            },
+            [command]: () => Promise.reject({ kind, message }),
+          });
+          await openFrom("list");
+          await act(action);
+
+          await userEvent.click(await screen.findByRole("button", { name: button }));
+
+          expect(await screen.findByRole("alert")).toHaveTextContent(message);
+          expect(await screen.findByText(/^You have no loans yet/)).toBeInTheDocument();
+          expect(screen.getByRole("status")).toBeEmptyDOMElement();
+        });
+
+        it("on a new day, with what is saved by then", async () => {
+          answerWith({});
+          await openFrom("list");
+          vi.setSystemTime(new Date("2026-12-25T00:01"));
+
+          await act("Edit");
+
+          expect(await screen.findByRole("dialog", { name: "Edit loan" })).toBeVisible();
+        });
+      });
+
+      it("are not there when a notification is about something else", async () => {
+        mockCommands({ get_overview: readLoans, create_entry: () => lunch });
+        render(<App />);
+        await openIncomeExpense();
+        await logExpense("12.5");
+
+        await isClosed();
+        expect(screen.getByRole("status")).toHaveTextContent(/^Successfully logged/);
+        expect(screen.queryByRole("button", { name: /^Open loan/ })).not.toBeInTheDocument();
+      });
+    });
+
+    it("that changed or are gone are explained, and the list is updated", async () => {
+      const getOverview = vi
+        .fn()
+        .mockReturnValueOnce(overviewWith([HOME_CREDIT]))
+        .mockReturnValueOnce(overviewWith([]));
+      mockCommands({
+        get_overview: getOverview,
+        create_payment: () =>
+          Promise.reject({ kind: "notFound", message: "This loan no longer exists." }),
+      });
+      render(<App />);
+      await openLoans();
+      const form = await openPaymentForm(HOME_CREDIT);
+
+      await userEvent.click(form.getByRole("button", { name: "Save payment" }));
+
+      expect(await form.findByRole("alert")).toHaveTextContent(
+        "Not saved. This loan no longer exists.",
+      );
+      expect(await screen.findByText(/^You have no loans yet/)).toBeInTheDocument();
+      await userEvent.click(form.getByRole("button", { name: "Cancel" }));
+      expect(screen.getByRole("region", { name: "Loans" })).toHaveFocus();
+    });
+
+    it.each([
+      ["the loan form", () => openLoanForm(), "New loan"],
+      ["the payment form", () => openPaymentForm(HOME_CREDIT), "Record payment"],
+    ])("lead from %s to the Accounts page without accounts", async (_, open, title) => {
+      mockCommands({ get_overview: () => overviewWith([HOME_CREDIT], { accounts: [] }) });
+      render(<App />);
+      await openLoans();
+      const form = await open();
+      if (title === "New loan") {
+        await userEvent.click(form.getByRole("radio", { name: "Personal loan" }));
+      }
+
+      await userEvent.click(form.getByRole("button", { name: "Go to Accounts" }));
+
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(screen.getByRole("main", { name: "Accounts" })).toHaveFocus();
+    });
+
+    describe("on a new day", () => {
+      const overdue: Loan = { ...HOME_CREDIT, paidCount: 5, leftCentavos: 1_050_000 };
+
+      it.each([
+        ["the loan form", () => openLoanForm()],
+        ["the payment form", () => openPaymentForm(HOME_CREDIT)],
+      ])("are read again before %s opens, which then starts with that day", async (name, open) => {
+        const getOverview = vi
+          .fn()
+          .mockReturnValueOnce(overviewWith([HOME_CREDIT]))
+          .mockReturnValue({ ...overviewWith([overdue]), today: "2026-12-25" });
+        mockCommands({ get_overview: getOverview });
+        render(<App />);
+        await openLoans();
+        await screen.findByRole("button", { name: "Add loan" });
+
+        vi.setSystemTime(new Date("2026-12-25T00:01"));
+        const form = await open();
+
+        expect(getOverview).toHaveBeenCalledTimes(2);
+        if (name === "the loan form") {
+          await userEvent.click(form.getByRole("radio", { name: "Personal loan" }));
+          expect(form.getByLabelText(/^Date borrowed/)).toHaveValue("2026-12-25");
+        } else {
+          expect(form.getByText("Home Credit · 6 of 12")).toBeVisible();
+          expect(form.getByLabelText(/^Date paid/)).toHaveValue("2026-12-25");
+        }
       });
     });
   });

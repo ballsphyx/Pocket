@@ -3,6 +3,9 @@
 This adds to the UI contracts of [002](../../002-home-page/contracts/ui.md), [003](../../003-manage-accounts/contracts/ui.md), and
 [004](../../004-edit-account-balance/contracts/ui.md). What is not mentioned here stays the same.
 
+Since [006](../../006-track-loans/contracts/ui.md), "Loans" is the last page button, and planned expenses can also be for loans, which the form
+fills in when they are due. The home page also has an overview of loans below that of the budget.
+
 ## Layout
 
 ```text

@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import categories from "../../tests/fixtures/categories.json";
 import type { Budget } from "../api/types";
 import type { OverviewState } from "../entries/use-overview";
-import { DECEMBER, EMPTY_OVERVIEW } from "../test-helpers";
+import { DECEMBER, EMPTY_OVERVIEW, HOME_CREDIT_DUE } from "../test-helpers";
 import { BudgetPage } from "./BudgetPage";
 
 const EMPTY_TEXT = "You have no budgets yet. Add one to plan what you want to spend.";
@@ -40,6 +40,7 @@ function createPage(props: Partial<Parameters<typeof BudgetPage>[0]> = {}) {
       onEdit={() => {}}
       onCopy={() => {}}
       onDelete={() => {}}
+      onAddDueLoans={() => {}}
       {...props}
     />
   );
@@ -133,6 +134,58 @@ describe("BudgetPage", () => {
     expect(items[0]).toHaveTextContent("₱4,500.00 of ₱6,000.00 spent");
     expect(items[1]).toHaveTextContent("Transport");
     expect(items[1]).toHaveTextContent("₱2,200.00 of ₱2,000.00 spent");
+  });
+
+  it("shows loans with their labels among the planned expenses", () => {
+    const loan = (category: string, label: string, isLoanDeleted: boolean) => ({
+      category,
+      label,
+      isLoanDeleted,
+      plannedCentavos: 150_000,
+      spentCentavos: 0,
+      leftCentavos: 150_000,
+    });
+    const plannedExpenses = [
+      ...DECEMBER.plannedExpenses,
+      loan("loan-2", "Ana's debt (deleted)", true),
+      loan("loan-3", "Home Credit", false),
+    ];
+    render(createPage({ state: readyWith([{ ...DECEMBER, plannedExpenses }]) }));
+
+    const items = findRow("December").getAllByRole("listitem");
+    expect(items.map((item) => item.querySelector("p")?.textContent)).toEqual([
+      "Food",
+      "Transport",
+      "Ana's debt (deleted)",
+      "Home Credit",
+    ]);
+    expect(items[3]).toHaveTextContent("₱0.00 of ₱1,500.00 spent");
+  });
+
+  it("points out loans that are due and not planned, in neutral colors", async () => {
+    const onAddDueLoans = vi.fn();
+    const pointedOut: Budget = {
+      ...JANUARY,
+      dueNotPlanned: [
+        HOME_CREDIT_DUE,
+        { category: "loan-9", label: "Ana's debt", dueCentavos: 20_000 },
+      ],
+    };
+    render(createPage({ state: readyWith([DECEMBER, pointedOut]), onAddDueLoans }));
+
+    expect(findRow("December").queryByText("Due and not planned:")).not.toBeInTheDocument();
+    const january = findRow("January");
+    const heading = january.getByText("Due and not planned:");
+    expect(heading).toBeVisible();
+    expect(january.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "Home Credit ₱1,500.00",
+      "Ana's debt ₱200.00",
+    ]);
+    const box = heading.parentElement as HTMLElement;
+    expect(box.outerHTML).not.toMatch(/danger|income/);
+    await userEvent.click(january.getByRole("button", { name: "Add to this budget, January" }));
+
+    expect(onAddDueLoans).toHaveBeenCalledExactlyOnceWith(pointedOut);
   });
 
   it("shows the categories of only the first budget at the start", async () => {

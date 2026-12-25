@@ -18,8 +18,8 @@ describe("formatPesos", () => {
   });
 
   it("stays exact for the largest supported balance", () => {
-    expect(formatPesos(1_100_000_000_000_000)).toBe("₱11,000,000,000,000.00");
-    expect(formatPesos(-1_100_000_000_000_001)).toBe("-₱11,000,000,000,000.01");
+    expect(formatPesos(2_500_000_000_000_000)).toBe("₱25,000,000,000,000.00");
+    expect(formatPesos(-2_500_000_000_000_001)).toBe("-₱25,000,000,000,000.01");
   });
 });
 

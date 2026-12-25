@@ -1,7 +1,7 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import categories from "../../tests/fixtures/categories.json";
 import { EMPTY_OVERVIEW, WALLET } from "../test-helpers";
-import type { BudgetPreview, Overview } from "./types";
+import type { BudgetPreview, DueLoan, LoanPreview, Overview } from "./types";
 
 type CommandHandler = (args: Record<string, unknown>) => unknown;
 
@@ -21,6 +21,12 @@ export function mockCommands(handlers: Record<string, CommandHandler> = {}) {
       dayCount: 31,
       plannedCentavos: 0,
       leftToPlanCentavos: null,
+    }),
+    list_due_loans: (): DueLoan[] => [],
+    preview_loan: (): LoanPreview => ({
+      totalCentavos: null,
+      paymentCentavos: null,
+      lastPaymentCentavos: null,
     }),
     ...handlers,
   };

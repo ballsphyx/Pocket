@@ -1,13 +1,9 @@
 //! Every decision about dates: presets, how long a range is, where today is in it, and the range of a copy.
 
 use chrono::{Datelike, Days, Months, NaiveDate};
-use serde::{Serialize, Serializer};
+use serde::Serialize;
 
-/// How a date is stored and sent to the frontend.
-pub const DATE_FORMAT: &str = "%Y-%m-%d";
-/// The years that a budget can be in.
-pub const EARLIEST_YEAR: i32 = 1900;
-pub const LATEST_YEAR: i32 = 9999;
+use crate::dates::{is_in_time, serialize_date};
 
 /// All days from the first to the last, both included. The last is never before the first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -17,10 +13,6 @@ pub struct DateRange {
     pub start_date: NaiveDate,
     #[serde(serialize_with = "serialize_date")]
     pub end_date: NaiveDate,
-}
-
-pub fn serialize_date<S: Serializer>(date: &NaiveDate, serializer: S) -> Result<S::Ok, S::Error> {
-    serializer.collect_str(&date.format(DATE_FORMAT))
 }
 
 /// Where a day is compared with a range.
@@ -80,7 +72,7 @@ impl DateRange {
     }
 
     fn ends_in_time(&self) -> bool {
-        self.end_date.year() <= LATEST_YEAR
+        is_in_time(self.end_date)
     }
 }
 
@@ -156,6 +148,7 @@ pub fn list_presets(today: NaiveDate) -> Vec<BudgetPreset> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::dates::DATE_FORMAT;
 
     fn day(text: &str) -> NaiveDate {
         NaiveDate::parse_from_str(text, DATE_FORMAT).unwrap()

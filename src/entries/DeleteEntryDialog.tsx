@@ -1,13 +1,13 @@
 import type { RefObject } from "react";
 import { findAccountName } from "../accounts/describe-account";
-import type { Account, Categories, CommandError, Entry } from "../api/types";
+import type { Account, Categories, CommandError, DeletableEntry } from "../api/types";
 import { DeleteDialog } from "../components/DeleteDialog";
 import { formatDateTime } from "../format/date-time";
 import { describeEntry, findCategoryLabel, TYPE_NOUNS } from "./describe-entry";
 import { TransferAccounts } from "./TransferAccounts";
 
 interface DeleteEntryDialogProps {
-  entry: Entry;
+  entry: DeletableEntry;
   categories: Categories;
   accounts: Account[];
   /** Deletes the entry, and returns the error if that fails. */

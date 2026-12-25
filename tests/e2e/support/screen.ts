@@ -26,7 +26,7 @@ export function confirmation() {
 
 /** A page's button in the navigation bar. */
 export function pageButton(
-  page: "Home" | "Income/Expense" | "Accounts" | "Budget" = "Income/Expense",
+  page: "Home" | "Income/Expense" | "Accounts" | "Budget" | "Loans" = "Income/Expense",
 ) {
   return $(`//nav//button[contains(normalize-space(.), "${page}")]`);
 }
@@ -50,7 +50,7 @@ export async function waitUntilBarStops() {
 }
 
 /** Chooses a page as a user would, which in a narrow window means opening the bar first. */
-async function choosePage(page: "Income/Expense" | "Accounts" | "Budget") {
+async function choosePage(page: "Income/Expense" | "Accounts" | "Budget" | "Loans") {
   if (await browser.execute(() => document.querySelector("nav")?.inert)) {
     await barButton().click();
   }
@@ -127,6 +127,17 @@ export function plannedExpense(number: number) {
   );
 }
 
+/** What each planned expense in the open form shows, such as "Food: 6,000.00". */
+export function listPlannedExpenses() {
+  return browser.execute(() =>
+    [...document.querySelectorAll("dialog[open] fieldset fieldset")].map((row) => {
+      const category = row.querySelector("select")?.selectedOptions[0]?.textContent;
+      const amount = row.querySelector("input")?.value;
+      return amount ? `${category}: ${amount}` : category;
+    }),
+  );
+}
+
 /** Fills in the open form. */
 export async function fillInBudget({
   name,
@@ -170,6 +181,207 @@ export async function addBudget(values: BudgetValues) {
   await fillInBudget(values);
   await button("Save budget").click();
   await dialog("New budget").waitForExist({ reverse: true });
+}
+
+export async function openLoans() {
+  await choosePage("Loans");
+  await loansPanel().waitForDisplayed();
+}
+
+export function loansPanel() {
+  return $('section[aria-label="Loans"]');
+}
+
+/** Finds a listed loan by its name. */
+export function loanRow(name: string) {
+  return $(`//section[@aria-label="Loans"]//li[.//h3[normalize-space(.) = "${name}"]]`);
+}
+
+/** The names of the listed loans, in order. */
+export function listLoans() {
+  return browser.execute(() =>
+    [...document.querySelectorAll('section[aria-label="Loans"] li h3')].map(
+      ({ textContent }) => textContent,
+    ),
+  );
+}
+
+/** The details of the open loan. */
+export function loanDetails(name: string) {
+  return $(`section[aria-label="${name}"]`);
+}
+
+/** Presses a listed loan on its text, and waits for its details. */
+export async function openLoan(name: string) {
+  const text = loanRow(name).$("p*=·");
+  await text.scrollIntoView();
+  // The driver would press the text itself, and not what a user hits there
+  await browser.execute((element: HTMLElement) => {
+    const { left, top, height } = element.getBoundingClientRect();
+    const onTop = document.elementFromPoint(left + 1, top + height / 2);
+    (onTop as HTMLElement | null)?.click();
+  }, (await text.getElement()) as unknown as HTMLElement);
+  await loanDetails(name).waitForDisplayed();
+}
+
+/** The rows of the due dates that are shown, such as "4 Apr 15, 2027 ₱1,500.00 Unpaid". */
+export function listDueDates() {
+  return browser.execute(() =>
+    [...document.querySelectorAll('table[aria-label="Payments"] tbody tr')].map((row) =>
+      [...row.children].map(({ textContent }) => textContent).join(" "),
+    ),
+  );
+}
+
+/** What is in the history of the open loan, latest first. */
+export function historyRows() {
+  return $$('ul[aria-label="History"] > li');
+}
+
+/** Opens the form of a listed loan. */
+export async function openEditLoan(name: string) {
+  await loanRow(name).$('button[aria-label^="Edit "]').click();
+  await dialog("Edit loan").waitForDisplayed();
+}
+
+/** Deletes a listed loan after the question, and waits until that is gone. */
+export async function deleteLoan(name: string) {
+  await loanRow(name).$('button[aria-label^="Delete "]').click();
+  await button("Delete loan").click();
+  await dialog("Delete this loan?").waitForExist({ reverse: true });
+}
+
+/** Deletes the payment of the open loan that was recorded last, and waits until the question is gone. */
+export async function deleteLastPayment() {
+  await historyRows()[0]?.$('button[aria-label^="Delete "]').click();
+  await button("Delete payment").click();
+  await dialog("Delete this payment?").waitForExist({ reverse: true });
+}
+
+/** The button in a notification that opens a loan. */
+export function openLoanButton(name: string) {
+  return $(`button[aria-label="Open loan ${name}"]`);
+}
+
+interface InstallmentValues {
+  kind: "installment";
+  name?: string;
+  bill?: string;
+  totalPayments?: string;
+  alreadyMade?: string;
+  nextDueDate?: string;
+  interval?: "Daily" | "Weekly" | "Monthly" | "Yearly";
+}
+
+interface PersonalValues {
+  kind: "borrowed" | "lent";
+  amount?: string;
+  name?: string;
+  account?: string;
+  date?: string;
+  /** Turns scheduled payments on. */
+  schedule?: { payments: string; interval?: InstallmentValues["interval"] };
+}
+
+export async function openNewLoan() {
+  await button("Add loan").click();
+  await dialog("New loan").waitForDisplayed();
+}
+
+export function scheduleSwitch() {
+  return $('//dialog[@open]//button[@role="switch"]');
+}
+
+/** Fills in the open form. */
+export async function fillInLoan(values: InstallmentValues | PersonalValues) {
+  if (values.kind === "installment") {
+    await $("label=Installment loan").click();
+    await fillInFields([
+      ["Store or lender", values.name],
+      ["Bill", values.bill],
+      ["Total payments", values.totalPayments],
+      ["Payments already made", values.alreadyMade],
+      ["Next payment due", values.nextDueDate],
+    ]);
+    if (values.interval !== undefined) {
+      await chooseOption("Interval", values.interval);
+    }
+    return;
+  }
+  const isLent = values.kind === "lent";
+  await $("label=Personal loan").click();
+  await $(`label=${isLent ? "I lent" : "I borrowed"}`).click();
+  await fillInFields([
+    ["Amount", values.amount],
+    [isLent ? "Who to" : "Who from", values.name],
+    [isLent ? "Date lent" : "Date borrowed", values.date],
+  ]);
+  if (values.account !== undefined) {
+    await chooseOption(isLent ? "From what account" : "To what account", values.account);
+  }
+  if (values.schedule !== undefined) {
+    await scheduleSwitch().click();
+    await fillInFields([["Number of payments", values.schedule.payments]]);
+    if (values.schedule.interval !== undefined) {
+      await chooseOption("How often", values.schedule.interval);
+    }
+  }
+}
+
+async function fillInFields(texts: [label: string, value: string | undefined][]) {
+  for (const [label, value] of texts) {
+    if (value !== undefined) {
+      await field(label).setValue(value);
+    }
+  }
+}
+
+/** Opens the form for a new loan, fills it in, saves it, and waits until the form is gone. */
+export async function addLoan(values: InstallmentValues | PersonalValues) {
+  await openNewLoan();
+  await fillInLoan(values);
+  await button("Save loan").click();
+  await dialog("New loan").waitForExist({ reverse: true });
+}
+
+interface PaymentValues {
+  /** Only for a loan without scheduled payments. */
+  amount?: string;
+  account?: string;
+  date?: string;
+}
+
+/** Opens the form for a payment of a listed loan. A loan that the user lent has other words for it. */
+export async function openPayment(name: string, title = "Record payment") {
+  await loanRow(name).$(`button=${title}`).click();
+  await dialog(title).waitForDisplayed();
+}
+
+/** Fills in the open form. */
+export async function fillInPayment({ amount, account, date }: PaymentValues, isLent = false) {
+  await fillInFields([
+    ["Amount", amount],
+    [isLent ? "Date received" : "Date paid", date],
+  ]);
+  if (account !== undefined) {
+    await chooseOption(isLent ? "To what account" : "From what account", account);
+  }
+}
+
+/** Records a payment of a listed loan, and waits until the form is gone. */
+export async function payLoan(name: string, values: PaymentValues = {}) {
+  await openPayment(name);
+  await fillInPayment(values);
+  await button("Save payment").click();
+  await dialog("Record payment").waitForExist({ reverse: true });
+}
+
+/** Records what was paid back of a listed loan that the user lent, and waits until the form is gone. */
+export async function receiveMoney(name: string, values: PaymentValues) {
+  await openPayment(name, "Record money received");
+  await fillInPayment(values, true);
+  await button("Save payment").click();
+  await dialog("Record money received").waitForExist({ reverse: true });
 }
 
 /** The day that is this many days after today, or before it, as `YYYY-MM-DD`. */

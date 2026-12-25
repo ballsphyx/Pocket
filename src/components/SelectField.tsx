@@ -3,6 +3,7 @@ import { CONTROL_CLASSES, FieldFrame, type FieldProps } from "./FieldFrame";
 interface SelectFieldProps extends FieldProps {
   /** Shown until something is chosen. Left out when something always is. */
   placeholder?: string;
+  hint?: string;
   options: { key: string; label: string }[];
   /** The chosen option's key, or null for none. */
   value: string | null;

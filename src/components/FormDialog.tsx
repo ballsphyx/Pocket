@@ -6,6 +6,10 @@ import type { FormHandle } from "./use-form";
 
 interface FormDialogProps {
   title: string;
+  /** The ID of the text that a screen reader should read out after the title. */
+  descriptionId?: string;
+  /** At the top right. */
+  control?: ReactNode;
   onClose: () => void;
   fallbackFocus: RefObject<HTMLElement | null>;
   /** Shows the form, which must pass on both. */
@@ -13,7 +17,14 @@ interface FormDialogProps {
 }
 
 /** A form over the page. Asks before closing would lose changes, and stays open while saving. */
-export function FormDialog({ title, onClose, fallbackFocus, children }: FormDialogProps) {
+export function FormDialog({
+  title,
+  descriptionId,
+  control,
+  onClose,
+  fallbackFocus,
+  children,
+}: FormDialogProps) {
   const [discardMessage, setDiscardMessage] = useState<string | null>(null);
   const form = useRef<FormHandle>(null);
 
@@ -36,7 +47,13 @@ export function FormDialog({ title, onClose, fallbackFocus, children }: FormDial
 
   return (
     <>
-      <Dialog title={title} onCancel={handleCancel} fallbackFocus={fallbackFocus}>
+      <Dialog
+        title={title}
+        descriptionId={descriptionId}
+        control={control}
+        onCancel={handleCancel}
+        fallbackFocus={fallbackFocus}
+      >
         {children(form, handleCancel)}
       </Dialog>
       {discardMessage !== null && (

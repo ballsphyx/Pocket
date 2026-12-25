@@ -1,0 +1,34 @@
+{
+  "id": 12,
+  "kind": "borrowed",
+  "name": "Ana",
+  "amountCentavos": 100000,
+  "accountId": 2,
+  "date": "2026-11-24",
+  "changedBalance": true,
+  "paymentCount": 3,
+  "paidCount": 1,
+  "paidBeforeCount": 0,
+  "interval": "monthly",
+  "totalCentavos": 100000,
+  "paidCentavos": 33333,
+  "leftCentavos": 66667,
+  "status": "open",
+  "nextDueDate": "2027-01-24",
+  "nextPaymentCentavos": 33333,
+  "hasPayments": true,
+  "budgetCategory": {
+    "key": "loan-12",
+    "label": "Ana's debt"
+  },
+  "undoneChanges": [
+    {
+      "accountId": 1,
+      "centavos": 33333
+    },
+    {
+      "accountId": 2,
+      "centavos": -100000
+    }
+  ]
+}

@@ -48,7 +48,7 @@
   --text-base--line-height: 1.5rem;
   --text-lg: 1.125rem;
   --text-lg--line-height: 1.75rem;
-  --text-amount: 1.5rem; /* what remains in a budget, always smaller than the Total Balance */
+  --text-amount: 1.5rem; /* what remains in a budget or is left of a loan, always smaller than the Total Balance */
   --text-amount--line-height: 2rem;
   --text-total: clamp(1.875rem, 8vw, 3rem);
   --text-total--line-height: 1.15;

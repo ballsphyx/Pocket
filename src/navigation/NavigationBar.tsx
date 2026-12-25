@@ -3,6 +3,7 @@ import { Button } from "../components/Button";
 import { LineIcon } from "../components/LineIcon";
 import { PocketMark } from "../components/PocketMark";
 import { Tooltip } from "../components/Tooltip";
+import { LOAN_ICON } from "../loans/describe-loan";
 import { PAGE_NAMES, type Page } from "./pages";
 import type { NavigationBarForm } from "./use-navigation-bar";
 
@@ -39,6 +40,7 @@ const PAGE_BUTTONS: { page: Page; icon: string }[] = [
   },
   // A pie chart with one slice pulled out
   { page: "budget", icon: "M7 3.25a5.25 5.25 0 1 0 5.75 5.75H7zM9.75 1.75v4.5h4.5a4.5 4.5 0 0 0-4.5-4.5z" },
+  { page: "loans", icon: LOAN_ICON },
 ];
 
 interface NavigationBarProps {

@@ -4,8 +4,17 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import categories from "../../tests/fixtures/categories.json";
 import { mockCommands } from "../api/mock-commands";
-import type { BudgetInput, BudgetPreview, CommandError, FieldError } from "../api/types";
-import { DECEMBER, EMPTY_OVERVIEW } from "../test-helpers";
+import type {
+  Budget,
+  BudgetInput,
+  BudgetPreset,
+  BudgetPreview,
+  CommandError,
+  DueLoan,
+  FieldError,
+  Loan,
+} from "../api/types";
+import { ANA, BEN, DECEMBER, EMPTY_OVERVIEW, HOME_CREDIT, HOME_CREDIT_DUE } from "../test-helpers";
 import { BudgetForm } from "./BudgetForm";
 
 const NEW_INPUT: BudgetInput = {
@@ -17,6 +26,7 @@ const NEW_INPUT: BudgetInput = {
 };
 
 const previewBudget = vi.fn<(args: Record<string, unknown>) => unknown>();
+const listDueLoans = vi.fn<(args: Record<string, unknown>) => unknown>();
 
 function answerPreview(preview: Partial<BudgetPreview>) {
   previewBudget.mockReturnValue({
@@ -30,7 +40,9 @@ function answerPreview(preview: Partial<BudgetPreview>) {
 beforeEach(() => {
   previewBudget.mockReset();
   answerPreview({});
-  mockCommands({ preview_budget: previewBudget });
+  listDueLoans.mockReset();
+  listDueLoans.mockReturnValue([]);
+  mockCommands({ preview_budget: previewBudget, list_due_loans: listDueLoans });
 });
 afterEach(clearMocks);
 
@@ -40,6 +52,7 @@ function renderForm(props: Partial<Parameters<typeof BudgetForm>[0]> = {}) {
     <BudgetForm
       categories={categories}
       presets={EMPTY_OVERVIEW.budgetPresets}
+      loans={[]}
       onSave={onSave}
       {...props}
     />,
@@ -546,6 +559,375 @@ describe("BudgetForm", () => {
 
       expect(startDate()).toHaveValue("");
       expect(endDate()).toHaveValue("");
+    });
+  });
+
+  describe("loans", () => {
+    const PHONE: Loan = {
+      ...HOME_CREDIT,
+      id: 9,
+      name: "Phone",
+      budgetCategory: { key: "loan-9", label: "Phone" },
+      nextDueDate: "2026-12-28",
+    };
+    const PHONE_DUE: DueLoan = { category: "loan-9", label: "Phone", dueCentavos: 20_000 };
+    /** By their due dates, as Rust lists them. */
+    const LOANS = [PHONE, HOME_CREDIT, ANA, BEN];
+    const DUE: Record<BudgetPreset["key"], DueLoan[]> = {
+      week: [PHONE_DUE],
+      halfMonth: [PHONE_DUE],
+      month: [HOME_CREDIT_DUE, PHONE_DUE],
+      year: [{ ...HOME_CREDIT_DUE, dueCentavos: 1_350_000 }, PHONE_DUE],
+    };
+    const presets = EMPTY_OVERVIEW.budgetPresets.map((preset) => ({
+      ...preset,
+      dueLoans: DUE[preset.key],
+    }));
+    const LOAD_FAILURE = "The loans that are due on these dates could not be loaded.";
+
+    const renderWithLoans = (props: Partial<Parameters<typeof BudgetForm>[0]> = {}) =>
+      renderForm({ loans: LOANS, presets, ...props });
+    const failure = () =>
+      Promise.reject({ kind: "storage", message: "The database is not available." });
+
+    /** Each category with its amount, as they are shown. */
+    function listRows() {
+      return allRows().map((_, index) => {
+        const { value } = category(index + 1) as HTMLSelectElement;
+        const { value: planned } = amount(index + 1) as HTMLInputElement;
+        return `${value} ${planned}`.trim();
+      });
+    }
+
+    function listOptions(number: number) {
+      return within(category(number))
+        .getAllByRole("option")
+        .map((option) => option.textContent);
+    }
+
+    /** Fills in the end of an own range, which starts today. */
+    async function chooseEnd(date: string) {
+      await userEvent.clear(endDate());
+      await userEvent.type(endDate(), date);
+    }
+
+    it("that are due are there when the form opens, after an empty planned expense", async () => {
+      const { onSave } = renderWithLoans();
+
+      expect(listRows()).toEqual(["", "loan-3 1,500.00", "loan-9 200.00"]);
+      expect(category(2)).toHaveDisplayValue("Home Credit");
+      expect(category(2)).toHaveAccessibleDescription(/ left · Due /);
+      expect(screen.getByRole("button", { name: "Remove Home Credit" })).toBeVisible();
+      await press("Remove planned expense 1");
+      await save();
+
+      expect(onSave.mock.lastCall?.[0].plannedExpenses).toEqual([
+        { category: "loan-3", amount: "1,500.00" },
+        { category: "loan-9", amount: "200.00" },
+      ]);
+      expect(listDueLoans).not.toHaveBeenCalled();
+    });
+
+    it("follow each preset", async () => {
+      renderWithLoans();
+
+      await chooseRange("1 week");
+      expect(listRows()).toEqual(["", "loan-9 200.00"]);
+      await chooseRange("1 year");
+      expect(listRows()).toEqual(["", "loan-3 13,500.00", "loan-9 200.00"]);
+    });
+
+    it("stay as the user changed them", async () => {
+      renderWithLoans();
+      await userEvent.clear(amount(2));
+      await userEvent.type(amount(2), "7");
+      await press("Remove Phone");
+
+      await chooseRange("1 year");
+      await chooseRange("1 week");
+
+      expect(listRows()).toEqual(["", "loan-3 7"]);
+    });
+
+    it("with more due than can be planned are filled in exactly, and refused beside it", async () => {
+      renderWithLoans({
+        presets: presets.map((preset) => ({
+          ...preset,
+          dueLoans: [{ ...HOME_CREDIT_DUE, dueCentavos: 120_000_000_000 }],
+        })),
+        onSave: refuseWith({ field: "plannedAmount", index: 1, message: "Enter less." }),
+      });
+
+      expect(amount(2)).toHaveValue("1,200,000,000.00");
+      await save();
+
+      expect(amount(2)).toHaveFocus();
+      expect(amount(2)).toHaveAccessibleDescription("Enter less.");
+    });
+
+    it("lose the messages in their rows when others are filled in", async () => {
+      renderWithLoans({
+        onSave: refuseWith({ field: "plannedAmount", index: 1, message: "Enter less." }),
+      });
+      await save();
+      expect(amount(2)).toHaveAttribute("aria-invalid", "true");
+
+      await chooseRange("1 week");
+
+      expect(amount(2)).toHaveAttribute("aria-invalid", "false");
+    });
+
+    it("are offered after the categories, in the order in which they were added", async () => {
+      renderWithLoans({ presets: EMPTY_OVERVIEW.budgetPresets });
+
+      expect(listOptions(1).slice(-4)).toEqual([
+        "Other",
+        "Home Credit · ₱13,500.00 left · Due Jan 15, 2027",
+        "Ana's debt · ₱2,000.00 left · No due date",
+        "Phone · ₱13,500.00 left · Due Dec 28, 2026",
+      ]);
+      await userEvent.selectOptions(category(1), "loan-4");
+      // A closed list has one line, which would cut the amount
+      expect(category(1)).toHaveDisplayValue("Ana's debt");
+      expect(category(1)).toHaveAccessibleDescription("₱2,000.00 left · No due date");
+      await press("Add category");
+      expect(listOptions(2).filter((text) => text?.startsWith("Ana"))).toEqual([]);
+    });
+
+    it("are not offered once they are paid", () => {
+      renderWithLoans({
+        loans: [{ ...ANA, status: "paid", leftCentavos: 0 }],
+        presets: EMPTY_OVERVIEW.budgetPresets,
+      });
+
+      expect(listOptions(1).filter((text) => text?.startsWith("Ana"))).toEqual([]);
+    });
+
+    it("can be added like categories, until everything is planned", async () => {
+      renderWithLoans({ loans: [ANA], presets: EMPTY_OVERVIEW.budgetPresets });
+
+      for (let count = 2; count <= categories.expense.length + 1; count += 1) {
+        await press("Add category");
+      }
+
+      expect(allRows()).toHaveLength(10);
+      expect(screen.queryByRole("button", { name: "Add category" })).not.toBeInTheDocument();
+    });
+
+    describe("in an own range", () => {
+      it("follow the dates", async () => {
+        const { onSave } = renderWithLoans();
+        await chooseRange("Custom range");
+        expect(listDueLoans).not.toHaveBeenCalled();
+        listDueLoans.mockReturnValue([{ ...HOME_CREDIT_DUE, dueCentavos: 300_000 }]);
+
+        await chooseEnd("2027-02-20");
+
+        await vi.waitFor(() => expect(listRows()).toEqual(["", "loan-3 3,000.00"]));
+        expect(listDueLoans).toHaveBeenLastCalledWith({
+          startDate: "2026-12-24",
+          endDate: "2027-02-20",
+        });
+        await save();
+        expect(onSave.mock.lastCall?.[0]).toMatchObject({
+          endDate: "2027-02-20",
+          plannedExpenses: [
+            { category: null, amount: "" },
+            { category: "loan-3", amount: "3,000.00" },
+          ],
+        });
+      });
+
+      it("ignore an answer for dates that were changed again", async () => {
+        renderWithLoans();
+        await chooseRange("Custom range");
+        const older = Promise.withResolvers();
+        await userEvent.clear(endDate());
+        listDueLoans.mockReturnValueOnce(older.promise);
+        await userEvent.type(endDate(), "2027-02-20");
+        listDueLoans.mockReturnValue([PHONE_DUE]);
+        await chooseEnd("2027-03-20");
+        await vi.waitFor(() => expect(listRows()).toEqual(["", "loan-9 200.00"]));
+
+        await act(async () => older.resolve([HOME_CREDIT_DUE]));
+
+        expect(listRows()).toEqual(["", "loan-9 200.00"]);
+      });
+
+      it("ignore an answer that arrives after a preset was chosen", async () => {
+        renderWithLoans();
+        await chooseRange("Custom range");
+        const older = Promise.withResolvers();
+        listDueLoans.mockReturnValue(older.promise);
+        await chooseEnd("2027-02-20");
+        await chooseRange("1 week");
+
+        await act(async () => older.resolve([HOME_CREDIT_DUE]));
+
+        expect(listRows()).toEqual(["", "loan-9 200.00"]);
+      });
+
+      it("are waited for before saving", async () => {
+        const { onSave } = renderWithLoans();
+        await chooseRange("Custom range");
+        const answer = Promise.withResolvers();
+        listDueLoans.mockReturnValue(answer.promise);
+        await chooseEnd("2027-02-20");
+
+        await save();
+        expect(onSave).not.toHaveBeenCalled();
+        await act(async () => answer.resolve([PHONE_DUE]));
+
+        expect(onSave).toHaveBeenCalledOnce();
+        expect(onSave.mock.lastCall?.[0]).toMatchObject({
+          endDate: "2027-02-20",
+          plannedExpenses: [
+            { category: null, amount: "" },
+            { category: "loan-9", amount: "200.00" },
+          ],
+        });
+      });
+
+      it("say when they cannot be loaded, and are not saved until they are", async () => {
+        const { onSave } = renderWithLoans();
+        await userEvent.type(nameField(), "Trip");
+        await chooseRange("Custom range");
+        listDueLoans.mockImplementation(failure);
+        await chooseEnd("2027-02-20");
+
+        expect(await screen.findByRole("alert")).toHaveTextContent(LOAD_FAILURE);
+        expect(listRows()).toHaveLength(3);
+        await save();
+        expect(onSave).not.toHaveBeenCalled();
+        const tryAgain = screen.getByRole("button", { name: "Try again" });
+        expect(tryAgain).toHaveFocus();
+        expect(screen.getAllByRole("alert")).toHaveLength(1);
+
+        await userEvent.click(tryAgain);
+        expect(tryAgain).toHaveFocus();
+        expect(screen.getByRole("alert")).toHaveTextContent(LOAD_FAILURE);
+
+        listDueLoans.mockReset();
+        listDueLoans.mockReturnValue([PHONE_DUE]);
+        await userEvent.click(tryAgain);
+        await vi.waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+        expect(dateRange()).toHaveFocus();
+        expect(listRows()).toEqual(["", "loan-9 200.00"]);
+        expect(nameField()).toHaveValue("Trip");
+        await save();
+        expect(onSave).toHaveBeenCalledOnce();
+      });
+
+      it.each([
+        ["other dates", () => chooseEnd("2027-03-20")],
+        ["a preset", () => chooseRange("1 week")],
+      ])("are loaded again for %s", async (_, change) => {
+        const { onSave } = renderWithLoans();
+        await chooseRange("Custom range");
+        listDueLoans.mockImplementation(failure);
+        await chooseEnd("2027-02-20");
+        await screen.findByRole("alert");
+        listDueLoans.mockReset();
+        listDueLoans.mockReturnValue([PHONE_DUE]);
+
+        await change();
+
+        await vi.waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+        expect(listRows()).toEqual(["", "loan-9 200.00"]);
+        await save();
+        expect(onSave).toHaveBeenCalledOnce();
+      });
+    });
+
+    describe("in a saved budget", () => {
+      const planned = (key: string, label: string, plannedCentavos: number) => ({
+        category: key,
+        label,
+        isLoanDeleted: false,
+        plannedCentavos,
+        spentCentavos: 0,
+        leftCentavos: plannedCentavos,
+      });
+      const FOOD = planned("food", "Food", 100);
+      const PAID: Loan = {
+        ...HOME_CREDIT,
+        id: 6,
+        name: "Fridge",
+        budgetCategory: { key: "loan-6", label: "Fridge" },
+        status: "paid",
+        leftCentavos: 0,
+        nextDueDate: null,
+        nextPaymentCentavos: null,
+      };
+      const SAVED: Budget = {
+        ...DECEMBER,
+        plannedExpenses: [
+          FOOD,
+          { ...planned("loan-2", "Leo's debt (deleted)", 200), isLoanDeleted: true },
+          planned("loan-3", "Home Credit", 300),
+          planned("loan-4", "Ana's debt", 400),
+          planned("loan-6", "Fridge", 500),
+        ],
+        dueNotPlanned: [PHONE_DUE],
+        nextDueLoans: [HOME_CREDIT_DUE],
+      };
+      const loans = [...LOANS, PAID];
+
+      it("stay when it is edited, also when they are paid or deleted", async () => {
+        const { onSave } = renderWithLoans({ budget: SAVED, loans });
+
+        const rows = [
+          "food 1.00",
+          "loan-2 2.00",
+          "loan-3 3.00",
+          "loan-4 4.00",
+          "loan-6 5.00",
+        ];
+        expect(listRows()).toEqual(rows);
+        expect(listOptions(1).slice(-1)).toEqual(["Phone · ₱13,500.00 left · Due Dec 28, 2026"]);
+        expect(category(2)).toHaveDisplayValue("Leo's debt (deleted)");
+        expect(category(2)).toHaveAccessibleDescription("");
+        expect(category(5)).toHaveDisplayValue("Fridge");
+        expect(category(5)).toHaveAccessibleDescription("Paid");
+        await chooseRange("1 year");
+        await chooseRange("Custom range");
+        await chooseEnd("2027-02-20");
+        expect(listRows()).toEqual(rows);
+        expect(listDueLoans).not.toHaveBeenCalled();
+        await press("Save changes");
+        expect(onSave).toHaveBeenCalledOnce();
+      });
+
+      it("that are not planned yet are further rows when the user asked for that", async () => {
+        renderWithLoans({ budget: SAVED, loans, addsDueLoans: true });
+
+        expect(listRows().slice(-2)).toEqual(["loan-6 5.00", "loan-9 200.00"]);
+        await chooseRange("1 year");
+        expect(listRows().slice(-2)).toEqual(["loan-6 5.00", "loan-9 200.00"]);
+      });
+
+      it("are copied with what is due in the new range, or as planned without due dates", async () => {
+        renderWithLoans({ budget: SAVED, loans, isCopy: true });
+
+        expect(listRows()).toEqual(["food 1.00", "loan-4 4.00", "loan-3 1,500.00"]);
+        expect(listOptions(1).filter((text) => /^(Leo|Fridge)/.test(text ?? ""))).toEqual([]);
+        await chooseRange("1 week");
+        expect(listRows()).toEqual(["food 1.00", "loan-4 4.00", "loan-9 200.00"]);
+      });
+
+      it("leave one empty planned expense in a copy when nothing of it is left", () => {
+        renderWithLoans({
+          budget: {
+            ...SAVED,
+            plannedExpenses: [planned("loan-3", "Home Credit", 300)],
+            nextDueLoans: [],
+          },
+          loans,
+          isCopy: true,
+        });
+
+        expect(listRows()).toEqual([""]);
+      });
     });
   });
 });

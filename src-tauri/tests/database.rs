@@ -423,6 +423,337 @@ fn deleting_a_budget_deletes_its_planned_expenses_and_its_id_is_not_used_again()
         .unwrap();
 }
 
+/// The values of `insert_loan`, for one of each kind.
+const VALID_INSTALLMENT: &str =
+    "'installment', 'Home Credit', 150000, NULL, NULL, 12, 3, '2027-01-15', 'monthly'";
+const VALID_BORROWED: &str = "'borrowed', 'Ana', 300000, 1, '2026-12-24', NULL, 0, NULL, NULL";
+const VALID_LENT: &str = "'lent', 'Ben', 50000, 2, '2026-12-24', NULL, 0, NULL, NULL";
+
+fn insert_loan(connection: &Connection, values: &str) -> Result<usize, rusqlite::Error> {
+    connection.execute(
+        &format!(
+            "INSERT INTO loans
+                 (kind, name, amount_centavos, account_id, loan_date, payment_count,
+                  paid_before_count, next_due_date, payment_interval)
+             VALUES ({values})"
+        ),
+        [],
+    )
+}
+
+/// The values are the type, amount, loan, and what no entry of a loan has: a second account, category, and note.
+fn insert_loan_entry(connection: &Connection, values: &str) -> Result<usize, rusqlite::Error> {
+    connection.execute(
+        &format!(
+            "INSERT INTO entries
+                 (entry_type, amount_centavos, loan_id, to_account_id, category, note, account_id,
+                  occurred_at)
+             VALUES ({values}, 1, '2026-12-24T18:30')"
+        ),
+        [],
+    )
+}
+
+fn insert_planned_loan(connection: &Connection, values: &str) -> Result<usize, rusqlite::Error> {
+    connection.execute(
+        &format!(
+            "INSERT INTO planned_loans (budget_id, loan_id, amount_centavos) VALUES ({values})"
+        ),
+        [],
+    )
+}
+
+#[test]
+fn the_tables_accept_the_lowest_and_highest_values_of_a_loan() {
+    let folder = TempDir::new().unwrap();
+
+    create_database_with_accounts(folder.path())
+        .with_connection(|connection| {
+            let longest_name = "🎄".repeat(50);
+            for values in [
+                VALID_INSTALLMENT,
+                // The same once more
+                VALID_INSTALLMENT,
+                VALID_BORROWED,
+                VALID_LENT,
+                "'installment', 'a', 1, NULL, NULL, 1, 0, '1900-01-01', 'daily'",
+                "'installment', 'a', 99999999999, NULL, NULL, 3650, 3649, '9999-12-31', 'weekly'",
+                "'borrowed', 'a', 99999999999, 1, '1900-01-01', 3650, 0, NULL, 'yearly'",
+                &format!("'lent', '{longest_name}', 1, 1, '9999-12-31', NULL, 0, NULL, NULL"),
+            ] {
+                insert_loan(connection, values)?;
+            }
+            for values in [
+                "'payment', 1, 1, NULL, NULL, NULL",
+                "'payment', 99999999999, 1, NULL, NULL, NULL",
+                "'borrowing', 300000, 3, NULL, NULL, NULL",
+                "'lending', 50000, 4, NULL, NULL, NULL",
+                "'repayment', 50000, 4, NULL, NULL, NULL",
+            ] {
+                insert_loan_entry(connection, values)?;
+            }
+            insert_budget(connection, VALID_BUDGET)?;
+            for values in ["1, 1, 1", "1, 2, 99999999999"] {
+                insert_planned_loan(connection, values)?;
+            }
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn the_tables_refuse_invalid_loans() {
+    let folder = TempDir::new().unwrap();
+
+    create_database_with_accounts(folder.path())
+        .with_connection(|connection| {
+            for (reason, valid, old, new) in [
+                ("no kind", VALID_LENT, "'lent'", "NULL"),
+                ("an unknown kind", VALID_LENT, "'lent'", "'given'"),
+                ("no name", VALID_LENT, "'Ben'", "NULL"),
+                ("an empty name", VALID_LENT, "'Ben'", "''"),
+                ("no amount", VALID_LENT, "50000", "NULL"),
+                ("an amount of zero", VALID_LENT, "50000", "0"),
+                ("a negative amount", VALID_LENT, "50000", "-1"),
+                ("too large an amount", VALID_LENT, "50000", "100000000000"),
+                ("no account", VALID_LENT, "50000, 2", "50000, NULL"),
+                (
+                    "an account that does not exist",
+                    VALID_LENT,
+                    "50000, 2",
+                    "50000, 3",
+                ),
+                ("no date", VALID_BORROWED, "'2026-12-24'", "NULL"),
+                (
+                    "a date before 1900",
+                    VALID_BORROWED,
+                    "2026-12-24",
+                    "1899-12-31",
+                ),
+                (
+                    "a date after 9999",
+                    VALID_BORROWED,
+                    "2026-12-24",
+                    "10000-01-01",
+                ),
+                (
+                    "a schedule for a lent loan",
+                    VALID_LENT,
+                    "NULL, 0, NULL, NULL",
+                    "3, 0, NULL, 'monthly'",
+                ),
+                (
+                    "payments without an interval",
+                    VALID_BORROWED,
+                    "NULL, 0, NULL, NULL",
+                    "3, 0, NULL, NULL",
+                ),
+                (
+                    "an interval without payments",
+                    VALID_BORROWED,
+                    "NULL, 0, NULL, NULL",
+                    "NULL, 0, NULL, 'monthly'",
+                ),
+                (
+                    "payments already made for a personal loan",
+                    VALID_BORROWED,
+                    "NULL, 0, NULL, NULL",
+                    "3, 1, NULL, 'monthly'",
+                ),
+                (
+                    "a next due date for a personal loan",
+                    VALID_BORROWED,
+                    "NULL, 0, NULL, NULL",
+                    "3, 0, '2027-01-15', 'monthly'",
+                ),
+                (
+                    "an installment loan without payments",
+                    VALID_INSTALLMENT,
+                    "12, 3, '2027-01-15', 'monthly'",
+                    "NULL, 0, '2027-01-15', NULL",
+                ),
+                ("no payments at all", VALID_INSTALLMENT, "12, 3", "0, 0"),
+                ("too many payments", VALID_INSTALLMENT, "12, 3", "3651, 3"),
+                (
+                    "every payment already made",
+                    VALID_INSTALLMENT,
+                    "12, 3",
+                    "12, 12",
+                ),
+                (
+                    "less than no payments made",
+                    VALID_INSTALLMENT,
+                    "12, 3",
+                    "12, -1",
+                ),
+                (
+                    "an unknown number of payments made",
+                    VALID_INSTALLMENT,
+                    "12, 3",
+                    "12, NULL",
+                ),
+                (
+                    "an unknown interval",
+                    VALID_INSTALLMENT,
+                    "'monthly'",
+                    "'hourly'",
+                ),
+                (
+                    "no next due date",
+                    VALID_INSTALLMENT,
+                    "'2027-01-15'",
+                    "NULL",
+                ),
+                (
+                    "a next due date before 1900",
+                    VALID_INSTALLMENT,
+                    "2027-01-15",
+                    "1899-12-31",
+                ),
+                (
+                    "an account of an installment loan",
+                    VALID_INSTALLMENT,
+                    "150000, NULL",
+                    "150000, 1",
+                ),
+                (
+                    "a date of an installment loan",
+                    VALID_INSTALLMENT,
+                    "NULL, NULL",
+                    "NULL, '2026-12-24'",
+                ),
+            ] {
+                assert!(valid.contains(old), "{reason}");
+                assert!(
+                    insert_loan(connection, &valid.replacen(old, new, 1)).is_err(),
+                    "accepted a loan with {reason}"
+                );
+            }
+            let too_long = VALID_LENT.replace("Ben", &"a".repeat(51));
+            assert!(insert_loan(connection, &too_long).is_err());
+            assert_eq!(count_rows(connection, "loans"), 0);
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn the_tables_refuse_invalid_entries_and_plans_of_a_loan() {
+    let folder = TempDir::new().unwrap();
+
+    create_database_with_accounts(folder.path())
+        .with_connection(|connection| {
+            insert_loan(connection, VALID_BORROWED)?;
+            insert_loan_entry(connection, "'borrowing', 300000, 1, NULL, NULL, NULL")?;
+            for entry_type in ["borrowing", "lending", "payment", "repayment"] {
+                // The first is refused for a second one of the same loan as well
+                for (reason, values) in [
+                    ("no loan", "1, NULL, NULL, NULL, NULL"),
+                    ("a loan that does not exist", "1, 9, NULL, NULL, NULL"),
+                    ("a second account", "1, 1, 2, NULL, NULL"),
+                    ("a category", "1, 1, NULL, 'food', NULL"),
+                    ("a note", "1, 1, NULL, NULL, 'Thanks'"),
+                    ("an amount of zero", "0, 1, NULL, NULL, NULL"),
+                    ("a negative amount", "-1, 1, NULL, NULL, NULL"),
+                    ("too large an amount", "100000000000, 1, NULL, NULL, NULL"),
+                ] {
+                    assert!(
+                        insert_loan_entry(connection, &format!("'{entry_type}', {values}"))
+                            .is_err(),
+                        "accepted a {entry_type} with {reason}"
+                    );
+                }
+            }
+            for (reason, values) in [
+                (
+                    "a second borrowing",
+                    "'borrowing', 300000, 1, NULL, NULL, NULL",
+                ),
+                (
+                    "a lending beside a borrowing",
+                    "'lending', 300000, 1, NULL, NULL, NULL",
+                ),
+                (
+                    "an expense that has a loan",
+                    "'expense', 1, 1, NULL, 'food', NULL",
+                ),
+                (
+                    "a transfer that has a loan",
+                    "'transfer', 1, 1, 2, NULL, NULL",
+                ),
+                (
+                    "an adjustment that has a loan",
+                    "'adjustment', 1, 1, NULL, NULL, NULL",
+                ),
+            ] {
+                assert!(
+                    insert_loan_entry(connection, values).is_err(),
+                    "accepted {reason}"
+                );
+            }
+            assert_eq!(count_rows(connection, "entries"), 1);
+
+            insert_budget(connection, VALID_BUDGET)?;
+            insert_planned_loan(connection, "1, 1, 1")?;
+            for (reason, values) in [
+                ("the same loan twice", "1, 1, 1"),
+                ("no budget", "NULL, 2, 1"),
+                ("a budget that does not exist", "2, 2, 1"),
+                ("no loan", "1, NULL, 1"),
+                ("no amount", "1, 2, NULL"),
+                ("an amount of zero", "1, 2, 0"),
+                ("too large an amount", "1, 2, 100000000000"),
+            ] {
+                assert!(
+                    insert_planned_loan(connection, values).is_err(),
+                    "accepted a planned loan with {reason}"
+                );
+            }
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn deleting_a_loan_deletes_its_entries_but_no_plans_and_its_id_is_not_used_again() {
+    let folder = TempDir::new().unwrap();
+
+    create_database_with_accounts(folder.path())
+        .with_connection(|connection| {
+            insert_values(connection, VALID_VALUES)?;
+            insert_budget(connection, VALID_BUDGET)?;
+            for loan_id in [1, 2] {
+                insert_loan(connection, VALID_BORROWED)?;
+                for entry_type in ["borrowing", "payment", "payment"] {
+                    insert_loan_entry(
+                        connection,
+                        &format!("'{entry_type}', 100, {loan_id}, NULL, NULL, NULL"),
+                    )?;
+                }
+                insert_planned_loan(connection, &format!("1, {loan_id}, 100"))?;
+            }
+
+            connection.execute("DELETE FROM loans WHERE id = 2", [])?;
+
+            assert_eq!(count_rows(connection, "entries"), 4);
+            assert_eq!(count_rows(connection, "planned_loans"), 2);
+            insert_loan(connection, VALID_BORROWED)?;
+            assert_eq!(connection.last_insert_rowid(), 3);
+
+            connection.execute("DELETE FROM budgets WHERE id = 1", [])?;
+            assert_eq!(count_rows(connection, "planned_loans"), 0);
+            // The account of a loan stays, even when no entry uses it
+            connection.execute("DELETE FROM entries", [])?;
+            assert!(
+                connection
+                    .execute("DELETE FROM accounts WHERE id = 1", [])
+                    .is_err()
+            );
+            Ok(())
+        })
+        .unwrap();
+}
+
 #[test]
 fn a_file_that_is_not_a_database_gives_an_error_and_is_left_unchanged() {
     let folder = TempDir::new().unwrap();

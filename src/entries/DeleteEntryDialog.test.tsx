@@ -3,17 +3,18 @@ import userEvent from "@testing-library/user-event";
 import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 import categories from "../../tests/fixtures/categories.json";
-import type { CommandError, Entry } from "../api/types";
+import type { CommandError, DeletableEntry } from "../api/types";
 import { ADJUSTMENT, GCASH, pressEscape, WALLET } from "../test-helpers";
 import { DeleteEntryDialog } from "./DeleteEntryDialog";
 
-const lunch: Entry = {
+const lunch: DeletableEntry = {
   id: 7,
   entryType: "expense",
   amountCentavos: 125_050,
   category: "food",
   accountId: 1,
   toAccountId: null,
+  loanId: null,
   note: "Lunch with Sam",
   occurredAt: "2026-12-22T18:30",
 };
@@ -60,6 +61,7 @@ describe("DeleteEntryDialog", () => {
           category: null,
           accountId: 2,
           toAccountId: 1,
+          loanId: null,
           note: null,
           occurredAt: "2026-12-22T18:30",
         }}

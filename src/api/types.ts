@@ -1,6 +1,9 @@
 /** The shapes shared with Rust, described in contracts/tauri-commands.md. */
 
-export type EntryType = "income" | "expense" | "transfer" | "adjustment";
+export type EntryType = "income" | "expense" | "transfer" | "adjustment" | LoanEntryType;
+
+/** Why money moved because of a loan. */
+export type LoanEntryType = "borrowing" | "lending" | "payment" | "repayment";
 
 export interface EntryInput {
   entryType: EditableEntry["entryType"];
@@ -24,6 +27,7 @@ interface SavedEntry {
   amountCentavos: number;
   /** For a transfer, the account the money comes from. */
   accountId: number;
+  loanId: number | null;
   note: string | null;
   /** Local time as `YYYY-MM-DDTHH:MM`. */
   occurredAt: string;
@@ -33,6 +37,7 @@ export interface IncomeOrExpense extends SavedEntry {
   entryType: "income" | "expense";
   category: string;
   toAccountId: null;
+  loanId: null;
 }
 
 /** Money that moved between two accounts, which is neither income nor an expense. */
@@ -40,6 +45,7 @@ export interface Transfer extends SavedEntry {
   entryType: "transfer";
   category: null;
   toAccountId: number;
+  loanId: null;
 }
 
 /** What changed the balance of an account when the user edited it. */
@@ -49,13 +55,26 @@ export interface BalanceAdjustment extends SavedEntry {
   amountCentavos: number;
   category: null;
   toAccountId: null;
+  loanId: null;
   note: null;
 }
 
-/** What the entry form can change. A balance adjustment can only be deleted. */
+/** Money that moved because of a loan. It can only be changed with that loan. */
+export interface LoanEntry extends SavedEntry {
+  entryType: LoanEntryType;
+  category: null;
+  toAccountId: null;
+  loanId: number;
+  note: null;
+}
+
+/** What the entry form can change. */
 export type EditableEntry = IncomeOrExpense | Transfer;
 
-export type Entry = EditableEntry | BalanceAdjustment;
+/** What can be deleted in the list of entries. */
+export type DeletableEntry = EditableEntry | BalanceAdjustment;
+
+export type Entry = DeletableEntry | LoanEntry;
 
 export type AccountType = "cash" | "eWallet" | "bank";
 
@@ -90,7 +109,7 @@ export interface DateRange {
 }
 
 export interface PlannedExpenseInput {
-  /** The key of an expense category, or null for none. */
+  /** The key of an expense category or of a loan, such as "loan-12", or null for none. */
   category: string | null;
   /** As shown in the form, without ₱, such as "2,000.50". */
   amount: string;
@@ -105,11 +124,23 @@ export interface BudgetInput extends DateRange {
 }
 
 export interface PlannedExpense {
+  /** The key of an expense category or of a loan. */
   category: string;
+  /** Such as "Food" or "Ana's debt". */
+  label: string;
+  isLoanDeleted: boolean;
   plannedCentavos: number;
   spentCentavos: number;
   /** Negative when more is spent than planned. */
   leftCentavos: number;
+}
+
+/** A loan that the user owes, with what is due of it on the days of a range. */
+export interface DueLoan {
+  /** Its key, such as "loan-12". */
+  category: string;
+  label: string;
+  dueCentavos: number;
 }
 
 export type BudgetStatus = "current" | "upcoming" | "ended";
@@ -125,22 +156,27 @@ export interface Budget extends DateRange {
   /** The sum of the planned expenses. */
   plannedCentavos: number;
   receivedCentavos: number;
-  /** Of every category, whether it is planned or not. */
+  /** Of every category and loan, whether it is planned or not. */
   spentCentavos: number;
-  /** The part of it whose category is not planned. */
+  /** The part of it whose category or loan is not planned. */
   notPlannedCentavos: number;
   /** Negative when more is spent than expected as income. */
   remainingCentavos: number;
-  /** In the order of the categories. */
+  /** In the order of the categories, and then loans in the order in which they were added. */
   plannedExpenses: PlannedExpense[];
   /** Up to 4, the largest share of the plan spent first. */
   mostUsedCategories: string[];
   /** For a copy, or null if that would end too late. */
   nextRange: DateRange | null;
+  /** What is due in that range. */
+  nextDueLoans: DueLoan[];
+  /** What is due within its own dates, of loans that are not planned. Nothing once it has ended. */
+  dueNotPlanned: DueLoan[];
 }
 
 export interface BudgetPreset extends DateRange {
   key: "week" | "halfMonth" | "month" | "year";
+  dueLoans: DueLoan[];
 }
 
 /** What the form shows about its values before they are saved. */
@@ -151,6 +187,102 @@ export interface BudgetPreview {
   plannedCentavos: number;
   /** Negative when more is planned. Null without a valid expected income. */
   leftToPlanCentavos: number | null;
+}
+
+export type LoanKind = "installment" | "borrowed" | "lent";
+
+export type Interval = "daily" | "weekly" | "monthly" | "yearly";
+
+export interface Loan {
+  id: number;
+  kind: LoanKind;
+  /** The store, lender, or person. */
+  name: string;
+  /** The bill of an installment loan, or the whole amount of a personal loan. */
+  amountCentavos: number;
+  /** Null for an installment loan, and so is `date`. */
+  accountId: number | null;
+  date: string | null;
+  /** Whether borrowing or lending it did. */
+  changedBalance: boolean;
+  /** Null without scheduled payments, and so are `paidCount` and `interval`. */
+  paymentCount: number | null;
+  /** Includes `paidBeforeCount`. */
+  paidCount: number | null;
+  /** The payments that were made before the loan was added. */
+  paidBeforeCount: number;
+  interval: Interval | null;
+  totalCentavos: number;
+  paidCentavos: number;
+  leftCentavos: number;
+  status: "open" | "overdue" | "paid";
+  /** The earliest one that is not paid. */
+  nextDueDate: string | null;
+  /** The amount that is due then. */
+  nextPaymentCentavos: number | null;
+  /** Whether any were recorded. */
+  hasPayments: boolean;
+  /** Null for a loan that others owe to the user. */
+  budgetCategory: CategoryOption | null;
+  /** What deleting it does to balances. No change is 0. */
+  undoneChanges: BalanceChange[];
+}
+
+export interface BalanceChange {
+  accountId: number;
+  centavos: number;
+}
+
+/** What the user filled in. Fields that the kind does not have are ignored. */
+export interface LoanInput {
+  kind: LoanKind;
+  name: string;
+  /** The bill or the amount, without ₱, such as "1,500.00". */
+  amount: string;
+  accountId: number | null;
+  date: string;
+  /** Only for a borrowed loan. An installment loan always is. */
+  isScheduled: boolean;
+  paymentCount: string;
+  interval: Interval;
+  paidBeforeCount: string;
+  nextDueDate: string;
+  /** The day on which the form was opened. */
+  openedOn: string;
+}
+
+/** Null for what cannot be calculated yet. */
+export interface LoanPreview {
+  totalCentavos: number | null;
+  /** Of each payment. Null without a schedule. */
+  paymentCentavos: number | null;
+  /** Only when it differs. */
+  lastPaymentCentavos: number | null;
+}
+
+export interface PaymentInput {
+  /** Ignored for a loan with scheduled payments. */
+  amount: string;
+  accountId: number | null;
+  date: string;
+  /** What was left when the form was opened. */
+  shownLeftCentavos: number;
+}
+
+export interface LoanDueDate {
+  /** Its place among all payments, from 1. */
+  number: number;
+  date: string;
+  amountCentavos: number;
+  status: "paid" | "overdue" | "unpaid";
+}
+
+export interface LoanDetails {
+  loan: Loan;
+  /** In order, without payments that were made before the loan was added. */
+  dueDates: LoanDueDate[];
+  /** Latest first. */
+  history: LoanEntry[];
 }
 
 export interface Overview {
@@ -168,6 +300,10 @@ export interface Overview {
   /** Current ones first, then upcoming ones, and then ended ones. */
   budgets: Budget[];
   budgetPresets: BudgetPreset[];
+  /** By their earliest unpaid due date, then those without one, and then paid ones. */
+  loans: Loan[];
+  /** Null when none was asked for, or when it no longer exists. */
+  openLoan: LoanDetails | null;
 }
 
 export interface CategoryOption {
@@ -198,7 +334,12 @@ export type Field =
   | "plannedExpenses"
   /** The category and amount of one of them. */
   | "plannedCategory"
-  | "plannedAmount";
+  | "plannedAmount"
+  /** The date of a personal loan or a payment. */
+  | "date"
+  | "paymentCount"
+  | "paidBeforeCount"
+  | "nextDueDate";
 
 export interface FieldError {
   field: Field;

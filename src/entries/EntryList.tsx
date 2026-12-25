@@ -1,6 +1,13 @@
 import type { ReactNode } from "react";
 import { findAccountName } from "../accounts/describe-account";
-import type { Account, Categories, EditableEntry, Entry } from "../api/types";
+import type {
+  Account,
+  Categories,
+  DeletableEntry,
+  EditableEntry,
+  Entry,
+  Loan,
+} from "../api/types";
 import { Button } from "../components/Button";
 import { EntryRow } from "./EntryRow";
 
@@ -8,6 +15,7 @@ interface EntryListProps {
   entries: Entry[];
   categories: Categories;
   accounts: Account[];
+  loans: Loan[];
   /** Shown instead of the list when there are no entries. */
   emptyMessage: string;
   /** A button below that message. */
@@ -17,13 +25,14 @@ interface EntryListProps {
   hasMore?: boolean;
   onShowMore?: () => void;
   onEdit?: (entry: EditableEntry) => void;
-  onDelete?: (entry: Entry) => void;
+  onDelete?: (entry: DeletableEntry) => void;
 }
 
 export function EntryList({
   entries,
   categories,
   accounts,
+  loans,
   emptyMessage,
   emptyAction,
   areNotesShortened = false,
@@ -54,6 +63,7 @@ export function EntryList({
             toAccountName={
               entry.entryType === "transfer" ? findAccountName(accounts, entry.toAccountId) : ""
             }
+            loanName={loans.find(({ id }) => id === entry.loanId)?.name}
             isNoteShortened={areNotesShortened}
             onEdit={onEdit}
             onDelete={onDelete}

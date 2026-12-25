@@ -7,9 +7,10 @@ function renderFood(spentCentavos: number) {
   const { container } = render(
     <ul>
       <CategoryProgress
-        label="Food"
         planned={{
           category: "food",
+          label: "Food",
+          isLoanDeleted: false,
           plannedCentavos,
           spentCentavos,
           leftCentavos: plannedCentavos - spentCentavos,

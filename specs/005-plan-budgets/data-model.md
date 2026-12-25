@@ -25,7 +25,7 @@ SQLite table `planned_expenses`. Its key is the budget and the category together
 | `category` | The key of an expense category from 001 | At most once per budget |
 | `amount_centavos` | What the user plans to spend | 1 to 99,999,999,999 |
 
-Every budget has one to nine of them. `CHECK` constraints cover the dates and amounts as a second line of defence.
+Every budget has one to nine of them, or since [006](../006-track-loans/data-model.md#planned-expense), at least one of them or of those for loans. `CHECK` constraints cover the dates and amounts as a second line of defence.
 
 ## Calculated from both and the entries
 
@@ -45,7 +45,8 @@ days            = end date - start date + 1
 days left       = end date - today + 1                 only while it is current
 ```
 
-Zero left or remaining is not over. Transfers and balance adjustments never count.
+Zero left or remaining is not over. Transfers and balance adjustments never count. Since [006](../006-track-loans/data-model.md), payments of
+loans that the user owes count as spent, for the loan or as not planned.
 
 | Status | When |
 |---|---|

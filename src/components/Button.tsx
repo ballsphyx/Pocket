@@ -1,7 +1,7 @@
 import type { MouseEvent, ReactNode, Ref } from "react";
 
-/** What all of them share, except for a card. */
-const CONTROL_CLASSES = "rounded-control py-2 font-medium";
+/** What all of them share, except for a card and the name of a row. */
+const CONTROL_CLASSES = "min-h-10 rounded-control py-2 font-medium";
 
 const VARIANT_CLASSES = {
   primary: `${CONTROL_CLASSES} bg-ink px-4 text-canvas hover:bg-ink-hover`,
@@ -19,6 +19,11 @@ const VARIANT_CLASSES = {
   brand: `${CONTROL_CLASSES} flex items-center gap-2 px-2 hover:bg-control-hover focus-visible:bg-control-hover`,
   /** A whole card, which fills the space it is given. It looks like any other glass until it is pointed at. */
   card: "flex size-full flex-col rounded-panel p-4 text-left glass hover:border-outline hover:bg-card-hover",
+  /**
+   * The name of a row in a list. The area that can be pressed is the whole row, which has to be `relative`, and
+   * other buttons in it have to be above that area. It shows any focus, because code can move focus to it.
+   */
+  row: "rounded-control text-left font-medium wrap-anywhere after:absolute after:inset-0 focus:outline-2 focus:outline-offset-2 focus:outline-ink",
 };
 
 /** The selected option is solid white, as the design rules require. */
@@ -72,7 +77,7 @@ export function Button({
       aria-current={isCurrentPage ? "page" : undefined}
       aria-expanded={isExpanded}
       onClick={handleClick}
-      className={`min-h-10 disabled:cursor-not-allowed disabled:opacity-60 ${VARIANT_CLASSES[variant]} ${pageClasses}`}
+      className={`disabled:cursor-not-allowed disabled:opacity-60 ${VARIANT_CLASSES[variant]} ${pageClasses}`}
     >
       {children}
     </button>

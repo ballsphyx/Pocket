@@ -1,7 +1,9 @@
 import { $, browser, expect } from "@wdio/globals";
 import {
+  changeDatabase,
   restartApp,
   restartWithDatabaseBeforeBudgets,
+  restartWithDatabaseBeforeLoans,
   startWithLargeHistory,
   startWithOldDatabase,
 } from "./support/app";
@@ -20,15 +22,26 @@ import {
   field,
   fillInBudget,
   fillInEntry,
+  fillInLoan,
+  fillInPayment,
+  historyRows,
   listBudgets,
+  listDueDates,
+  listLoans,
+  listPlannedExpenses,
+  loanDetails,
+  loanRow,
   openAccounts,
   openBudgets,
   openEditAccount,
   openHome,
   openIncomeExpense,
+  openLoans,
   openNewAccount,
   openNewBudget,
   openNewEntry,
+  openNewLoan,
+  openPayment,
   pocketName,
   pressEscape,
   recentRows,
@@ -308,6 +321,173 @@ describe("With 10,000 entries, 1,000 transfers, 20 accounts, and 100 budgets", (
     await openBudgets();
     expect(await listBudgets()).toEqual([]);
     await openHome();
+  });
+});
+
+describe("With 100 loans that have 100 payments each as well", () => {
+  before(async () => {
+    await startWithLargeHistory({ hasLoans: true });
+    await openLoans();
+  });
+
+  /** Returns how long it takes until something is shown after a click. */
+  async function timeUntil(click: () => Promise<void>, isShown: () => Promise<boolean>) {
+    const start = performance.now();
+    await click();
+    await browser.waitUntil(isShown, { interval: 10 });
+    return performance.now() - start;
+  }
+
+  function expectWithinSecond(times: Record<string, number>) {
+    console.log("Milliseconds:", times);
+    for (const time of Object.values(times)) {
+      expect(time).toBeLessThan(1_000);
+    }
+  }
+
+  it("shows an added, edited, and deleted loan within a second", async () => {
+    await openNewLoan();
+    await fillInLoan({ kind: "borrowed", amount: "5", name: "New", account: "Account 2" });
+    const adding = await timeChange(() => button("Save loan").click(), "₱5.00", () => loanRow("New"));
+    await dialog("New loan").waitForExist({ reverse: true });
+
+    await loanRow("New").$('button[aria-label^="Edit "]').click();
+    await field("Amount").setValue("7");
+    const editing = await timeChange(() => button("Save changes").click(), "₱7.00", () =>
+      loanRow("New"),
+    );
+    await dialog("Edit loan").waitForExist({ reverse: true });
+
+    await loanRow("New").$('button[aria-label^="Delete "]').click();
+    const deleting = await timeUntil(
+      () => button("Delete loan").click(),
+      async () => !(await listLoans()).includes("New"),
+    );
+    await dialog("Delete this loan?").waitForExist({ reverse: true });
+    expectWithinSecond({ adding, editing, deleting });
+  });
+
+  it("shows a recorded and deleted payment within a second", async () => {
+    await openPayment("Loan 100");
+    await fillInPayment({ account: "Account 2" });
+    const recording = await timeChange(() => button("Save payment").click(), "101/200", () =>
+      loanRow("Loan 100"),
+    );
+    await dialog("Record payment").waitForExist({ reverse: true });
+
+    const open = $('button[aria-label="Loan 100, open loan"]');
+    const opening = await timeUntil(
+      () => open.click(),
+      () => loanDetails("Loan 100").isExisting(),
+    );
+    await historyRows()[0]?.$('button[aria-label^="Delete "]').click();
+    const deleting = await timeUntil(
+      () => button("Delete payment").click(),
+      () => $("p*=100/200 paid").isExisting(),
+    );
+    await dialog("Delete this payment?").waitForExist({ reverse: true });
+    expectWithinSecond({ recording, opening, deleting });
+  });
+
+  it("shows a saved, edited, and deleted entry within a second", async () => {
+    await openIncomeExpense();
+    await openNewEntry();
+    await fillInEntry({ amount: "5", category: "Food", account: "Account 1" });
+    const saving = await timeChange(() => button("Save expense").click(), "₱5.00");
+    await dialog("New entry").waitForExist({ reverse: true });
+
+    await entryRow(1).$('button[aria-label^="Edit "]').click();
+    await field("Amount").setValue("7");
+    const editing = await timeChange(() => button("Save changes").click(), "₱7.00");
+    await dialog("Edit entry").waitForExist({ reverse: true });
+
+    await entryRow(1).$('button[aria-label^="Delete "]').click();
+    const deleting = await timeChange(() => button("Delete entry").click(), "₱1.00");
+    await dialog("Delete this entry?").waitForExist({ reverse: true });
+    expectWithinSecond({ saving, editing, deleting });
+  });
+
+  it("shows an added, edited, and deleted budget within a second", async () => {
+    await openBudgets();
+    await openNewBudget();
+    // Nothing is due in it, so that only this row is there
+    await fillInBudget({
+      name: "New",
+      startDate: "2020-01-01",
+      endDate: "2020-01-31",
+      expectedIncome: "5",
+    });
+    await browser.waitUntil(async () => (await listPlannedExpenses()).length === 1);
+    await fillInBudget({ planned: [{ category: "Food", amount: "5" }] });
+    const adding = await timeChange(() => button("Save budget").click(), "₱5.00", () =>
+      budgetRow("New"),
+    );
+    await dialog("New budget").waitForExist({ reverse: true });
+
+    await budgetRow("New").$('button[aria-label^="Edit "]').click();
+    await fillInBudget({ expectedIncome: "7" });
+    const editing = await timeChange(() => button("Save changes").click(), "₱7.00", () =>
+      budgetRow("New"),
+    );
+    await dialog("Edit budget").waitForExist({ reverse: true });
+
+    await budgetRow("New").$('button[aria-label^="Delete "]').click();
+    const deleting = await timeUntil(
+      () => button("Delete budget").click(),
+      async () => !(await listBudgets()).includes("New"),
+    );
+    await dialog("Delete this budget?").waitForExist({ reverse: true });
+    expectWithinSecond({ adding, editing, deleting });
+  });
+
+  it(`shows the home page ${isAppChosen ? "within 2 seconds of" : "after"} starting`, async () => {
+    const startedAt = await restartApp();
+    await waitForBalance(/₱20,000\.00/);
+    const starting = performance.now() - startedAt;
+
+    console.log("Milliseconds:", { starting });
+    if (isAppChosen) {
+      expect(starting).toBeLessThan(2_000);
+    }
+  });
+
+  it(`opens a loan with 3,650 payments${isAppChosen ? " within a second" : ""}`, async () => {
+    changeDatabase(`INSERT INTO loans
+        (id, kind, name, amount_centavos, payment_count, paid_before_count, next_due_date, payment_interval)
+      VALUES (500, 'installment', 'Longest', 1, 3650, 0, '2026-01-01', 'daily');
+      WITH RECURSIVE numbers (number) AS (
+        SELECT 1 UNION ALL SELECT number + 1 FROM numbers WHERE number < 3649
+      )
+      INSERT INTO entries (entry_type, loan_id, account_id, amount_centavos, occurred_at)
+      SELECT 'payment', 500, 2, 1, '2026-11-02T09:00' FROM numbers;`);
+    await restartApp();
+    await openLoans();
+
+    const open = $('button[aria-label="Longest, open loan"]');
+    const opening = await timeUntil(
+      () => open.click(),
+      () => loanDetails("Longest").isExisting(),
+    );
+
+    console.log("Milliseconds:", { opening });
+    if (isAppChosen) {
+      expect(opening).toBeLessThan(1_000);
+    }
+    expect((await listDueDates()).at(-1)).toMatch(/^3650 .*Unpaid$/);
+    await expect(historyRows()).toBeElementsArrayOfSize(100);
+  });
+
+  it(`shows the home page ${isAppChosen ? "within 2 seconds of" : "after"} the first start with data from before loans`, async () => {
+    const startedAt = await restartWithDatabaseBeforeLoans();
+    await waitForBalance(/₱30,000\.00/);
+    const starting = performance.now() - startedAt;
+
+    console.log("Milliseconds:", { starting });
+    if (isAppChosen) {
+      expect(starting).toBeLessThan(2_000);
+    }
+    await openLoans();
+    expect(await listLoans()).toEqual([]);
   });
 });
 

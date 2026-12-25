@@ -8,9 +8,12 @@ pub mod accounts;
 pub mod budgets;
 mod commands;
 pub mod database;
+mod dates;
 pub mod entries;
 pub mod error;
+pub mod loans;
 mod names;
+mod numbers;
 mod pesos;
 
 /// Only builds that are never released can keep entries in another folder.
@@ -44,9 +47,17 @@ pub fn register_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         commands::create_entry,
         commands::update_entry,
         commands::delete_entry,
+        commands::create_loan,
+        commands::update_loan,
+        commands::rename_loan,
+        commands::delete_loan,
+        commands::preview_loan,
+        commands::create_payment,
+        commands::delete_payment,
         commands::create_budget,
         commands::update_budget,
         commands::delete_budget,
         commands::preview_budget,
+        commands::list_due_loans,
     ])
 }

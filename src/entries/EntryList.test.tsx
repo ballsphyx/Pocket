@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import categories from "../../tests/fixtures/categories.json";
 import type { Entry } from "../api/types";
-import { ADJUSTMENT, GCASH, WALLET } from "../test-helpers";
+import { ADJUSTMENT, GCASH, HOME_CREDIT, LOAN_PAYMENT, WALLET } from "../test-helpers";
 import { EntryList } from "./EntryList";
 
 function createExpense(id: number, note: string): Entry {
@@ -14,6 +14,7 @@ function createExpense(id: number, note: string): Entry {
     category: "food",
     accountId: 1,
     toAccountId: null,
+    loanId: null,
     note,
     occurredAt: "2026-12-23T18:30",
   };
@@ -26,6 +27,7 @@ function renderList(props: Partial<Parameters<typeof EntryList>[0]>) {
       hasMore={false}
       categories={categories}
       accounts={[WALLET, GCASH]}
+      loans={[HOME_CREDIT]}
       emptyMessage="There are no entries."
       onShowMore={() => {}}
       onEdit={() => {}}
@@ -67,6 +69,7 @@ describe("EntryList", () => {
           category: null,
           accountId: 2,
           toAccountId: 1,
+          loanId: null,
           note: null,
           occurredAt: "2026-12-23T18:30",
         },
@@ -93,6 +96,19 @@ describe("EntryList", () => {
     expect(rows[1]).toHaveTextContent(/^GCash\s*Balance adjustment -₱150\.00/);
     expect(screen.getAllByRole("button", { name: /^Edit/ })).toHaveLength(2);
     expect(screen.getAllByRole("button", { name: /^Delete/ })).toHaveLength(3);
+  });
+
+  it("shows money of a loan with the loan's name, and without actions", () => {
+    renderList({
+      entries: [createExpense(15, "Third"), LOAN_PAYMENT, createExpense(1, "First")],
+    });
+
+    const rows = screen.getAllByRole("listitem");
+    expect(rows).toHaveLength(3);
+    expect(rows[1]).toHaveTextContent("Home Credit");
+    expect(rows[1]).toHaveTextContent("Loan payment -₱1,500.00");
+    expect(rows[1]).toHaveTextContent("Wallet · Dec 23, 2026");
+    expect(screen.getAllByRole("button", { name: /^Delete/ })).toHaveLength(2);
   });
 
   it("shows the message of its page when there are no entries", () => {
@@ -122,7 +138,8 @@ describe("EntryList", () => {
       <EntryList
         entries={[createExpense(1, "Lunch")]}
         categories={categories}
-      accounts={[WALLET, GCASH]}
+        accounts={[WALLET, GCASH]}
+        loans={[]}
         emptyMessage="There are no entries."
       />,
     );

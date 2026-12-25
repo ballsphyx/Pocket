@@ -2,5 +2,6 @@
 
 pub mod date_range;
 pub mod model;
+pub mod owed_loans;
 pub mod repository;
 pub mod validation;

@@ -1,5 +1,7 @@
 //! Reading and writing amounts of money, for entries and balances alike.
 
+use crate::numbers::{is_digits, is_whole_number};
+
 /// The highest amount that users can enter.
 pub const MAX_AMOUNT_CENTAVOS: i64 = 99_999_999_999;
 
@@ -51,24 +53,6 @@ pub fn parse_signed_pesos(text: &str) -> Result<i64, PesosError> {
             .ok_or(PesosError::WrongFormat),
         None => parse_pesos(text),
     }
-}
-
-/// Whether the text is all digits, with commas either absent or between every three digits.
-fn is_whole_number(text: &str) -> bool {
-    match text.split_once(',') {
-        None => is_digits(text),
-        Some((first_group, other_groups)) => {
-            is_digits(first_group)
-                && first_group.len() <= 3
-                && other_groups
-                    .split(',')
-                    .all(|group| is_digits(group) && group.len() == 3)
-        }
-    }
-}
-
-fn is_digits(text: &str) -> bool {
-    !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit())
 }
 
 /// Writes an amount above zero like the frontend does, such as ₱1,250.50.

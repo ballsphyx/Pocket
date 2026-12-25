@@ -24,6 +24,8 @@ interface ControlAttributes {
 
 interface FieldFrameProps extends FieldProps {
   hint?: string;
+  /** The ID of a text elsewhere that also describes the control. */
+  descriptionId?: string;
   children: (controlAttributes: ControlAttributes) => ReactNode;
 }
 
@@ -34,6 +36,7 @@ export function FieldFrame({
   required = false,
   disabled = false,
   hint,
+  descriptionId,
   error,
   children,
 }: FieldFrameProps) {
@@ -48,7 +51,7 @@ export function FieldFrame({
         required,
         disabled,
         "aria-invalid": error !== undefined,
-        "aria-describedby": describedBy,
+        "aria-describedby": [describedBy, descriptionId].filter(Boolean).join(" ") || undefined,
       })}
       {notes}
     </div>

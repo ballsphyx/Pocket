@@ -1,9 +1,9 @@
 import { findAccountName } from "../accounts/describe-account";
-import type { Account, Entry, EntryType } from "../api/types";
+import type { Account, DeletableEntry } from "../api/types";
 import { formatEntryAmount, TYPE_LABELS } from "./describe-entry";
 import { TransferAccounts } from "./TransferAccounts";
 
-const TYPE_CLASSES: Record<EntryType, string> = {
+const TYPE_CLASSES: Record<DeletableEntry["entryType"], string> = {
   income: "text-income",
   expense: "text-danger",
   transfer: "",
@@ -11,7 +11,7 @@ const TYPE_CLASSES: Record<EntryType, string> = {
 };
 
 interface NotifiedAmountProps {
-  entry: Entry;
+  entry: DeletableEntry;
   accounts: Account[];
 }
 

@@ -1,12 +1,16 @@
 //! A budget, how it is going, and the order in which budgets are listed.
 
+use std::collections::HashMap;
+
 use chrono::{Datelike, NaiveDate};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 
 use super::date_range::{BudgetStatus, DateRange};
-use crate::entries::model::{Category, EntryKind};
+use super::owed_loans::{DueLoan, OwedLoans};
+use crate::entries::model::{Category, EntryKind, LoanMovement};
+use crate::loans::model::write_loan_key;
 
-/// How many categories the home page shows.
+/// How many of them the home page shows.
 const MOST_USED_COUNT: usize = 4;
 
 /// The values of the form, as the user entered them.
@@ -44,17 +48,67 @@ pub struct BudgetDetails {
     pub name: String,
     pub range: DateRange,
     pub expected_income_centavos: i64,
-    /// At least one, each category at most once, in display order.
+    /// At least one, each category and loan at most once, in display order.
     pub planned_expenses: Vec<PlannedExpense>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlannedExpense {
-    pub category: Category,
+    pub category: BudgetCategory,
     pub amount_centavos: i64,
+    /// What a loan that is deleted by now was called.
+    pub deleted_loan_label: Option<String>,
 }
 
-/// What the income or expenses of one day and category add up to.
+impl PlannedExpense {
+    /// What it is called everywhere in a budget.
+    fn describe(&self, loans: &OwedLoans) -> String {
+        if let Some(label) = &self.deleted_loan_label {
+            return format!("{label} (deleted)");
+        }
+        match self.category {
+            BudgetCategory::Expense(category) => category.label().to_owned(),
+            BudgetCategory::Loan(id) => loans
+                .find(id)
+                .map(|loan| loan.label.clone())
+                .unwrap_or_default(),
+        }
+    }
+}
+
+/// What an expense can be planned for: one of the categories, or paying back a loan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum BudgetCategory {
+    Expense(Category),
+    /// Has the ID of the loan.
+    Loan(i64),
+}
+
+impl BudgetCategory {
+    /// How the form and the pages name it.
+    pub fn key(self) -> String {
+        match self {
+            Self::Expense(category) => category.key().to_owned(),
+            Self::Loan(id) => write_loan_key(id),
+        }
+    }
+
+    /// Categories in their usual order, and then loans in the order in which they were added.
+    pub fn display_position(self) -> (Option<usize>, i64) {
+        match self {
+            Self::Expense(category) => (category.find_expense_position(), 0),
+            Self::Loan(id) => (Some(usize::MAX), id),
+        }
+    }
+}
+
+impl Serialize for BudgetCategory {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.key())
+    }
+}
+
+/// What the income, expenses, or payments of one day and category or loan add up to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DaySum {
     pub day: NaiveDate,
@@ -76,23 +130,29 @@ pub struct Budget {
     pub expected_income_centavos: i64,
     pub planned_centavos: i64,
     pub received_centavos: i64,
-    /// Of every category, whether it is planned or not.
+    /// Of every category and loan, whether it is planned or not.
     pub spent_centavos: i64,
     pub not_planned_centavos: i64,
     /// Negative when more is spent than the expected income.
     pub remaining_centavos: i64,
     pub planned_expenses: Vec<CategoryProgress>,
-    /// The categories for the home page, the largest share of the plan spent first.
-    pub most_used_categories: Vec<Category>,
+    /// Those for the home page, the largest share of the plan spent first.
+    pub most_used_categories: Vec<BudgetCategory>,
     /// For a copy, or none if that would end too late.
     pub next_range: Option<DateRange>,
+    /// What has to be paid of loans in that range.
+    pub next_due_loans: Vec<DueLoan>,
+    /// Loans with something due in this range that are not planned. None once the budget has ended.
+    pub due_not_planned: Vec<DueLoan>,
 }
 
 /// How much of a planned expense is spent.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CategoryProgress {
-    pub category: Category,
+    pub category: BudgetCategory,
+    pub label: String,
+    pub is_loan_deleted: bool,
     pub planned_centavos: i64,
     pub spent_centavos: i64,
     /// Negative when more is spent than planned.
@@ -101,7 +161,13 @@ pub struct CategoryProgress {
 
 impl Budget {
     /// Works out how a budget is going from the sums of all days, of which only those in its range count.
-    pub fn calculate(id: i64, details: BudgetDetails, sums: &[DaySum], today: NaiveDate) -> Self {
+    pub fn calculate(
+        id: i64,
+        details: BudgetDetails,
+        sums: &[DaySum],
+        loans: &OwedLoans,
+        today: NaiveDate,
+    ) -> Self {
         let BudgetDetails {
             name,
             range,
@@ -112,30 +178,46 @@ impl Budget {
             .into_iter()
             .map(|planned| CategoryProgress {
                 category: planned.category,
+                is_loan_deleted: planned.deleted_loan_label.is_some(),
+                label: planned.describe(loans),
                 planned_centavos: planned.amount_centavos,
                 spent_centavos: 0,
                 left_centavos: planned.amount_centavos,
             })
             .collect();
+        // There can be many loans, so that looking through them for every sum would take long
+        let positions: HashMap<BudgetCategory, usize> = planned_expenses
+            .iter()
+            .enumerate()
+            .map(|(position, planned)| (planned.category, position))
+            .collect();
         let mut received_centavos = 0;
         let mut not_planned_centavos = 0;
 
         for sum in sums.iter().filter(|sum| range.includes(sum.day)) {
-            match sum.kind {
-                EntryKind::Income { .. } => received_centavos += sum.centavos,
-                EntryKind::Expense { category } => {
-                    match planned_expenses
-                        .iter_mut()
-                        .find(|planned| planned.category == category)
-                    {
-                        Some(planned) => {
-                            planned.spent_centavos += sum.centavos;
-                            planned.left_centavos -= sum.centavos;
-                        }
-                        None => not_planned_centavos += sum.centavos,
-                    }
+            let category = match sum.kind {
+                EntryKind::Expense { category } => BudgetCategory::Expense(category),
+                EntryKind::Loan {
+                    movement: LoanMovement::Payment,
+                    loan_id,
+                } => BudgetCategory::Loan(loan_id),
+                EntryKind::Income { .. } => {
+                    received_centavos += sum.centavos;
+                    continue;
                 }
-                EntryKind::Transfer { .. } | EntryKind::Adjustment => {}
+                EntryKind::Transfer { .. } | EntryKind::Adjustment | EntryKind::Loan { .. } => {
+                    continue;
+                }
+            };
+            match positions
+                .get(&category)
+                .and_then(|position| planned_expenses.get_mut(*position))
+            {
+                Some(planned) => {
+                    planned.spent_centavos += sum.centavos;
+                    planned.left_centavos -= sum.centavos;
+                }
+                None => not_planned_centavos += sum.centavos,
             }
         }
 
@@ -144,12 +226,19 @@ impl Budget {
                 .iter()
                 .map(|planned| planned.spent_centavos)
                 .sum::<i64>();
+        let status = range.find_status(today);
+        let next_range = range.find_next_range();
+        let mut due_not_planned = match status {
+            BudgetStatus::Ended => Vec::new(),
+            BudgetStatus::Current | BudgetStatus::Upcoming => loans.list_due(range),
+        };
+        due_not_planned.retain(|due| !positions.contains_key(&due.category));
         Self {
             id,
             name,
             range,
             day_count: range.count_days(),
-            status: range.find_status(today),
+            status,
             days_left: range.count_days_left(today),
             expected_income_centavos,
             planned_centavos: planned_expenses
@@ -162,14 +251,16 @@ impl Budget {
             remaining_centavos: expected_income_centavos - spent_centavos,
             most_used_categories: find_most_used_categories(&planned_expenses),
             planned_expenses,
-            next_range: range.find_next_range(),
+            next_range,
+            next_due_loans: next_range.map_or_else(Vec::new, |range| loans.list_due(range)),
+            due_not_planned,
         }
     }
 }
 
 /// The categories with the largest share of their plan spent, then those with the larger plan, and then in
 /// display order.
-fn find_most_used_categories(planned_expenses: &[CategoryProgress]) -> Vec<Category> {
+fn find_most_used_categories(planned_expenses: &[CategoryProgress]) -> Vec<BudgetCategory> {
     // Multiplied instead of divided, so that rounding cannot change the order
     let compare_shares = |first: &CategoryProgress, second: &CategoryProgress| {
         let multiply = |spent: i64, planned: i64| i128::from(spent) * i128::from(planned);
@@ -210,7 +301,9 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
-    use crate::budgets::date_range::DATE_FORMAT;
+    use crate::dates::DATE_FORMAT;
+    use crate::loans::model::{LoanKind, LoanTerms, MovementSum, PaymentPlan, SavedLoan};
+    use crate::loans::schedule::Interval;
 
     const TODAY: &str = "2026-12-24";
     const LARGEST_CENTAVOS: i64 = 99_999_999_999;
@@ -230,8 +323,9 @@ mod tests {
             planned_expenses: planned
                 .iter()
                 .map(|&(category, amount_centavos)| PlannedExpense {
-                    category,
+                    category: BudgetCategory::Expense(category),
                     amount_centavos,
+                    deleted_loan_label: None,
                 })
                 .collect(),
         }
@@ -260,32 +354,211 @@ mod tests {
             1,
             details("2026-12-01", "2026-12-31", &planned),
             sums,
+            &OwedLoans::default(),
             day(TODAY),
         )
     }
 
+    fn paid(date: &str, loan_id: i64, movement: LoanMovement, centavos: i64) -> DaySum {
+        DaySum {
+            day: day(date),
+            kind: EntryKind::Loan { movement, loan_id },
+            centavos,
+        }
+    }
+
+    fn plan(category: BudgetCategory, amount_centavos: i64) -> PlannedExpense {
+        PlannedExpense {
+            category,
+            amount_centavos,
+            deleted_loan_label: None,
+        }
+    }
+
+    /// A loan of ₱200.00 for each of 10 months, of which the first ones are paid.
+    fn installment(id: i64, name: &str, next_due_date: &str, paid_count: u32) -> SavedLoan {
+        SavedLoan {
+            id,
+            terms: LoanTerms {
+                name: name.to_owned(),
+                amount_centavos: 20_000,
+                kind: LoanKind::Installment {
+                    plan: PaymentPlan {
+                        payment_count: 10,
+                        interval: Interval::Monthly,
+                    },
+                    paid_before_count: 0,
+                    next_due_date: day(next_due_date),
+                },
+            },
+            movements: vec![MovementSum {
+                movement: LoanMovement::Payment,
+                account_id: 1,
+                count: paid_count,
+                centavos: 20_000 * i64::from(paid_count),
+            }],
+        }
+    }
+
+    /// The categories and what each has, such as what is spent.
+    fn list_progress(
+        budget: &Budget,
+        read: impl Fn(&CategoryProgress) -> i64,
+    ) -> Vec<(String, i64)> {
+        budget
+            .planned_expenses
+            .iter()
+            .map(|planned| (planned.category.key(), read(planned)))
+            .collect()
+    }
+
+    fn list_due_keys(due: &[DueLoan]) -> Vec<(String, i64)> {
+        due.iter()
+            .map(|due| (due.category.key(), due.due_centavos))
+            .collect()
+    }
+
     #[test]
     fn a_budget_matches_the_shared_example() {
-        let planned = [(Category::Food, 600_000), (Category::Transport, 200_000)];
+        let mut home_credit = installment(3, "Home Credit", "2026-12-15", 1);
+        home_credit.terms.amount_centavos = 150_000;
+        home_credit.movements[0].centavos = 150_000;
+        let loans = OwedLoans::new(&[home_credit, installment(5, "Phone", "2027-01-02", 0)]);
         let budget = Budget::calculate(
             3,
             BudgetDetails {
                 name: "Christmas trip".to_owned(),
-                ..details("2026-12-20", "2027-01-05", &planned)
+                planned_expenses: vec![
+                    plan(BudgetCategory::Expense(Category::Food), 600_000),
+                    plan(BudgetCategory::Expense(Category::Transport), 200_000),
+                    PlannedExpense {
+                        deleted_loan_label: Some("Ana's debt".to_owned()),
+                        ..plan(BudgetCategory::Loan(2), 50_000)
+                    },
+                    plan(BudgetCategory::Loan(3), 150_000),
+                ],
+                ..details("2026-12-20", "2027-01-05", &[])
             },
             &[
                 received("2026-12-20", Category::Salary, 1_500_000),
                 spent("2026-12-20", Category::Food, 400_000),
                 spent("2026-12-24", Category::Food, 250_000),
                 spent("2026-12-23", Category::Transport, 50_000),
+                paid("2026-12-21", 3, LoanMovement::Payment, 150_000),
                 spent("2027-01-05", Category::Health, 30_000),
             ],
+            &loans,
             day(TODAY),
         );
 
         let expected: Value =
             serde_json::from_str(include_str!("../../../tests/fixtures/budget.json")).unwrap();
         assert_eq!(json!(budget), expected);
+    }
+
+    #[test]
+    fn payments_count_for_their_loan_when_it_is_planned_and_otherwise_as_not_planned() {
+        let loans = OwedLoans::new(&[
+            installment(1, "Home Credit", "2027-01-15", 1),
+            installment(2, "Phone", "2027-01-15", 1),
+        ]);
+        let calculate = |movement| {
+            Budget::calculate(
+                1,
+                BudgetDetails {
+                    planned_expenses: vec![
+                        plan(BudgetCategory::Expense(Category::Food), 100),
+                        plan(BudgetCategory::Loan(1), 15_000),
+                    ],
+                    ..details("2026-12-01", "2026-12-31", &[])
+                },
+                &[
+                    paid("2026-11-30", 1, movement, 1),
+                    paid("2026-12-01", 1, movement, 4_000),
+                    paid("2026-12-31", 1, movement, 16_000),
+                    paid("2026-12-31", 2, movement, 700),
+                    paid("2027-01-01", 1, movement, 2),
+                ],
+                &loans,
+                day(TODAY),
+            )
+        };
+
+        let budget = calculate(LoanMovement::Payment);
+        assert_eq!(
+            list_progress(&budget, |planned| planned.spent_centavos),
+            [("food".to_owned(), 0), ("loan-1".to_owned(), 20_000)]
+        );
+        assert_eq!(budget.planned_expenses[1].left_centavos, -5_000);
+        assert_eq!(budget.not_planned_centavos, 700);
+        assert_eq!(budget.spent_centavos, 20_700);
+        assert_eq!(budget.remaining_centavos, 2_000_000 - 20_700);
+        assert_eq!(
+            budget.most_used_categories,
+            [
+                BudgetCategory::Loan(1),
+                BudgetCategory::Expense(Category::Food)
+            ]
+        );
+
+        for movement in [
+            LoanMovement::Borrowing,
+            LoanMovement::Lending,
+            LoanMovement::Repayment,
+        ] {
+            let budget = calculate(movement);
+            assert_eq!(budget.spent_centavos, 0, "{movement:?}");
+            assert_eq!(budget.received_centavos, 0, "{movement:?}");
+            assert_eq!(budget.remaining_centavos, 2_000_000, "{movement:?}");
+        }
+    }
+
+    #[test]
+    fn what_is_due_and_not_planned_is_pointed_out_until_the_budget_ends() {
+        let loans = OwedLoans::new(&[
+            installment(1, "Home Credit", "2026-11-15", 0),
+            installment(2, "Phone", "2026-12-31", 0),
+            installment(3, "Fridge", "2026-12-31", 0),
+        ]);
+        let calculate = |start, end, planned: Vec<PlannedExpense>| {
+            Budget::calculate(
+                1,
+                BudgetDetails {
+                    planned_expenses: planned,
+                    ..details(start, end, &[])
+                },
+                &[],
+                &loans,
+                day(TODAY),
+            )
+        };
+        let food = || plan(BudgetCategory::Expense(Category::Food), 100);
+
+        // Planning a loan with less than what is due is up to the user
+        let current = calculate(
+            "2026-12-01",
+            "2026-12-31",
+            vec![food(), plan(BudgetCategory::Loan(2), 1)],
+        );
+        assert_eq!(
+            list_due_keys(&current.due_not_planned),
+            [("loan-1".to_owned(), 20_000), ("loan-3".to_owned(), 20_000)]
+        );
+        assert_eq!(current.due_not_planned[0].label, "Home Credit");
+
+        let upcoming = calculate("2027-01-01", "2027-02-28", vec![food()]);
+        assert_eq!(
+            list_due_keys(&upcoming.due_not_planned),
+            [1, 2, 3].map(|id| (format!("loan-{id}"), 40_000))
+        );
+
+        let ended = calculate("2026-11-01", "2026-11-30", vec![food()]);
+        assert_eq!(ended.due_not_planned, []);
+        // A copy of it is for December
+        assert_eq!(
+            list_due_keys(&ended.next_due_loans),
+            [1, 2, 3].map(|id| (format!("loan-{id}"), 20_000))
+        );
     }
 
     #[test]
@@ -304,7 +577,9 @@ mod tests {
             budget.planned_expenses,
             [(Category::Food, 600_000), (Category::Transport, 200_000)].map(
                 |(category, centavos)| CategoryProgress {
-                    category,
+                    category: BudgetCategory::Expense(category),
+                    label: category.label().to_owned(),
+                    is_loan_deleted: false,
                     planned_centavos: centavos,
                     spent_centavos: 0,
                     left_centavos: centavos,
@@ -335,6 +610,7 @@ mod tests {
                 received("2026-12-02", Category::Other, 300),
                 spent("2026-12-02", Category::Other, 200),
             ],
+            &OwedLoans::default(),
             day(TODAY),
         );
 
@@ -385,7 +661,13 @@ mod tests {
             .iter()
             .map(|(id, start, end)| {
                 let planned = [(Category::Food, 100)];
-                Budget::calculate(*id, details(start, end, &planned), &[], day(TODAY))
+                Budget::calculate(
+                    *id,
+                    details(start, end, &planned),
+                    &[],
+                    &OwedLoans::default(),
+                    day(TODAY),
+                )
             })
             .collect();
         budgets.sort_by_key(|budget| budget.id);
@@ -409,9 +691,16 @@ mod tests {
             1,
             details("2026-12-01", "2026-12-31", &planned),
             &sums,
+            &OwedLoans::default(),
             day(TODAY),
         );
-        assert_eq!(budget.most_used_categories, expected);
+        assert_eq!(
+            budget.most_used_categories,
+            expected
+                .iter()
+                .map(|&category| BudgetCategory::Expense(category))
+                .collect::<Vec<_>>()
+        );
     }
 
     #[test]

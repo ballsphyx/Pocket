@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize, Serializer};
 /// How an entry's date and time is stored and sent to the frontend.
 pub const OCCURRED_AT_FORMAT: &str = "%Y-%m-%dT%H:%M";
 
-/// A saved entry: income, an expense, a transfer, or a balance adjustment.
+/// A saved entry: income, an expense, a transfer, a balance adjustment, or money that moved for a loan.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Entry {
     pub id: i64,
@@ -42,6 +42,9 @@ impl EntryDetails {
             EntryKind::Transfer { to_account_id } if to_account_id == account_id => {
                 self.amount_centavos
             }
+            EntryKind::Loan { movement, .. } if is_own_account => {
+                movement.change_by(self.amount_centavos)
+            }
             _ => 0,
         }
     }
@@ -61,6 +64,59 @@ pub enum EntryKind {
     },
     /// The user changed the balance of the account itself.
     Adjustment,
+    /// Money that moved because of a loan.
+    Loan {
+        movement: LoanMovement,
+        loan_id: i64,
+    },
+}
+
+/// Why money moved because of a loan. It is neither income nor an expense.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LoanMovement {
+    /// The user got the money that they borrowed.
+    Borrowing,
+    /// The user gave the money that they lent.
+    Lending,
+    /// The user paid a loan that they owe.
+    Payment,
+    /// The user was paid back what they lent.
+    Repayment,
+}
+
+impl LoanMovement {
+    pub fn entry_type(self) -> EntryType {
+        match self {
+            Self::Borrowing => EntryType::Borrowing,
+            Self::Lending => EntryType::Lending,
+            Self::Payment => EntryType::Payment,
+            Self::Repayment => EntryType::Repayment,
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        [
+            Self::Borrowing,
+            Self::Lending,
+            Self::Payment,
+            Self::Repayment,
+        ]
+        .into_iter()
+        .find(|movement| movement.entry_type().key() == key)
+    }
+
+    /// Whether this pays back a loan, in either direction.
+    pub fn is_payment(self) -> bool {
+        matches!(self, Self::Payment | Self::Repayment)
+    }
+
+    /// The centavos that moving this amount adds to a balance, or takes from it when negative.
+    pub fn change_by(self, centavos: i64) -> i64 {
+        match self {
+            Self::Borrowing | Self::Repayment => centavos,
+            Self::Lending | Self::Payment => -centavos,
+        }
+    }
 }
 
 impl EntryKind {
@@ -70,20 +126,28 @@ impl EntryKind {
             Self::Expense { .. } => EntryType::Expense,
             Self::Transfer { .. } => EntryType::Transfer,
             Self::Adjustment => EntryType::Adjustment,
+            Self::Loan { movement, .. } => movement.entry_type(),
         }
     }
 
     pub fn category(self) -> Option<Category> {
         match self {
             Self::Income { category } | Self::Expense { category } => Some(category),
-            Self::Transfer { .. } | Self::Adjustment => None,
+            Self::Transfer { .. } | Self::Adjustment | Self::Loan { .. } => None,
         }
     }
 
     pub fn to_account_id(self) -> Option<i64> {
         match self {
-            Self::Income { .. } | Self::Expense { .. } | Self::Adjustment => None,
             Self::Transfer { to_account_id } => Some(to_account_id),
+            _ => None,
+        }
+    }
+
+    pub fn loan_id(self) -> Option<i64> {
+        match self {
+            Self::Loan { loan_id, .. } => Some(loan_id),
+            _ => None,
         }
     }
 }
@@ -91,10 +155,11 @@ impl EntryKind {
 impl Serialize for EntryKind {
     /// The frontend gets the same fields for every type, with null for what a type does not have.
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let mut fields = serializer.serialize_struct("EntryKind", 3)?;
+        let mut fields = serializer.serialize_struct("EntryKind", 4)?;
         fields.serialize_field("entryType", &self.entry_type())?;
         fields.serialize_field("category", &self.category())?;
         fields.serialize_field("toAccountId", &self.to_account_id())?;
+        fields.serialize_field("loanId", &self.loan_id())?;
         fields.end()
     }
 }
@@ -127,6 +192,10 @@ pub enum EntryType {
     Expense,
     Transfer,
     Adjustment,
+    Borrowing,
+    Lending,
+    Payment,
+    Repayment,
 }
 
 impl EntryType {
@@ -136,6 +205,10 @@ impl EntryType {
             Self::Expense => "expense",
             Self::Transfer => "transfer",
             Self::Adjustment => "adjustment",
+            Self::Borrowing => "borrowing",
+            Self::Lending => "lending",
+            Self::Payment => "payment",
+            Self::Repayment => "repayment",
         }
     }
 
@@ -145,9 +218,20 @@ impl EntryType {
             Self::Expense,
             Self::Transfer,
             Self::Adjustment,
+            Self::Borrowing,
+            Self::Lending,
+            Self::Payment,
+            Self::Repayment,
         ]
         .into_iter()
         .find(|entry_type| entry_type.key() == key)
+    }
+
+    pub fn belongs_to_loan(self) -> bool {
+        match self {
+            Self::Borrowing | Self::Lending | Self::Payment | Self::Repayment => true,
+            Self::Income | Self::Expense | Self::Transfer | Self::Adjustment => false,
+        }
     }
 
     /// The categories an entry of this type can have, in display order.
@@ -171,7 +255,7 @@ impl EntryType {
                 Category::Education,
                 Category::Other,
             ],
-            Self::Transfer | Self::Adjustment => &[],
+            _ => &[],
         }
     }
 
@@ -184,7 +268,7 @@ impl EntryType {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Category {
     Food,
     Transport,
@@ -251,10 +335,11 @@ pub struct Categories {
     expense: Vec<CategoryOption>,
 }
 
-#[derive(Debug, Serialize)]
-struct CategoryOption {
-    key: &'static str,
-    label: &'static str,
+/// What a budget can plan for, or an entry can be in.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CategoryOption {
+    pub key: String,
+    pub label: String,
 }
 
 impl Categories {
@@ -264,8 +349,8 @@ impl Categories {
                 .categories()
                 .iter()
                 .map(|category| CategoryOption {
-                    key: category.key(),
-                    label: category.label(),
+                    key: category.key().to_owned(),
+                    label: category.label().to_owned(),
                 })
                 .collect()
         };
@@ -317,6 +402,15 @@ mod tests {
             EntryType::from_key("adjustment"),
             Some(EntryType::Adjustment)
         );
+        for (entry_type, key) in [
+            (EntryType::Borrowing, "borrowing"),
+            (EntryType::Lending, "lending"),
+            (EntryType::Payment, "payment"),
+            (EntryType::Repayment, "repayment"),
+        ] {
+            assert_eq!(entry_type.key(), key);
+            assert_eq!(EntryType::from_key(key), Some(entry_type));
+        }
     }
 
     #[test]
@@ -458,6 +552,46 @@ mod tests {
         for amount_centavos in [-15_000, 15_000] {
             assert_eq!(adjustment(amount_centavos).change_to(1), amount_centavos);
             assert_eq!(adjustment(amount_centavos).change_to(2), 0);
+        }
+    }
+
+    fn loan_entry(movement: LoanMovement) -> EntryDetails {
+        EntryDetails {
+            kind: EntryKind::Loan {
+                movement,
+                loan_id: 12,
+            },
+            amount_centavos: 33_333,
+            account_id: 1,
+            note: None,
+            occurred_at: NaiveDateTime::parse_from_str("2026-12-20T18:30", OCCURRED_AT_FORMAT)
+                .unwrap(),
+        }
+    }
+
+    #[test]
+    fn a_saved_loan_payment_matches_the_shared_example() {
+        let entry = Entry {
+            id: 14,
+            details: loan_entry(LoanMovement::Payment),
+        };
+
+        assert_eq!(
+            json!(entry),
+            parse_fixture(include_str!("../../../tests/fixtures/loan-entry.json"))
+        );
+    }
+
+    #[test]
+    fn money_of_a_loan_changes_only_its_own_account() {
+        for (movement, change) in [
+            (LoanMovement::Borrowing, 33_333),
+            (LoanMovement::Lending, -33_333),
+            (LoanMovement::Payment, -33_333),
+            (LoanMovement::Repayment, 33_333),
+        ] {
+            assert_eq!(loan_entry(movement).change_to(1), change, "{movement:?}");
+            assert_eq!(loan_entry(movement).change_to(2), 0, "{movement:?}");
         }
     }
 

@@ -63,9 +63,11 @@ fn a_new_budget_is_listed_with_everything_that_was_entered_and_survives_a_restar
     assert_eq!(budget["expectedIncomeCentavos"], 2_000_000);
     assert_eq!(budget["plannedCentavos"], 800_000);
     assert_eq!(budget["remainingCentavos"], 2_000_000);
-    let planned = |category, centavos| {
+    let planned = |category, label, centavos| {
         json!({
             "category": category,
+            "label": label,
+            "isLoanDeleted": false,
             "plannedCentavos": centavos,
             "spentCentavos": 0,
             "leftCentavos": centavos,
@@ -73,7 +75,10 @@ fn a_new_budget_is_listed_with_everything_that_was_entered_and_survives_a_restar
     };
     assert_eq!(
         budget["plannedExpenses"],
-        json!([planned("food", 600_000), planned("transport", 200_000)])
+        json!([
+            planned("food", "Food", 600_000),
+            planned("transport", "Transport", 200_000)
+        ])
     );
     assert_eq!(list_budgets(&app), json!([budget]));
     drop(app);
@@ -194,8 +199,8 @@ fn every_value_of_a_budget_can_be_changed() {
     assert_eq!(
         budget["plannedExpenses"],
         json!([
-            { "category": "food", "plannedCentavos": 1_000, "spentCentavos": 1_250, "leftCentavos": -250 },
-            { "category": "health", "plannedCentavos": 30_000, "spentCentavos": 0, "leftCentavos": 30_000 },
+            { "category": "food", "label": "Food", "isLoanDeleted": false, "plannedCentavos": 1_000, "spentCentavos": 1_250, "leftCentavos": -250 },
+            { "category": "health", "label": "Health", "isLoanDeleted": false, "plannedCentavos": 30_000, "spentCentavos": 0, "leftCentavos": 30_000 },
         ])
     );
     let listed = list_budgets(&app);
