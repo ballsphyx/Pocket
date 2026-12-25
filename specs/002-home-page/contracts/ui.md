@@ -32,7 +32,7 @@ Wide window, full bar                 Wide window, icon strip          Narrow wi
 | Navigation bar | As high as the window. 14rem (224 pixels) wide as the full bar, and 4rem (64 pixels) as the strip. Beside the page in wide windows (from 768 pixels). In narrow ones, it covers the whole window and is solid. |
 | Page | Fills the rest of the window, however large it is, with a margin of 1rem (16 pixels) around its panels. |
 | Window | At least 360 pixels wide and 480 pixels high. |
-| Home page | The Total Balance, then "Recently added", which reaches the bottom of the page. The page scrolls as a whole when the window is too short. |
+| Home page | The Total Balance, then "Recently added", which reaches the bottom of the page. Since [006](../../006-track-loans/contracts/ui.md), each part scrolls on its own, and the page only when the window is too small. |
 | Income/Expense page | As now: the list fills the page, and only the entries scroll. |
 | Notification | In the middle of the top of the window, over everything except dialogs. It never covers the bar beside the page, or the Pocket name and the button above it. |
 

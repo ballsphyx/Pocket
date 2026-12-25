@@ -11,6 +11,8 @@ interface OverviewSectionProps {
   loadingText: string;
   /** A button beside the heading. */
   action?: ReactNode;
+  /** Passed on to the panel. */
+  hasScrollStop?: boolean;
   state: OverviewState;
   /** The `section` of `useOverview`, which moves focus here when it would be lost. */
   section: RefObject<HTMLElement | null>;
@@ -24,13 +26,14 @@ export function OverviewSection({
   heading,
   loadingText,
   action,
+  hasScrollStop,
   state,
   section,
   onTryAgain,
   children,
 }: OverviewSectionProps) {
   return (
-    <Panel ref={section} heading={heading} action={action}>
+    <Panel ref={section} heading={heading} action={action} hasScrollStop={hasScrollStop}>
       {state.status === "loading" && <p className="py-4 text-faded">{loadingText}</p>}
       {state.status === "failed" && (
         <div className="flex flex-col items-start gap-4 py-4">

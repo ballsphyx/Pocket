@@ -13,13 +13,13 @@ function renderOverview(loans: Loan[], onGoToLoans = () => {}) {
 }
 
 describe("LoanOverview", () => {
-  it("shows the name of a loan with only its earliest unpaid due date and the amount due then", () => {
+  it("shows the name of a loan with its kind, its earliest unpaid due date, and the amount due then", () => {
     const overview = renderOverview([HOME_CREDIT]);
 
     expect(overview.getByRole("heading", { level: 2, name: "Loans" })).toBeVisible();
     expect(overview.getByRole("heading", { level: 3, name: "Home Credit" })).toBeVisible();
     expect(overview.getByRole("listitem")).toHaveTextContent(
-      /^Home Credit\s*₱1,500\.00\s*Due Jan 15, 2027$/,
+      /^Home Credit\s*₱1,500\.00\s*Due Jan 15, 2027 · Installment · You owe$/,
     );
   });
 
@@ -30,8 +30,16 @@ describe("LoanOverview", () => {
     expect(overview.getByText("Overdue")).not.toHaveClass("text-danger");
   });
 
-  it("shows the first 4 with a due date in the given order, and no others", () => {
-    const due = [7, 3, 8, 6, 5].map((id) => ({ ...HOME_CREDIT, id, name: `Loan ${id}` }));
+  it("shows what is left of a loan without a due date, and who owes it", () => {
+    const overview = renderOverview([ANA, BEN]);
+
+    const [ana, ben] = overview.getAllByRole("listitem");
+    expect(ana).toHaveTextContent(/^Ana\s*₱2,000\.00 left\s*No due date · Borrowed · You owe$/);
+    expect(ben).toHaveTextContent(/^Ben\s*₱500\.00 left\s*No due date · Lent · Owed to you$/);
+  });
+
+  it("shows every loan that is not paid, of any kind and in the given order", () => {
+    const due = [7, 3, 8, 6, 5].map((id) => ({ ...HOME_CREDIT, id: id + 10, name: `Loan ${id}` }));
     const overview = renderOverview([...due, ANA, BEN, PAID]);
 
     expect(overview.getAllByRole("heading", { level: 3 }).map((name) => name.textContent)).toEqual([
@@ -39,12 +47,15 @@ describe("LoanOverview", () => {
       "Loan 3",
       "Loan 8",
       "Loan 6",
+      "Loan 5",
+      "Ana",
+      "Ben",
     ]);
   });
 
   it.each([
-    ["a payment is due", [HOME_CREDIT], null, "See all loans"],
-    ["no loan has a due date", [ANA, BEN, PAID], "You have no payments due.", "See all loans"],
+    ["a loan is not paid", [HOME_CREDIT], null, "See all loans"],
+    ["every loan is paid", [PAID], "All your loans are paid.", "See all loans"],
     [
       "there are no loans",
       [],

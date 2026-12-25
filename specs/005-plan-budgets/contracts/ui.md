@@ -130,7 +130,7 @@ Invalid fields have the messages from the [command contract](./tauri-commands.md
   presets until it is closed.
 - A planned amount that is missing or not valid yet is left out of the total in the form. Without a valid expected income, only the total
   is shown.
-- Beside each other, the budget and "Recently added" are equally high. The page scrolls as a whole.
+- Beside each other, the budget and "Recently added" are equally high. *(Changed by [006](../../006-track-loans/contracts/ui.md): "Recently added" is as high as the budget and the loans together, and each part scrolls on its own.)*
 - Nothing on the home page changes a budget.
 
 ## Accessibility

@@ -403,13 +403,15 @@ and confirm that every balance is as it was before the loan was added.
 **Home page**
 
 - **FR-047**: The home page MUST show an overview of loans below that of the budget, with the same width. "Recently added" MUST be as high as both
-  together when it is beside them, and below both otherwise. When it is higher than what both show, the overview of loans MUST fill the rest, so that
-  it stays right below the budget.
-- **FR-048**: The overview MUST show the 4 loans with the earliest unpaid due dates, or all of them when there are fewer, in the order of FR-031. Each MUST
-  have only its name, its earliest unpaid due date, the amount that is due then, and whether it is overdue. Loans without a due date MUST be left out. When
-  no loan has one, the overview MUST say that no payments are due.
+  together when it is beside them, and below both otherwise.
+- **FR-048**: The overview MUST show every loan that is not paid, whether it is an installment, borrowed, or lent, in the order of FR-031, so that the earliest unpaid
+  due date is at the top. Each MUST have only its name, which of these it is, its earliest unpaid due date, the amount that is due then, and whether it is overdue. A loan
+  without due dates MUST say "No due date" and show what is left instead. When all loans are paid, the overview MUST say so.
 - **FR-049**: The overview MUST have a "See all" button that opens the Loans page. Without any loans, it MUST say so and offer to go to the Loans page
   instead. Loans MUST NOT be changed on the home page.
+- **FR-050**: The size of the budget, the loans, and "Recently added" on the home page MUST depend only on the space that the page has for them, and never on
+  their content. What does not fit in one MUST scroll inside it, below its heading and button, and with the keyboard too. The page itself MUST scroll only in a
+  window that is too small for each of them to show some of its content, such as a narrow one, where they are below each other.
 
 **General**
 
@@ -446,6 +448,7 @@ All other rules of the earlier features still apply.
 | 005 FR-020: what the Budget page shows for a budget | Also the loans that are due and not planned (FR-045) |
 | 005 FR-013 and FR-014: only expenses count as spent | Payments for loans that the user owes count too (FR-026) |
 | 005 FR-026: the budget overview and "Recently added" are equally high | "Recently added" is as high as the overviews of the budget and the loans together (FR-047) |
+| 002 Edge Cases and 005 FR-026: the home page scrolls as a whole | Each part of it scrolls on its own (FR-050) |
 | 005 FR-038: a copy has the planned expenses of the original | Those for loans follow the new dates (FR-027) |
 
 ### Key Entities

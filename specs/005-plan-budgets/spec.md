@@ -317,7 +317,7 @@ delete it and confirm that every entry and balance is unchanged.
   added" on the right with 30%, each within 1 percentage point. Both MUST be equally high, and the page MUST scroll as a
   whole. In narrower page areas, the overview MUST be above "Recently added", both at full width. While loading and
   after a failure, FR-034 applies instead.
-  *(Extended by [006 FR-047](../006-track-loans/spec.md): an overview of loans is below that of the budget.)*
+  *(Extended by [006 FR-047](../006-track-loans/spec.md): an overview of loans is below that of the budget. Changed by 006 FR-050: each part scrolls on its own instead of the page.)*
 - **FR-027**: The overview MUST show the current budget that ends soonest. When two end on the same day, it MUST show the one that
   starts later, and then the one added last.
 - **FR-028**: The overview MUST show the budget's name, dates, number of days, days left, totals from FR-014 and FR-015,

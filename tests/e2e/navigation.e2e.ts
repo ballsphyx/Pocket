@@ -145,17 +145,18 @@ describe("Moving between pages", () => {
     await scrollDown(list);
     expect(await readScrollPosition(list)).toBe(200);
 
+    const recent = 'section[aria-label="Recently added"] > div:last-child';
     await openHome();
-    expect(await readScrollPosition("main")).toBe(0);
-    await scrollDown("main");
-    expect(await readScrollPosition("main")).toBe(200);
+    expect(await readScrollPosition(recent)).toBe(0);
+    await scrollDown(recent);
+    expect(await readScrollPosition(recent)).toBe(200);
 
     await openIncomeExpense();
     await expect(entryRows()).toBeElementsArrayOfSize(200);
     expect(await readScrollPosition(list)).toBe(0);
 
     await openHome();
-    expect(await readScrollPosition("main")).toBe(0);
+    expect(await readScrollPosition(recent)).toBe(0);
   });
 });
 
