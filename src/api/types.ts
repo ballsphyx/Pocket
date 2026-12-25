@@ -191,8 +191,16 @@ export interface BudgetPreview {
 
 export type LoanKind = "installment" | "borrowed" | "lent";
 
-/** The colors of the app. `sakura` is black and pink. */
+export type Mode = "dark" | "light";
+
+/** `sakura` is pink, and `standard` has neutral colors. */
 export type Theme = "standard" | "sakura";
+
+/** What decides about every color of the app. */
+export interface Look {
+  mode: Mode;
+  theme: Theme;
+}
 
 export type Interval = "daily" | "weekly" | "monthly" | "yearly";
 

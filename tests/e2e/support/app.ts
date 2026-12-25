@@ -190,20 +190,26 @@ export async function restartWithDatabaseBeforeLoans() {
   return restartApp();
 }
 
-/** Takes only the choice of a theme out of the open app's database, and opens it again. */
+/** Takes the choice of a look out of the open app's database, and opens it again. */
 export async function restartWithDatabaseBeforeSakuraMode() {
   changeDatabase("DROP TABLE preferences; PRAGMA user_version = 5;");
   return restartApp();
 }
 
-/** Lets the open app fail to save a theme, until `allowSavingTheme`. */
-export function refuseSavingTheme() {
+/** Takes only the choice between dark and light out of the open app's database, and opens it again. */
+export async function restartWithDatabaseBeforeLightMode() {
+  changeDatabase("ALTER TABLE preferences DROP COLUMN mode; PRAGMA user_version = 6;");
+  return restartApp();
+}
+
+/** Lets the open app fail to save a look, until `allowSavingLook`. */
+export function refuseSavingLook() {
   changeDatabase(
     "CREATE TRIGGER refuse BEFORE INSERT ON preferences BEGIN SELECT RAISE(ABORT, 'refused'); END;",
   );
 }
 
-export function allowSavingTheme() {
+export function allowSavingLook() {
   changeDatabase("DROP TRIGGER refuse;");
 }
 

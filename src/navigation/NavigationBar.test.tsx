@@ -10,7 +10,9 @@ function createBar(props: Partial<Parameters<typeof NavigationBar>[0]> = {}) {
       page="home"
       onToggle={() => {}}
       onChoosePage={() => {}}
-      theme="standard"
+      look={{ mode: "dark", theme: "standard" }}
+      unsavedParts={[]}
+      onSwitchMode={() => {}}
       onSwitchTheme={() => {}}
       {...props}
     />
@@ -27,7 +29,8 @@ describe("NavigationBar", () => {
     render(createBar({ onChoosePage }));
 
     const bar = screen.getByRole("navigation", { name: "Main" });
-    const buttons = within(bar).getAllByRole("button");
+    // The last one is the toggle for the mode
+    const buttons = within(bar).getAllByRole("button").slice(0, -1);
     expect(buttons).toHaveLength(5);
     const [home, incomeExpense, accounts, budget, loans] = buttons as [
       HTMLElement,
@@ -58,54 +61,65 @@ describe("NavigationBar", () => {
     expect(onChoosePage).toHaveBeenCalledTimes(5);
   });
 
-  it.each(["full", "strip", "overPage", "hidden"] as const)("has Loans as the last one when %s", (form) => {
+  it.each(["full", "strip", "overPage", "hidden"] as const)("has Loans as the last page when %s", (form) => {
     render(createBar({ form, page: "loans" }));
 
     const last = within(screen.getByRole("navigation", { hidden: true }))
       .getAllByRole("button", { hidden: true })
-      .at(-1);
+      // The one after it is the toggle for the mode
+      .at(-2);
     expect(last).toHaveTextContent("Loans");
     expect(last).toHaveAttribute("aria-current", "page");
   });
 
-  it.each(["full", "strip", "overPage"] as const)("has the toggle for Sakura Mode after every page when %s", async (form) => {
+  it.each(["full", "strip", "overPage"] as const)("has both toggles after every page, the one for the mode first, when %s", async (form) => {
+    const onSwitchMode = vi.fn();
     const onSwitchTheme = vi.fn();
     const onToggle = vi.fn();
-    const props = { form, onSwitchTheme, onToggle };
+    const props = { form, onSwitchMode, onSwitchTheme, onToggle };
     const { rerender } = render(createBar(props));
 
     const bar = within(screen.getByRole("navigation", { name: "Main" }));
     const toggle = bar.getByRole("switch", { name: "Sakura Mode" });
-    const lastPage = bar.getAllByRole("button").at(-1) as HTMLElement;
-    expect(lastPage.compareDocumentPosition(toggle)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    const modeToggle = bar.getByRole("button", { name: "Dark Mode" });
+    expect(bar.getAllByRole("button").at(-1)).toBe(modeToggle);
+    expect(modeToggle.compareDocumentPosition(toggle)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    await userEvent.click(modeToggle);
+    expect(onSwitchMode).toHaveBeenCalledExactlyOnceWith("light");
     expect(toggle).not.toBeChecked();
     await userEvent.click(toggle);
     expect(onSwitchTheme).toHaveBeenLastCalledWith("sakura");
 
-    rerender(createBar({ ...props, theme: "sakura" }));
+    rerender(createBar({ ...props, look: { mode: "light", theme: "sakura" } }));
     expect(toggle).toBeChecked();
+    expect(modeToggle).toHaveAccessibleName("Light Mode");
     await userEvent.click(toggle);
     expect(onSwitchTheme).toHaveBeenLastCalledWith("standard");
     expect(onToggle).not.toHaveBeenCalled();
   });
 
-  it("keeps the toggle and its focus when it changes its form", () => {
-    const { rerender } = render(createBar({ isThemeUnsaved: true }));
-    const toggle = screen.getByRole("switch", { name: "Sakura Mode" });
+  it.each([
+    ["button", "Dark Mode"],
+    ["switch", "Sakura Mode"],
+  ] as const)("keeps the %s for %s and its focus when it changes its form", (role, name) => {
+    const { rerender } = render(createBar({ unsavedParts: ["mode", "theme"] }));
+    const toggle = screen.getByRole(role, { name });
     toggle.focus();
 
     for (const form of ["strip", "overPage", "strip", "full"] as const) {
-      rerender(createBar({ form, isThemeUnsaved: true }));
-      expect(screen.getByRole("switch", { name: "Sakura Mode" })).toBe(toggle);
+      rerender(createBar({ form, unsavedParts: ["mode", "theme"] }));
+      expect(screen.getByRole(role, { name })).toBe(toggle);
       expect(toggle).toHaveFocus();
-      expect(toggle).toHaveAccessibleDescription(/could not be saved/);
-      expect(screen.getByText("Sakura Mode").classList.contains("sr-only")).toBe(form === "strip");
+      expect(toggle).toHaveAccessibleDescription(/Not saved/);
+      expect(screen.getByText(name).classList.contains("sr-only")).toBe(form === "strip");
     }
   });
 
-  it("does not move the toggle up or down with the page buttons", () => {
+  it("does not move the toggles up or down with the page buttons", () => {
     const { rerender } = render(createBar());
     const toggle = screen.getByRole("switch", { name: "Sakura Mode" });
+    const modeToggle = screen.getByRole("button", { name: "Dark Mode" });
+    expect(toggle.closest(".sliding")).toContainElement(modeToggle);
 
     for (const form of ["full", "strip", "overPage"] as const) {
       rerender(createBar({ form }));

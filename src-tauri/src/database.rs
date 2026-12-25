@@ -1,9 +1,10 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError, RwLock};
+use std::time::Duration;
 
 use rusqlite::types::FromSqlError;
-use rusqlite::{Connection, Row};
+use rusqlite::{Connection, OpenFlags, Row};
 use rusqlite_migration::{M, Migrations};
 
 use crate::error::CommandError;
@@ -220,6 +221,11 @@ const MIGRATION_STEPS: &[M<'_>] = &[
         theme TEXT NOT NULL CHECK (theme IN ('standard', 'sakura'))
     ) STRICT;",
     ),
+    // Everyone had the dark mode before
+    M::up(
+        "ALTER TABLE preferences ADD COLUMN
+        mode TEXT NOT NULL DEFAULT 'dark' CHECK (mode IN ('dark', 'light'));",
+    ),
 ];
 const MIGRATIONS: Migrations<'_> = Migrations::from_slice(MIGRATION_STEPS);
 
@@ -244,6 +250,17 @@ impl Database {
     /// the last change from being lost when it is still behind others.
     pub fn wait_until_unused(&self) {
         drop(self.users.write().unwrap_or_else(PoisonError::into_inner));
+    }
+
+    /// Reads something before the database is opened, from the file as it is. This never creates or changes the
+    /// file and never waits for it, so any error only means that the value is not known yet.
+    pub(crate) fn read_early<T>(
+        &self,
+        read: impl FnOnce(&Connection) -> Result<T, rusqlite::Error>,
+    ) -> Result<T, rusqlite::Error> {
+        let connection = Connection::open_with_flags(&self.file, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        connection.busy_timeout(Duration::ZERO)?;
+        read(&connection)
     }
 
     /// Runs `action` with the only connection. If the database could not be opened before, this

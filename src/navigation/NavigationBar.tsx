@@ -1,11 +1,11 @@
 import type { Ref } from "react";
-import type { Theme } from "../api/types";
+import type { Look, Mode, Theme } from "../api/types";
 import { Button } from "../components/Button";
 import { LineIcon } from "../components/LineIcon";
 import { PocketMark } from "../components/PocketMark";
 import { Tooltip } from "../components/Tooltip";
 import { LOAN_ICON } from "../loans/describe-loan";
-import { SakuraToggle } from "../theme/SakuraToggle";
+import { LookToggles } from "../theme/LookToggles";
 import { PAGE_NAMES, type Page } from "./pages";
 import type { NavigationBarForm } from "./use-navigation-bar";
 
@@ -51,9 +51,10 @@ interface NavigationBarProps {
   /** Collapses or expands the bar. */
   onToggle: () => void;
   onChoosePage: (page: Page) => void;
-  theme: Theme;
-  /** Whether the theme on screen could not be saved. */
-  isThemeUnsaved?: boolean;
+  look: Look;
+  /** The parts of the look on screen that could not be saved. */
+  unsavedParts: (keyof Look)[];
+  onSwitchMode: (mode: Mode) => void;
   onSwitchTheme: (theme: Theme) => void;
   /** Receives the part of the bar that is out of reach while it is hidden. */
   ref?: Ref<HTMLElement>;
@@ -72,8 +73,9 @@ export function NavigationBar({
   page,
   onToggle,
   onChoosePage,
-  theme,
-  isThemeUnsaved,
+  look,
+  unsavedParts,
+  onSwitchMode,
   onSwitchTheme,
   ref,
   button,
@@ -146,10 +148,11 @@ export function NavigationBar({
           ))}
         </div>
         <div className={`absolute bottom-0 left-0 px-3 pb-3 sliding ${WIDTH_CLASSES[form]}`}>
-          <SakuraToggle
-            theme={theme}
-            isUnsaved={isThemeUnsaved}
+          <LookToggles
+            look={look}
+            unsavedParts={unsavedParts}
             isIconOnly={isStrip}
+            onSwitchMode={onSwitchMode}
             onSwitchTheme={onSwitchTheme}
           />
         </div>

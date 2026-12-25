@@ -76,6 +76,13 @@ describe("Button", () => {
     expect(classes.filter((name) => /^(glass|border|underline|bg-)/.test(name))).toEqual([]);
   });
 
+  it("has a text color of its own on red, which is bright in every look", () => {
+    render(<Button variant="danger">Delete</Button>);
+
+    expect(screen.getByRole("button")).toHaveClass("bg-danger-solid", "text-on-danger");
+    expect(screen.getByRole("button")).not.toHaveClass("text-ink");
+  });
+
   it.each([
     "primary",
     "secondary",

@@ -757,35 +757,42 @@ fn deleting_a_loan_deletes_its_entries_but_no_plans_and_its_id_is_not_used_again
         .unwrap();
 }
 
-/// The rules for `Theme choice` in 007's data-model.md.
+/// The rules for `Look` in 008's data-model.md.
 #[test]
-fn the_table_accepts_one_theme_choice_and_refuses_invalid_ones() {
+fn the_table_accepts_one_look_and_refuses_invalid_ones() {
     let folder = TempDir::new().unwrap();
 
     create_database_with_accounts(folder.path())
         .with_connection(|connection| {
             let insert = |values: &str| {
                 connection.execute(
-                    &format!("INSERT INTO preferences (id, theme) VALUES ({values})"),
+                    &format!("INSERT INTO preferences (id, theme, mode) VALUES ({values})"),
                     [],
                 )
             };
             for invalid in [
-                "0, 'sakura'",
-                "2, 'sakura'",
-                "1, NULL",
-                "1, ''",
-                "1, 'Sakura'",
-                "1, 'pink'",
-                "1, 1",
+                "0, 'sakura', 'dark'",
+                "2, 'sakura', 'dark'",
+                "1, NULL, 'dark'",
+                "1, '', 'dark'",
+                "1, 'Sakura', 'dark'",
+                "1, 'pink', 'dark'",
+                "1, 1, 'dark'",
+                "1, 'sakura', NULL",
+                "1, 'sakura', ''",
+                "1, 'sakura', 'Light'",
+                "1, 'sakura', 'dim'",
+                "1, 'sakura', 1",
             ] {
                 assert!(insert(invalid).is_err(), "{invalid}");
             }
             for theme in ["standard", "sakura"] {
-                insert(&format!("1, '{theme}'"))?;
-                assert!(insert("1, 'standard'").is_err(), "a second row");
-                assert!(insert("NULL, 'standard'").is_err(), "a second row");
-                connection.execute("DELETE FROM preferences", [])?;
+                for mode in ["dark", "light"] {
+                    insert(&format!("1, '{theme}', '{mode}'"))?;
+                    assert!(insert("1, 'standard', 'dark'").is_err(), "a second row");
+                    assert!(insert("NULL, 'standard', 'dark'").is_err(), "a second row");
+                    connection.execute("DELETE FROM preferences", [])?;
+                }
             }
             Ok(())
         })

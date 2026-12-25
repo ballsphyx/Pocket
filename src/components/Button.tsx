@@ -6,7 +6,7 @@ const CONTROL_CLASSES = "min-h-10 rounded-control py-2 font-medium";
 const VARIANT_CLASSES = {
   primary: `${CONTROL_CLASSES} bg-accent px-4 text-canvas hover:bg-accent-hover`,
   secondary: `${CONTROL_CLASSES} px-4 glass-control`,
-  danger: `${CONTROL_CLASSES} bg-danger-solid px-4 text-ink hover:bg-danger-solid-hover`,
+  danger: `${CONTROL_CLASSES} bg-danger-solid px-4 text-on-danger hover:bg-danger-solid-hover`,
   /** For actions that few people need, so that they do not compete with the main one. */
   quiet: `${CONTROL_CLASSES} px-3 text-sm underline decoration-outline underline-offset-4 hover:bg-control-hover`,
   /** Shows only an icon, so it needs an accessible name. */

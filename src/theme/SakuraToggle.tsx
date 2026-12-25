@@ -1,9 +1,7 @@
-import { useId } from "react";
 import type { Theme } from "../api/types";
-import { ErrorMessage } from "../components/ErrorMessage";
-import { LineIcon } from "../components/LineIcon";
 import { ToggleSwitch } from "../components/ToggleSwitch";
 import { Tooltip } from "../components/Tooltip";
+import { ToggleIcon } from "./ToggleIcon";
 
 /** A cherry blossom with five notched petals. */
 const BLOSSOM_ICON =
@@ -15,48 +13,32 @@ interface SakuraToggleProps {
   isUnsaved?: boolean;
   /** Shows only the blossom, and the rest in a tooltip. */
   isIconOnly?: boolean;
+  /** The ID of the message that a choice was not saved. */
+  messageId?: string;
   onSwitchTheme: (theme: Theme) => void;
 }
 
-/** Turns the black and pink theme on and off. The blossom is only filled while it is on. */
+/** Turns the pink theme on and off. The blossom is only filled while it is on. */
 export function SakuraToggle({
   theme,
   isUnsaved = false,
   isIconOnly = false,
+  messageId,
   onSwitchTheme,
 }: SakuraToggleProps) {
-  const messageId = useId();
   const isOn = theme === "sakura";
   const tooltip = isUnsaved ? "Sakura Mode (could not be saved)" : "Sakura Mode";
 
   return (
-    <>
-      {/* The same element in every form of the bar, so that screen readers announce it only once */}
-      {isUnsaved && (
-        <div id={messageId} className={isIconOnly ? "sr-only" : "mb-2"}>
-          <ErrorMessage>This choice could not be saved. It lasts until you close Pocket.</ErrorMessage>
-        </div>
-      )}
-      <Tooltip text={isIconOnly ? tooltip : null} side="right">
-        <ToggleSwitch
-          label="Sakura Mode"
-          icon={
-            <span className="relative block">
-              <LineIcon path={BLOSSOM_ICON} isFilled={isOn} className="size-4.5" />
-              {isUnsaved && isIconOnly && (
-                <span
-                  data-testid="unsaved-mark"
-                  className="absolute -top-1.5 -right-1.5 size-2 rounded-full bg-danger"
-                />
-              )}
-            </span>
-          }
-          isIconOnly={isIconOnly}
-          descriptionId={isUnsaved ? messageId : undefined}
-          isOn={isOn}
-          onChange={(isTurnedOn) => onSwitchTheme(isTurnedOn ? "sakura" : "standard")}
-        />
-      </Tooltip>
-    </>
+    <Tooltip text={isIconOnly ? tooltip : null} side="right">
+      <ToggleSwitch
+        label="Sakura Mode"
+        icon={<ToggleIcon path={BLOSSOM_ICON} isFilled={isOn} isMarked={isUnsaved && isIconOnly} />}
+        isIconOnly={isIconOnly}
+        descriptionId={messageId}
+        isOn={isOn}
+        onChange={(isTurnedOn) => onSwitchTheme(isTurnedOn ? "sakura" : "standard")}
+      />
+    </Tooltip>
   );
 }

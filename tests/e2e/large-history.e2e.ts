@@ -19,6 +19,7 @@ import {
   dialog,
   entryRow,
   entryRows,
+  expectLook,
   field,
   fillInBudget,
   fillInEntry,
@@ -31,6 +32,7 @@ import {
   listPlannedExpenses,
   loanDetails,
   loanRow,
+  MODE_TOGGLE,
   openAccounts,
   openBudgets,
   openEditAccount,
@@ -44,8 +46,8 @@ import {
   openPayment,
   pocketName,
   pressEscape,
-  readTheme,
   recentRows,
+  SAKURA_TOGGLE,
   totalBalance,
 } from "./support/screen";
 
@@ -292,11 +294,16 @@ describe("With 10,000 entries, 1,000 transfers, 20 accounts, and 100 budgets", (
   });
 
   // Measured in the window until it has drawn the new colors, because the driver alone needs longer than that
-  it(`switches the theme with 200 entries shown${isAppChosen ? " within 0.1 seconds" : ""}`, async () => {
-    const times: number[] = [];
-    for (const theme of ["sakura", "standard"]) {
-      const time = await browser.execute(async () => {
-        const toggle = document.querySelector<HTMLElement>('nav [role="switch"]');
+  it(`switches the look with 200 entries shown${isAppChosen ? " within 0.1 seconds" : ""}`, async () => {
+    const times: Record<string, number> = {};
+    for (const [query, mode, theme] of [
+      [SAKURA_TOGGLE, "dark", "sakura"],
+      [MODE_TOGGLE, "light", "sakura"],
+      [SAKURA_TOGGLE, "light", "standard"],
+      [MODE_TOGGLE, "dark", "standard"],
+    ] as const) {
+      const time = await browser.execute(async (toggleQuery: string) => {
+        const toggle = document.querySelector<HTMLElement>(toggleQuery);
         const rows = document.querySelectorAll('section[aria-label="Entries"] li');
         const last = rows[rows.length - 1];
         if (!toggle || !last) {
@@ -311,13 +318,13 @@ describe("With 10,000 entries, 1,000 transfers, 20 accounts, and 100 budgets", (
         } while (getComputedStyle(last).color === before && performance.now() - start < 5_000);
         await new Promise(requestAnimationFrame);
         return performance.now() - start;
-      });
-      expect(await readTheme()).toBe(theme);
-      times.push(time);
+      }, query);
+      await expectLook({ mode, theme });
+      times[`${mode} ${theme}`] = time;
     }
 
-    console.log("Milliseconds:", { toSakura: times[0], toStandard: times[1] });
-    for (const time of times) {
+    console.log("Milliseconds:", times);
+    for (const time of Object.values(times)) {
       expect(time).toBeLessThan(isAppChosen ? 100 : 1_000);
     }
   });
@@ -346,15 +353,17 @@ describe("With 10,000 entries, 1,000 transfers, 20 accounts, and 100 budgets", (
     await expect(recentRows()).toBeElementsArrayOfSize(10);
   });
 
-  it(`shows it in the Sakura theme ${isAppChosen ? "within 2 seconds of" : "after"} starting`, async () => {
+  it(`shows it in another look ${isAppChosen ? "within 2 seconds of" : "after"} starting`, async () => {
     // Closing the app right after this must not lose the choice, although it waits for all that is being read
-    await browser.execute(() => {
+    await browser.execute((first: string, second: string) => {
       const { invoke } = (window as unknown as TauriWindow).__TAURI_INTERNALS__;
       for (let count = 0; count < 5; count += 1) {
         void invoke("get_overview", { limit: 100, loanId: null });
       }
-      document.querySelector<HTMLElement>('nav [role="switch"]')?.click();
-    });
+      for (const toggle of [first, second]) {
+        document.querySelector<HTMLElement>(toggle)?.click();
+      }
+    }, MODE_TOGGLE, SAKURA_TOGGLE);
     const startedAt = await restartApp();
     await waitForBalance(/₱30,000\.00/);
     const starting = performance.now() - startedAt;
@@ -363,7 +372,7 @@ describe("With 10,000 entries, 1,000 transfers, 20 accounts, and 100 budgets", (
     if (isAppChosen) {
       expect(starting).toBeLessThan(2_000);
     }
-    expect(await readTheme()).toBe("sakura");
+    await expectLook({ mode: "light", theme: "sakura" });
   });
 
   it(`shows it ${isAppChosen ? "within 2 seconds of" : "after"} the first start with data from before budgets`, async () => {

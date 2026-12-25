@@ -17,9 +17,10 @@ import type {
   LoanEntry,
   LoanInput,
   LoanPreview,
+  Look,
+  Mode,
   Overview,
   PaymentInput,
-  Theme,
 } from "./types";
 
 const UNEXPECTED_ERROR: CommandError = {
@@ -27,13 +28,19 @@ const UNEXPECTED_ERROR: CommandError = {
   message: "Something went wrong. Please try again.",
 };
 
-/** The standard theme when none was ever chosen. */
-export function getTheme(): Promise<CommandResult<Theme>> {
-  return runCommand("get_theme");
+/** Dark in the standard theme when nothing was ever chosen. */
+export function getLook(): Promise<CommandResult<Look>> {
+  return runCommand("get_look");
 }
 
-export function setTheme(theme: Theme): Promise<CommandResult<null>> {
-  return runCommand("set_theme", { theme });
+/** Of choices that are being saved at the same time, the one with the highest number stays. */
+export function setLook(look: Look, choice: number): Promise<CommandResult<null>> {
+  return runCommand("set_look", { look, choice });
+}
+
+/** Gives what is around the page the mode too: the edges of the window, and what the system draws. */
+export function setWindowMode(mode: Mode): Promise<CommandResult<null>> {
+  return runCommand("set_window_mode", { mode });
 }
 
 export function listCategories(): Promise<CommandResult<Categories>> {
