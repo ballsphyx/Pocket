@@ -176,7 +176,8 @@ export async function startWithOldDatabase(sql: string) {
  */
 export async function restartWithDatabaseBeforeBudgets() {
   changeDatabase(
-    `DROP TABLE planned_loans; DROP TABLE loans; DROP TABLE planned_expenses; DROP TABLE budgets;
+    `DROP TABLE preferences; DROP TABLE planned_loans; DROP TABLE loans; DROP TABLE planned_expenses;
+     DROP TABLE budgets;
      PRAGMA user_version = 3;`,
   );
   return restartApp();
@@ -185,13 +186,30 @@ export async function restartWithDatabaseBeforeBudgets() {
 /** Takes only the loans out of the open app's database, and opens it again. Otherwise like the one above. */
 export async function restartWithDatabaseBeforeLoans() {
   changeDatabase(`DELETE FROM entries WHERE loan_id IS NOT NULL;
-    DROP TABLE planned_loans; DROP TABLE loans; PRAGMA user_version = 4;`);
+    DROP TABLE preferences; DROP TABLE planned_loans; DROP TABLE loans; PRAGMA user_version = 4;`);
   return restartApp();
 }
 
-/** Changes the database from outside the app. */
+/** Takes only the choice of a theme out of the open app's database, and opens it again. */
+export async function restartWithDatabaseBeforeSakuraMode() {
+  changeDatabase("DROP TABLE preferences; PRAGMA user_version = 5;");
+  return restartApp();
+}
+
+/** Lets the open app fail to save a theme, until `allowSavingTheme`. */
+export function refuseSavingTheme() {
+  changeDatabase(
+    "CREATE TRIGGER refuse BEFORE INSERT ON preferences BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+  );
+}
+
+export function allowSavingTheme() {
+  changeDatabase("DROP TRIGGER refuse;");
+}
+
+/** Changes the database from outside the app. It waits while the app is still saving something. */
 export function changeDatabase(sql: string) {
-  const database = new DatabaseSync(join(dataFolder, "pocket.db"));
+  const database = new DatabaseSync(join(dataFolder, "pocket.db"), { timeout: 5_000 });
   database.exec(sql);
   database.close();
 }
@@ -372,6 +390,14 @@ async function closeApp() {
   await browser.waitUntil(async () => !(await isAppRunning()), {
     timeoutMsg: "The app was still running after its window was closed",
   });
+  // It stops answering before it has exited, and may still have to save something
+  const app = restartedApp;
+  if (app) {
+    await browser.waitUntil(() => app.exitCode !== null || app.signalCode !== null, {
+      interval: 10,
+      timeoutMsg: "The app did not exit after its window was closed",
+    });
+  }
   await stopRestartedApp();
 }
 

@@ -72,7 +72,7 @@ describe("LoanOverview", () => {
     }
     const button = overview.getByRole("button");
     expect(button).toHaveAccessibleName(name);
-    expect(button).not.toHaveClass("bg-ink");
+    expect(button).not.toHaveClass("bg-accent");
     await userEvent.click(button);
 
     expect(onGoToLoans).toHaveBeenCalledOnce();

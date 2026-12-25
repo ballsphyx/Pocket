@@ -117,7 +117,7 @@ describe("IncomeExpensePage", () => {
     const [button, ...others] = screen.getAllByRole("button");
     expect(others).toEqual([]);
     expect(button).toHaveAccessibleName("Go to Accounts");
-    expect(button).toHaveClass("bg-ink");
+    expect(button).toHaveClass("bg-accent");
     await userEvent.click(button as HTMLElement);
 
     expect(onGoToAccounts).toHaveBeenCalledOnce();

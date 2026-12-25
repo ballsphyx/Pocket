@@ -42,8 +42,49 @@ describe("ToggleSwitch", () => {
     const { container } = render(<StatefulSwitch />);
     const track = container.querySelector('[aria-hidden="true"]');
 
-    expect(track).not.toHaveClass("bg-ink");
+    expect(track).not.toHaveClass("bg-accent");
     await userEvent.click(toggle());
-    expect(track).toHaveClass("bg-ink");
+    expect(track).toHaveClass("bg-accent");
+  });
+
+  it("can have an icon, which only repeats its name", () => {
+    const icon = <svg data-testid="icon" />;
+    render(<ToggleSwitch label="Sakura Mode" icon={icon} isOn onChange={() => {}} />);
+
+    const withIcon = screen.getByRole("switch", { name: "Sakura Mode" });
+    expect(withIcon).toBeChecked();
+    expect(withIcon.firstElementChild).toContainElement(screen.getByTestId("icon"));
+    expect(screen.getByTestId("icon").parentElement).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("can show only its icon, and is then the same control with the same name", async () => {
+    const onChange = vi.fn();
+    const props = { label: "Sakura Mode", icon: <svg />, isOn: false, onChange };
+    const { container, rerender } = render(<ToggleSwitch {...props} />);
+    const withLabel = screen.getByRole("switch", { name: "Sakura Mode" });
+    withLabel.focus();
+    expect(container.querySelector(".rounded-full")).toBeInTheDocument();
+
+    rerender(<ToggleSwitch {...props} isIconOnly />);
+
+    const iconOnly = screen.getByRole("switch", { name: "Sakura Mode" });
+    expect(iconOnly).toBe(withLabel);
+    expect(iconOnly).toHaveFocus();
+    expect(iconOnly).not.toBeChecked();
+    expect(screen.getByText("Sakura Mode")).toHaveClass("sr-only");
+    expect(container.querySelector(".rounded-full")).not.toBeInTheDocument();
+    await userEvent.click(iconOnly);
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  it("can be described by a message elsewhere", () => {
+    render(
+      <>
+        <p id="message">It was not saved.</p>
+        <ToggleSwitch label="Sakura Mode" descriptionId="message" isOn onChange={() => {}} />
+      </>,
+    );
+
+    expect(screen.getByRole("switch")).toHaveAccessibleDescription("It was not saved.");
   });
 });

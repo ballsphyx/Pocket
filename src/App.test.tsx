@@ -2834,4 +2834,86 @@ describe("App", () => {
       });
     });
   });
+
+  describe("Sakura Mode", () => {
+    const toggle = () => screen.getByRole("switch", { name: "Sakura Mode" });
+    const theme = () => document.documentElement.dataset.theme;
+
+    it("changes the theme on every page, and nothing else", async () => {
+      const getOverview = vi.fn(() => ({ ...overviewOf([lunch]), loans: [HOME_CREDIT] }));
+      mockCommands({ get_overview: getOverview });
+      render(<App />);
+      expect(theme()).toBe("standard");
+
+      let expected = "standard";
+      for (const [open, name] of [
+        [openHome, "Home"],
+        [openIncomeExpense, "Income/Expense"],
+        [openAccounts, "Accounts"],
+        [openBudgets, "Budget"],
+        [openLoans, "Loans"],
+      ] as const) {
+        await open();
+        const page = screen.getByRole("main", { name });
+        const { textContent } = page;
+        const reads = getOverview.mock.calls.length;
+        expected = expected === "standard" ? "sakura" : "standard";
+
+        await userEvent.click(toggle());
+
+        expect(theme()).toBe(expected);
+        expect(toggle()).toHaveFocus();
+        expect(screen.getByRole("main", { name })).toBe(page);
+        expect(page).toHaveTextContent(textContent ?? "");
+        expect(getOverview).toHaveBeenCalledTimes(reads);
+        expect(screen.getByRole("status")).toBeEmptyDOMElement();
+      }
+    });
+
+    it("leaves the bar of a narrow window open", async () => {
+      setWindowWidth(360);
+      mockCommands();
+      render(<App />);
+      const barButton = screen.getByRole("button", { name: "Navigation bar" });
+      await userEvent.click(barButton);
+
+      await userEvent.click(toggle());
+
+      expect(theme()).toBe("sakura");
+      expect(barButton).toHaveAttribute("aria-expanded", "true");
+    });
+
+    it("saves the choice, and says so at the toggle on every page while that fails", async () => {
+      let canSave = false;
+      const setTheme = vi.fn((_: Record<string, unknown>) => {
+        if (!canSave) {
+          throw STORAGE_ERROR;
+        }
+        return null;
+      });
+      mockCommands({ set_theme: setTheme });
+      render(<App />);
+      const message = () => screen.queryByText(/could not be saved/);
+
+      await userEvent.click(toggle());
+      expect(setTheme).toHaveBeenLastCalledWith({ theme: "sakura" });
+      expect(theme()).toBe("sakura");
+      expect(message()).toHaveTextContent(
+        "This choice could not be saved. It lasts until you close Pocket.",
+      );
+      expect(toggle()).toHaveAccessibleDescription(message()?.textContent ?? "");
+      expect(screen.getByRole("status")).toBeEmptyDOMElement();
+
+      await openAccounts();
+      expect(message()).toBeInTheDocument();
+
+      canSave = true;
+      await userEvent.click(toggle());
+      expect(message()).not.toBeInTheDocument();
+      await userEvent.click(toggle());
+      expect(setTheme).toHaveBeenCalledTimes(2);
+      expect(theme()).toBe("sakura");
+      expect(message()).not.toBeInTheDocument();
+    });
+  });
 });

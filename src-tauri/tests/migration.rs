@@ -1,5 +1,6 @@
 //! Opening databases from before accounts existed (003 FR-017), from before balances could be changed
-//! (004 FR-023), from before budgets (005 FR-036), and from before loans (006 FR-040).
+//! (004 FR-023), from before budgets (005 FR-036), from before loans (006 FR-040), and from before Sakura Mode
+//! (007 FR-014).
 
 mod common;
 
@@ -126,8 +127,95 @@ const BUDGETS_SCHEMA: &str = "CREATE TABLE budgets (
     ) STRICT, WITHOUT ROWID;
     PRAGMA user_version = 4;";
 
+/// The fifth migration step, exactly as it was released.
+const LOANS_SCHEMA: &str = "CREATE TABLE loans (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        kind TEXT NOT NULL CHECK (kind IN ('installment', 'borrowed', 'lent')),
+        name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 50),
+        amount_centavos INTEGER NOT NULL CHECK (amount_centavos BETWEEN 1 AND 99999999999),
+        account_id INTEGER REFERENCES accounts (id),
+        loan_date TEXT CHECK (loan_date BETWEEN '1900-01-01' AND '9999-12-31'),
+        payment_count INTEGER CHECK (payment_count BETWEEN 1 AND 3650),
+        paid_before_count INTEGER NOT NULL,
+        next_due_date TEXT CHECK (next_due_date BETWEEN '1900-01-01' AND '9999-12-31'),
+        payment_interval TEXT
+            CHECK (payment_interval IN ('daily', 'weekly', 'monthly', 'yearly')),
+        CHECK ((payment_count IS NULL) = (payment_interval IS NULL)),
+        CHECK (
+            CASE kind
+                WHEN 'installment' THEN
+                    account_id IS NULL AND loan_date IS NULL
+                    AND payment_count IS NOT NULL AND next_due_date IS NOT NULL
+                    AND paid_before_count BETWEEN 0 AND payment_count - 1
+                ELSE
+                    account_id IS NOT NULL AND loan_date IS NOT NULL
+                    AND next_due_date IS NULL AND paid_before_count = 0
+                    AND (kind = 'borrowed' OR payment_count IS NULL)
+            END
+        )
+    ) STRICT;
+
+    CREATE TABLE planned_loans (
+        budget_id INTEGER NOT NULL REFERENCES budgets (id) ON DELETE CASCADE,
+        loan_id INTEGER NOT NULL,
+        deleted_loan_label TEXT,
+        amount_centavos INTEGER NOT NULL CHECK (amount_centavos BETWEEN 1 AND 99999999999),
+        PRIMARY KEY (budget_id, loan_id)
+    ) STRICT, WITHOUT ROWID;
+
+    CREATE TABLE new_entries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        entry_type TEXT NOT NULL CHECK (
+            entry_type IN (
+                'income', 'expense', 'transfer', 'adjustment',
+                'borrowing', 'lending', 'payment', 'repayment'
+            )
+        ),
+        amount_centavos INTEGER NOT NULL,
+        account_id INTEGER NOT NULL REFERENCES accounts (id),
+        to_account_id INTEGER REFERENCES accounts (id),
+        category TEXT,
+        note TEXT,
+        occurred_at TEXT NOT NULL,
+        loan_id INTEGER REFERENCES loans (id) ON DELETE CASCADE,
+        CHECK (
+            CASE entry_type
+                WHEN 'adjustment' THEN amount_centavos <> 0
+                ELSE amount_centavos BETWEEN 1 AND 99999999999
+            END
+        ),
+        CHECK (
+            CASE
+                WHEN entry_type = 'transfer' THEN
+                    to_account_id IS NOT NULL AND to_account_id <> account_id AND category IS NULL
+                    AND loan_id IS NULL
+                WHEN entry_type = 'adjustment' THEN
+                    to_account_id IS NULL AND category IS NULL AND note IS NULL AND loan_id IS NULL
+                WHEN entry_type IN ('borrowing', 'lending', 'payment', 'repayment') THEN
+                    to_account_id IS NULL AND category IS NULL AND note IS NULL
+                    AND loan_id IS NOT NULL
+                ELSE to_account_id IS NULL AND category IS NOT NULL AND loan_id IS NULL
+            END
+        )
+    ) STRICT;
+    INSERT INTO new_entries
+        (id, entry_type, amount_centavos, account_id, to_account_id, category, note, occurred_at)
+        SELECT id, entry_type, amount_centavos, account_id, to_account_id, category, note, occurred_at
+        FROM entries;
+
+    DELETE FROM sqlite_sequence WHERE name = 'new_entries';
+    INSERT INTO sqlite_sequence (name, seq)
+        SELECT 'new_entries', seq FROM sqlite_sequence WHERE name = 'entries';
+    DROP TABLE entries;
+    ALTER TABLE new_entries RENAME TO entries;
+    CREATE INDEX entries_newest_first ON entries (occurred_at DESC, id DESC);
+    CREATE INDEX entries_of_loans ON entries (loan_id) WHERE loan_id IS NOT NULL;
+    CREATE UNIQUE INDEX one_origin_of_each_loan ON entries (loan_id)
+        WHERE entry_type IN ('borrowing', 'lending');
+    PRAGMA user_version = 5;";
+
 /// What `PRAGMA user_version` says after every step.
-const LATEST_VERSION: i64 = 5;
+const LATEST_VERSION: i64 = 6;
 
 const FOLDER_VARIABLE: &str = "POCKET_MIGRATION_TEST_FOLDER";
 const REPORT: &str = "about to move the entries";
@@ -836,4 +924,86 @@ fn rows_are_unchanged_when_the_app_is_stopped_while_allowing_loans() {
         .count();
     println!("stopped before the end in {stopped_before_the_end} of {ROUNDS} rounds");
     assert!(stopped_before_the_end > 0, "no round stopped it early");
+}
+
+/// Creates a database as the version before Sakura Mode left it, with a payment of its only loan.
+fn create_database_with_loans(folder: &Path, row_count: i64) {
+    create_database_with_budgets(folder, row_count);
+    connect(folder)
+        .execute_batch(&format!(
+            "{LOANS_SCHEMA}
+             INSERT INTO loans
+                 (kind, name, amount_centavos, payment_count, paid_before_count, next_due_date,
+                  payment_interval)
+                 VALUES ('installment', 'Home Credit', 150000, 12, 3, '2027-01-15', 'monthly');
+             INSERT INTO entries (entry_type, amount_centavos, account_id, occurred_at, loan_id)
+                 SELECT 'payment', 150000, id, '2026-12-24T18:30', 1 FROM accounts LIMIT 1;
+             INSERT INTO planned_loans (budget_id, loan_id, amount_centavos) VALUES (2, 1, 150000);"
+        ))
+        .unwrap();
+}
+
+/// Every table that existed before Sakura Mode.
+const TABLES_WITH_LOANS: [&str; 6] = [
+    "entries",
+    "accounts",
+    "budgets",
+    "planned_expenses",
+    "loans",
+    "planned_loans",
+];
+
+fn read_tables_with_loans(folder: &Path) -> [Vec<Vec<String>>; 6] {
+    TABLES_WITH_LOANS.map(|table| read_rows(folder, table))
+}
+
+#[test]
+fn a_database_from_before_sakura_mode_is_unchanged_and_has_the_standard_theme() {
+    for row_count in [0, 1, 10_000] {
+        let folder = TempDir::new().unwrap();
+        create_database_with_loans(folder.path(), row_count);
+        let tables = read_tables_with_loans(folder.path());
+
+        for _ in 0..2 {
+            let app = TestApp::open(folder.path());
+            assert_eq!(app.get_theme(), Ok(json!("standard")));
+            let overview = app.get_overview(100);
+
+            assert_eq!(read_version(folder.path()), LATEST_VERSION);
+            assert!(
+                read_tables_with_loans(folder.path()) == tables,
+                "a row has changed"
+            );
+            assert_eq!(overview["loans"][0]["name"], "Home Credit");
+            assert_eq!(read_rows(folder.path(), "preferences").len(), 0);
+        }
+    }
+}
+
+#[test]
+fn a_failure_to_allow_sakura_mode_changes_nothing_and_can_be_tried_again() {
+    let folder = TempDir::new().unwrap();
+    create_database_with_loans(folder.path(), 5);
+    connect(folder.path())
+        .execute_batch("CREATE TABLE preferences (in_the_way TEXT)")
+        .unwrap();
+    let tables = read_tables_with_loans(folder.path());
+    let app = TestApp::open(folder.path());
+
+    for error in [
+        app.get_theme().unwrap_err(),
+        app.set_theme("sakura").unwrap_err(),
+        get_overview_error(&app),
+    ] {
+        assert_eq!(error["kind"], "storage", "{error}");
+    }
+    assert_eq!(read_version(folder.path()), 5);
+    assert_eq!(read_tables_with_loans(folder.path()), tables);
+
+    connect(folder.path())
+        .execute_batch("DROP TABLE preferences")
+        .unwrap();
+    assert_eq!(app.set_theme("sakura"), Ok(json!(null)));
+    assert_eq!(app.get_theme(), Ok(json!("sakura")));
+    assert_eq!(read_tables_with_loans(folder.path()), tables);
 }

@@ -48,7 +48,7 @@ describe("LoansPage", () => {
     const onAdd = vi.fn();
     renderPage({ onAdd });
 
-    const main = screen.getAllByRole("button").filter((button) => button.matches(".bg-ink"));
+    const main = screen.getAllByRole("button").filter((button) => button.matches(".bg-accent"));
     expect(main).toEqual([addButton()]);
     await userEvent.click(addButton() as HTMLElement);
     expect(onAdd).toHaveBeenCalledOnce();

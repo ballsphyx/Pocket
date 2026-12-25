@@ -18,7 +18,7 @@ describe("UsageBar", () => {
     const { filled } = renderBar(used, 600_000);
 
     expect(filled).toHaveStyle({ width });
-    expect(filled).toHaveClass("bg-ink");
+    expect(filled).toHaveClass("bg-accent");
     expect(filled).not.toHaveClass("bg-danger");
   });
 
@@ -27,7 +27,7 @@ describe("UsageBar", () => {
 
     expect(filled).toHaveStyle({ width: "100%" });
     expect(filled).toHaveClass("bg-danger");
-    expect(filled).not.toHaveClass("bg-ink");
+    expect(filled).not.toHaveClass("bg-accent");
   });
 
   it("is nothing for screen readers, because the amounts beside it say the same", () => {

@@ -4,7 +4,7 @@ import type { MouseEvent, ReactNode, Ref } from "react";
 const CONTROL_CLASSES = "min-h-10 rounded-control py-2 font-medium";
 
 const VARIANT_CLASSES = {
-  primary: `${CONTROL_CLASSES} bg-ink px-4 text-canvas hover:bg-ink-hover`,
+  primary: `${CONTROL_CLASSES} bg-accent px-4 text-canvas hover:bg-accent-hover`,
   secondary: `${CONTROL_CLASSES} px-4 glass-control`,
   danger: `${CONTROL_CLASSES} bg-danger-solid px-4 text-ink hover:bg-danger-solid-hover`,
   /** For actions that few people need, so that they do not compete with the main one. */
@@ -23,12 +23,12 @@ const VARIANT_CLASSES = {
    * The name of a row in a list. The area that can be pressed is the whole row, which has to be `relative`, and
    * other buttons in it have to be above that area. It shows any focus, because code can move focus to it.
    */
-  row: "rounded-control text-left font-medium wrap-anywhere after:absolute after:inset-0 focus:outline-2 focus:outline-offset-2 focus:outline-ink",
+  row: "rounded-control text-left font-medium wrap-anywhere after:absolute after:inset-0 focus:outline-2 focus:outline-offset-2 focus:outline-accent",
 };
 
-/** The selected option is solid white, as the design rules require. */
+/** The selected option is solid, as the design rules require. */
 const PAGE_CLASSES = {
-  current: "bg-ink text-canvas hover:bg-ink-hover",
+  current: "bg-accent text-canvas hover:bg-accent-hover",
   other: "hover:bg-control-hover",
 };
 

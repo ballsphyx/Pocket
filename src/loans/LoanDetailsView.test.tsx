@@ -129,7 +129,7 @@ describe("LoanDetailsView", () => {
     const onPay = vi.fn();
     renderDetails({ details: { loan, dueDates: [], history: [] }, onPay });
 
-    const main = screen.getAllByRole("button").filter((button) => button.matches(".bg-ink"));
+    const main = screen.getAllByRole("button").filter((button) => button.matches(".bg-accent"));
     expect(main).toEqual([screen.getByRole("button", { name })]);
     await userEvent.click(main[0] as HTMLElement);
     expect(onPay).toHaveBeenCalledExactlyOnceWith(loan);

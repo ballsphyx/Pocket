@@ -37,3 +37,4 @@ All your entries stay as they are, and so does your Total Balance. They will be 
   every payment so far. Payments change the balance of the account that you choose.
 - See every loan that is not paid yet on the home page, with the earliest due date at the top.
 - Payments of loans that are due on the days of a budget are filled in when you plan it.
+- Turn on Sakura Mode at the bottom of the navigation bar to make Pocket black and pink. It stays that way until you turn it off.

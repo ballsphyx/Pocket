@@ -172,12 +172,16 @@ describe("Keeping track of an installment loan", () => {
     await expectBalance(1, "₱3,500.00");
   });
 
-  it("shows only the next payment of each on the home page, which leads to all loans", async () => {
+  it("shows the next payment of each on the home page, which leads to all loans", async () => {
     await openHome();
 
     expect(await listLoans()).toEqual(["Phone", "Home Credit"]);
-    await expect(loanRow("Phone")).toHaveText(/^Phone\s*₱1,500\.00\s*Due Jan 15, 2098$/);
-    await expect(loanRow("Home Credit")).toHaveText(/^Home Credit\s*₱1,500\.00\s*Due Feb 15, 2099$/);
+    await expect(loanRow("Phone")).toHaveText(
+      /^Phone\s*₱1,500\.00\s*Due Jan 15, 2098 · Installment · You owe$/,
+    );
+    await expect(loanRow("Home Credit")).toHaveText(
+      /^Home Credit\s*₱1,500\.00\s*Due Feb 15, 2099 · Installment · You owe$/,
+    );
     await loansPanel().$("button=See all").click();
 
     await expect($("h1")).toHaveText("Loans");

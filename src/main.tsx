@@ -1,6 +1,4 @@
-import { StrictMode } from "react";
-import { createRoot } from "react-dom/client";
-import { App } from "./App";
+import { startApp } from "./start-app";
 import "@fontsource-variable/geist";
 import "./theme.css";
 
@@ -9,8 +7,4 @@ if (!root) {
   throw new Error("index.html must contain an element with the id 'root'");
 }
 
-createRoot(root).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+void startApp(root);

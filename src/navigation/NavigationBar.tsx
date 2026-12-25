@@ -1,9 +1,11 @@
 import type { Ref } from "react";
+import type { Theme } from "../api/types";
 import { Button } from "../components/Button";
 import { LineIcon } from "../components/LineIcon";
 import { PocketMark } from "../components/PocketMark";
 import { Tooltip } from "../components/Tooltip";
 import { LOAN_ICON } from "../loans/describe-loan";
+import { SakuraToggle } from "../theme/SakuraToggle";
 import { PAGE_NAMES, type Page } from "./pages";
 import type { NavigationBarForm } from "./use-navigation-bar";
 
@@ -19,11 +21,10 @@ const FORM_CLASSES: Record<NavigationBarForm, string> = {
   hidden: "invisible w-full -translate-x-full glass-side-cover",
 };
 
-/** What is in the bar. In the strip, it moves against the bar to stay in the window, and down to make
-    room for the button above it. */
-const CONTENT_CLASSES: Record<NavigationBarForm, string> = {
+/** What is in the bar. In the strip, it moves against the bar to stay in the window. */
+const WIDTH_CLASSES: Record<NavigationBarForm, string> = {
   full: "w-56",
-  strip: "w-16 translate-x-40 translate-y-8",
+  strip: "w-16 translate-x-40",
   overPage: "w-full",
   hidden: "w-full",
 };
@@ -50,6 +51,10 @@ interface NavigationBarProps {
   /** Collapses or expands the bar. */
   onToggle: () => void;
   onChoosePage: (page: Page) => void;
+  theme: Theme;
+  /** Whether the theme on screen could not be saved. */
+  isThemeUnsaved?: boolean;
+  onSwitchTheme: (theme: Theme) => void;
   /** Receives the part of the bar that is out of reach while it is hidden. */
   ref?: Ref<HTMLElement>;
   /** Receives the button that collapses and expands the bar. */
@@ -67,6 +72,9 @@ export function NavigationBar({
   page,
   onToggle,
   onChoosePage,
+  theme,
+  isThemeUnsaved,
+  onSwitchTheme,
   ref,
   button,
 }: NavigationBarProps) {
@@ -118,7 +126,10 @@ export function NavigationBar({
         // It lies above the page, because its tooltips reach over it
         className={`absolute inset-y-0 left-0 z-10 sliding ${FORM_CLASSES[form]}`}
       >
-        <div className={`flex flex-col gap-1 px-3 pt-22 pb-3 sliding ${CONTENT_CLASSES[form]}`}>
+        <div
+          // In the strip, it moves down to make room for the button above it
+          className={`flex flex-col gap-1 px-3 pt-22 pb-3 sliding ${WIDTH_CLASSES[form]} ${isStrip ? "translate-y-8" : ""}`}
+        >
           {PAGE_BUTTONS.map(({ page: buttonPage, icon }) => (
             <Tooltip key={buttonPage} text={isStrip ? PAGE_NAMES[buttonPage] : null} side="right">
               <Button
@@ -133,6 +144,14 @@ export function NavigationBar({
               </Button>
             </Tooltip>
           ))}
+        </div>
+        <div className={`absolute bottom-0 left-0 px-3 pb-3 sliding ${WIDTH_CLASSES[form]}`}>
+          <SakuraToggle
+            theme={theme}
+            isUnsaved={isThemeUnsaved}
+            isIconOnly={isStrip}
+            onSwitchTheme={onSwitchTheme}
+          />
         </div>
       </nav>
     </>

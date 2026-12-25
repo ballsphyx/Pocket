@@ -10,6 +10,8 @@ function createBar(props: Partial<Parameters<typeof NavigationBar>[0]> = {}) {
       page="home"
       onToggle={() => {}}
       onChoosePage={() => {}}
+      theme="standard"
+      onSwitchTheme={() => {}}
       {...props}
     />
   );
@@ -66,25 +68,71 @@ describe("NavigationBar", () => {
     expect(last).toHaveAttribute("aria-current", "page");
   });
 
+  it.each(["full", "strip", "overPage"] as const)("has the toggle for Sakura Mode after every page when %s", async (form) => {
+    const onSwitchTheme = vi.fn();
+    const onToggle = vi.fn();
+    const props = { form, onSwitchTheme, onToggle };
+    const { rerender } = render(createBar(props));
+
+    const bar = within(screen.getByRole("navigation", { name: "Main" }));
+    const toggle = bar.getByRole("switch", { name: "Sakura Mode" });
+    const lastPage = bar.getAllByRole("button").at(-1) as HTMLElement;
+    expect(lastPage.compareDocumentPosition(toggle)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(toggle).not.toBeChecked();
+    await userEvent.click(toggle);
+    expect(onSwitchTheme).toHaveBeenLastCalledWith("sakura");
+
+    rerender(createBar({ ...props, theme: "sakura" }));
+    expect(toggle).toBeChecked();
+    await userEvent.click(toggle);
+    expect(onSwitchTheme).toHaveBeenLastCalledWith("standard");
+    expect(onToggle).not.toHaveBeenCalled();
+  });
+
+  it("keeps the toggle and its focus when it changes its form", () => {
+    const { rerender } = render(createBar({ isThemeUnsaved: true }));
+    const toggle = screen.getByRole("switch", { name: "Sakura Mode" });
+    toggle.focus();
+
+    for (const form of ["strip", "overPage", "strip", "full"] as const) {
+      rerender(createBar({ form, isThemeUnsaved: true }));
+      expect(screen.getByRole("switch", { name: "Sakura Mode" })).toBe(toggle);
+      expect(toggle).toHaveFocus();
+      expect(toggle).toHaveAccessibleDescription(/could not be saved/);
+      expect(screen.getByText("Sakura Mode").classList.contains("sr-only")).toBe(form === "strip");
+    }
+  });
+
+  it("does not move the toggle up or down with the page buttons", () => {
+    const { rerender } = render(createBar());
+    const toggle = screen.getByRole("switch", { name: "Sakura Mode" });
+
+    for (const form of ["full", "strip", "overPage"] as const) {
+      rerender(createBar({ form }));
+      expect(toggle.closest(".sliding")).toHaveClass("bottom-0");
+      expect(toggle.closest(".sliding")?.className).not.toContain("translate-y");
+    }
+  });
+
   it.each(["full", "strip"] as const)("marks only the open page when %s", (form) => {
     render(createBar({ form, page: "accounts" }));
 
     const accounts = screen.getByRole("button", { name: "Accounts" });
     expect(accounts).toHaveAttribute("aria-current", "page");
-    expect(accounts).toHaveClass("bg-ink", "text-canvas");
+    expect(accounts).toHaveClass("bg-accent", "text-canvas");
     expect(pageButton()).not.toHaveAttribute("aria-current");
-    expect(pageButton()).not.toHaveClass("bg-ink");
+    expect(pageButton()).not.toHaveClass("bg-accent");
   });
 
   it("marks Income/Expense, in solid white, only while it is open", () => {
     const { rerender } = render(createBar({ page: "incomeExpense" }));
     expect(pageButton()).toHaveAttribute("aria-current", "page");
-    expect(pageButton()).toHaveClass("bg-ink", "text-canvas");
+    expect(pageButton()).toHaveClass("bg-accent", "text-canvas");
 
     rerender(createBar({ page: "home" }));
 
     expect(pageButton()).not.toHaveAttribute("aria-current");
-    expect(pageButton()).not.toHaveClass("bg-ink");
+    expect(pageButton()).not.toHaveClass("bg-accent");
   });
 
   it("shows only icons in the strip, with the same names and marks", () => {
@@ -92,7 +140,7 @@ describe("NavigationBar", () => {
 
     expect(within(pageButton()).getByText("Income/Expense")).toHaveClass("sr-only");
     expect(pageButton()).toHaveAttribute("aria-current", "page");
-    expect(pageButton()).toHaveClass("bg-ink", "text-canvas");
+    expect(pageButton()).toHaveClass("bg-accent", "text-canvas");
   });
 
   it("has a tooltip in the strip", async () => {
@@ -191,7 +239,7 @@ describe("the top of the NavigationBar", () => {
 
     const name = screen.getByRole("button", { name: /^Pocket/ });
     expect(name).toHaveAttribute("aria-current", "page");
-    expect(name).not.toHaveClass("bg-ink");
+    expect(name).not.toHaveClass("bg-accent");
   });
 
   it("does not mark the Pocket name on another page", () => {

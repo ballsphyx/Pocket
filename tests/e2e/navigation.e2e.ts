@@ -29,7 +29,7 @@ import {
 } from "./support/screen";
 
 const BAR_BUTTON = 'header button[aria-label="Navigation bar"]';
-const PAGE_BUTTON = "nav button";
+const PAGE_BUTTON = 'nav button:not([role="switch"])';
 const POCKET_NAME = 'header button[aria-label^="Pocket"]';
 const IN_REACH = { canBePressed: true, canHaveFocus: true };
 const OUT_OF_REACH = { canBePressed: false, canHaveFocus: false };

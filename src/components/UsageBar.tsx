@@ -14,7 +14,7 @@ export function UsageBar({ usedCentavos, ofCentavos }: UsageBarProps) {
   return (
     <div aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-control-hover">
       <div
-        className={`h-full rounded-full ${isOver ? "bg-danger" : "bg-ink"}`}
+        className={`h-full rounded-full ${isOver ? "bg-danger" : "bg-accent"}`}
         style={{ width: `${isOver ? 100 : (usedCentavos / ofCentavos) * 100}%` }}
       />
     </div>

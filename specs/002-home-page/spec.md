@@ -208,13 +208,15 @@ the page widens. Press it again and confirm that the full bar returns.
   the window, and hold the Pocket name and the button that collapses it at its top. It is shown
   as a full bar or an icon strip in wide windows (FR-018), and only when opened in narrow ones (FR-019).
 - **FR-010**: The navigation bar MUST contain exactly one page button, with an icon and the label
-  "Income/Expense", which opens the page for logging, viewing, editing, and deleting entries.
+  "Income/Expense", which opens the page for logging, viewing, editing, and deleting entries. *(Extended by
+  [007 FR-001](../007-sakura-mode/spec.md): the toggle "Sakura Mode" is at the bottom of the bar.)*
 - **FR-011**: The Pocket name MUST be visible at the top of every page, and choosing it MUST open the home
   page. It MUST get a soft highlight when it is pointed at or has keyboard focus, and a tooltip that
   says "Go to home page".
 - **FR-012**: When the Income/Expense page is open, its button MUST be solid white with a black icon and
   text, in the full bar and in the strip. The button that collapses the bar and the Pocket name MUST
-  look quieter. Pages MUST NOT show their name as a visible heading.
+  look quieter. Pages MUST NOT show their name as a visible heading. *(Changed by
+  [007 FR-006](../007-sakura-mode/spec.md): it is solid pink in the Sakura theme.)*
 - **FR-013**: Everything users could do on the Income/Expense page before this feature MUST still be
   possible there, with the same layout, rules, and results.
 - **FR-014**: While the form or the delete question is open, users MUST NOT be able to change page.
@@ -256,7 +258,9 @@ the page widens. Press it again and confirm that the full bar returns.
   - the Total Balance has the largest text on the home page;
   - section headings are larger than main text;
   - secondary text is smaller or dimmer than main text;
-  - in the navigation bar, only the open page's button is solid white.
+  - in the navigation bar, only the open page's button is solid white. *(Changed by
+    [007 FR-006](../007-sakura-mode/spec.md): solid pink in the Sakura theme, where the switch of the toggle is too while
+    it is on.)*
 - **FR-024**: The feature MUST work on Windows, macOS, and Linux desktops.
 - **FR-026**: All text that users see MUST say "entry" or "entries", not "transaction".
 - **FR-027**: The exact texts, sizes, and behavior in the [UI contract](./contracts/ui.md) are part of these

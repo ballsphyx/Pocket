@@ -1,6 +1,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, PoisonError, RwLock};
 
 use rusqlite::types::FromSqlError;
 use rusqlite::{Connection, Row};
@@ -213,6 +213,13 @@ const MIGRATION_STEPS: &[M<'_>] = &[
     CREATE UNIQUE INDEX one_origin_of_each_loan ON entries (loan_id)
         WHERE entry_type IN ('borrowing', 'lending');",
     ),
+    // What the user chose for the whole app, in at most one row
+    M::up(
+        "CREATE TABLE preferences (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        theme TEXT NOT NULL CHECK (theme IN ('standard', 'sakura'))
+    ) STRICT;",
+    ),
 ];
 const MIGRATIONS: Migrations<'_> = Migrations::from_slice(MIGRATION_STEPS);
 
@@ -220,6 +227,8 @@ const MIGRATIONS: Migrations<'_> = Migrations::from_slice(MIGRATION_STEPS);
 pub struct Database {
     file: PathBuf,
     connection: Mutex<Option<Connection>>,
+    /// Read-locked by everything that uses the connection, also while it waits for that.
+    users: RwLock<()>,
 }
 
 impl Database {
@@ -227,7 +236,14 @@ impl Database {
         Self {
             file: data_folder.join(FILE_NAME),
             connection: Mutex::new(None),
+            users: RwLock::new(()),
         }
+    }
+
+    /// Waits for everything that already uses the connection or waits for it. Before the app closes, this keeps
+    /// the last change from being lost when it is still behind others.
+    pub fn wait_until_unused(&self) {
+        drop(self.users.write().unwrap_or_else(PoisonError::into_inner));
     }
 
     /// Runs `action` with the only connection. If the database could not be opened before, this
@@ -236,6 +252,7 @@ impl Database {
         &self,
         action: impl FnOnce(&mut Connection) -> Result<T, CommandError>,
     ) -> Result<T, CommandError> {
+        let _user = self.users.read().unwrap_or_else(PoisonError::into_inner);
         // A panic elsewhere cannot leave a change half applied, because dropping its transaction
         // rolls it back. The connection is therefore still safe to use.
         let mut connection = self
