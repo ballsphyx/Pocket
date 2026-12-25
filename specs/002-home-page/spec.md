@@ -166,7 +166,7 @@ the page widens. Press it again and confirm that the full bar returns.
   Line breaks in the note count as lines.
 - **Very large balance**: wraps within the page, with nothing cut off.
 - **Window too short to show the whole page**: the page scrolls, while the navigation bar and its
-  button stay in reach.
+  button stay in reach. *(Changed by [006 FR-050](../006-track-loans/spec.md): first of all, each part of the page scrolls on its own.)*
 
 ## Requirements *(mandatory)*
 

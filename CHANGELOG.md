@@ -35,5 +35,5 @@ All your entries stay as they are, and so does your Total Balance. They will be 
 - See how your current budget is going on the home page.
 - Keep track of installment loans, money you borrowed, and money you lent: what is left, when the next payment is due, and
   every payment so far. Payments change the balance of the account that you choose.
-- See the next payment of the 4 loans that are due first on the home page.
+- See every loan that is not paid yet on the home page, with the earliest due date at the top.
 - Payments of loans that are due on the days of a budget are filled in when you plan it.

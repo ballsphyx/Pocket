@@ -1,4 +1,5 @@
-import type { ReactNode, Ref } from "react";
+import { type ReactNode, type Ref, useRef } from "react";
+import { useOverflow } from "./use-overflow";
 
 interface PanelProps {
   heading: string;
@@ -6,6 +7,11 @@ interface PanelProps {
   action?: ReactNode;
   /** Takes the place of both at the top. The heading then has to be in the content. */
   top?: ReactNode;
+  /**
+   * Lets Tab reach the content while it does not fit, so that the arrow keys can scroll it. Only for content
+   * without controls, because Tab already scrolls to those.
+   */
+  hasScrollStop?: boolean;
   /** Lets code, but not Tab, move focus to the panel. */
   ref?: Ref<HTMLElement>;
   children: ReactNode;
@@ -15,7 +21,9 @@ interface PanelProps {
  * A part of a page, with its heading above the content. What is in it can follow its width with container
  * queries, because a panel can be narrow in a wide window.
  */
-export function Panel({ heading, action, top, ref, children }: PanelProps) {
+export function Panel({ heading, action, top, hasScrollStop = false, ref, children }: PanelProps) {
+  const content = useRef<HTMLDivElement>(null);
+  const isScrollStop = useOverflow(content) && hasScrollStop;
   const sideClasses = "px-3 @2xs:px-4 md:@md:px-6";
 
   return (
@@ -38,7 +46,13 @@ export function Panel({ heading, action, top, ref, children }: PanelProps) {
       </div>
       {/* Where the page has a fixed height, only the content scrolls, so that the button above it
           stays in reach */}
-      <div className={`min-h-0 flex-1 overflow-y-auto ${sideClasses}`}>{children}</div>
+      <div
+        ref={content}
+        {...(isScrollStop && { role: "group", "aria-label": `${heading}, scrollable`, tabIndex: 0 })}
+        className={`min-h-0 flex-1 overflow-y-auto rounded-b-panel -outline-offset-2 ${sideClasses}`}
+      >
+        {children}
+      </div>
     </section>
   );
 }

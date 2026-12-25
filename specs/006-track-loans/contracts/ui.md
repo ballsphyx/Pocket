@@ -54,11 +54,18 @@ Home page, page area from 720 pixels
 | Loans                           [See all] |  |                 |
 |-------------------------------------------|  |                 |
 | Home Credit                     ₱1,500.00 |  |                 |
-| Due Jan 15, 2027                  Overdue |  |                 |
+| Due Jan 15, 2027 · Installment ·  Overdue |  |                 |
+| You owe                                   |  |                 |
+|-------------------------------------------|  |                 |
+| Ben                          ₱500.00 left |  |                 |
+| No due date · Lent · Owed to you          |  |                 |
 +-------------------------------------------+  +-----------------+
 ```
 
 In a page area below 720 pixels, "Budget", "Loans", and "Recently added" are below each other.
+
+The three fill what is left of the window, and the budget and the loans share their height 3 to 2. Each scrolls on its own. Together they are at least 384
+pixels high beside each other, and 992 pixels below each other. Only a window with less space makes the page scroll.
 
 In a narrow window, parts of a row that do not fit beside each other go below each other. Nothing is shortened.
 
@@ -67,7 +74,7 @@ In a narrow window, parts of a row that do not fit beside each other go below ea
 | Component | Behavior |
 |---|---|
 | `LoansPage`, `LoanRow` | Every loan, in the order given. Pressing a row opens its details. |
-| `LoanOverview` | On the home page: the next payment of the up to 4 loans that are due first |
+| `LoanOverview` | On the home page: every loan that is not paid, in the order given, with its next payment or what is left |
 | `LoanDetailsView`, `DueDateList`, `LoanHistory` | One loan |
 | `LoanForm`, `LoanFormDialog` | For a new or saved loan |
 | `PaymentForm`, `PaymentFormDialog` | For a payment of any kind of loan |
@@ -121,7 +128,8 @@ In a narrow window, parts of a row that do not fit beside each other go below ea
 | History, none | Nothing has been recorded yet. |
 | History, balance not changed | Did not change the balance |
 | Lists of entries | "Borrowed" +₱3,000.00, "Lent" −₱500.00, "Loan payment" −₱1,500.00, "Paid back" +₱200.00, each with the loan's name, the account, and the date |
-| Home page, no loan has a due date | You have no payments due. |
+| Home page, a loan | "₱1,500.00" and "Due Jan 15, 2027 · Installment · You owe", or "₱500.00 left" and "No due date · Lent · Owed to you" |
+| Home page, all loans are paid | All your loans are paid. |
 | Home page, no loans | You have no loans yet. Add one on the Loans page. |
 | Its buttons | "See all", or "Go to Loans" without loans |
 | Budget row, due and not planned | "Due and not planned:", then "Home Credit ₱1,500.00" for each |
@@ -190,6 +198,7 @@ Invalid fields have the messages from the [command contract](./tauri-commands.md
 | Due dates | A table with the columns number, date, amount, and status |
 | "Show earlier", "Show more" | With what they show, such as "Show earlier payments" |
 | Loans on the home page | A region named "Loans" with a list, in which each name is a heading. "See all loans" for the button. |
+| Parts of the home page whose content does not fit | A group that Tab reaches, such as "Loans, scrollable", so that the arrow keys can scroll it |
 | Loans in a budget | The same as categories, with their label |
 | Button in a notification | "Open loan Home Credit". It is not a part of what is announced. |
 | Bars and icons | Nothing. The words beside them say the same. |

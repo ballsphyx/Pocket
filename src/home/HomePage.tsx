@@ -29,10 +29,11 @@ interface HomePageProps {
 
 /**
  * The budget and the loans below it get 70% of the width and the entries 30%. Where the page is too narrow for
- * that, the entries are below them and fill the rest of the page.
+ * that, the entries are below them. Together they are at least so high that each shows some of its content. Only a
+ * window that is too small for that makes the page scroll.
  */
 const WITH_PLANS_CLASSES =
-  "grid-rows-[auto_1fr] @columns:grid-cols-[minmax(0,7fr)_minmax(0,3fr)] @columns:grid-rows-none";
+  "min-h-248 grid-rows-[minmax(0,2fr)_minmax(0,1fr)] @columns:min-h-96 @columns:grid-cols-[minmax(0,7fr)_minmax(0,3fr)] @columns:grid-rows-1";
 
 /**
  * The Total Balance, the first accounts, the current budget, the next payments of loans, and the entries added
@@ -61,19 +62,20 @@ export function HomePage({
           onGoToAccounts={onGoToAccounts}
         />
       )}
-      {/* The entries stay the same element when the budget and loans appear, so that they keep focus */}
+      {/* Its size does not depend on what is in it (contain-size), so that its parts scroll and not the page. The
+          entries stay the same element when the budget and loans appear, so that they keep focus */}
       <div
-        className={`grid flex-1 grid-cols-1 gap-4 ${arePlansShown ? WITH_PLANS_CLASSES : ""}`}
+        className={`grid flex-1 grid-cols-1 gap-4 contain-size ${arePlansShown ? WITH_PLANS_CLASSES : "min-h-80 grid-rows-1"}`}
       >
         {state.status === "ready" && categories && (
-          // The loans take the height that is left, so that they stay right below what the budget shows
-          <div className="grid min-w-0 grid-cols-1 grid-rows-[auto_1fr] gap-4">
+          <div className="grid min-h-0 min-w-0 grid-cols-1 grid-rows-[minmax(0,3fr)_minmax(0,2fr)] gap-4">
             <BudgetOverview budgets={state.overview.budgets} onGoToBudgets={onGoToBudgets} />
             <LoanOverview loans={state.overview.loans} onGoToLoans={onGoToLoans} />
           </div>
         )}
         <OverviewSection
           heading="Recently added"
+          hasScrollStop
           loadingText="Loading your entries…"
           action={
             hasEntries && (

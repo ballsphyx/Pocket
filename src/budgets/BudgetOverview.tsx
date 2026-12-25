@@ -18,7 +18,7 @@ export function BudgetOverview({ budgets, onGoToBudgets }: BudgetOverviewProps) 
 
   if (first?.status !== "current") {
     return (
-      <Panel heading="Budget">
+      <Panel heading="Budget" hasScrollStop>
         <div className="flex flex-col items-start gap-4 py-4">
           <p className="text-faded">You have no budget for today. Add one on the Budget page.</p>
           <Button onClick={onGoToBudgets}>Go to Budget</Button>
@@ -33,6 +33,7 @@ export function BudgetOverview({ budgets, onGoToBudgets }: BudgetOverviewProps) 
   return (
     <Panel
       heading="Budget"
+      hasScrollStop
       action={
         <Button accessibleName="See all budgets" onClick={onGoToBudgets}>
           See all

@@ -8,6 +8,7 @@ import {
   startWithoutEntries,
 } from "./support/app";
 import {
+  addLoan,
   barButton,
   budgetOverview,
   button,
@@ -16,14 +17,17 @@ import {
   dialog,
   entryRow,
   field,
+  loanRow,
   logEntry,
   measure,
   openHome,
   openIncomeExpense,
+  openLoans,
   pocketName,
   recentRow,
   recentRows,
   setWindowSize,
+  tabTo,
   totalBalance,
   waitUntilBarStops,
 } from "./support/screen";
@@ -228,7 +232,9 @@ describe("The home page", () => {
         expect(list.left - budget.right).toBe(16);
         expect(loans).toMatchObject({ left: budget.left, right: budget.right });
         expect(loans.top - budget.bottom).toBe(16);
-        expect(list).toMatchObject({ top: budget.top, bottom: loans.bottom });
+        expect(list.top).toBe(budget.top);
+        // Their shares of the height are not whole numbers of pixels
+        expect(Math.round(loans.bottom)).toBe(list.bottom);
         await barButton().click();
       }
       await waitUntilBarStops();
@@ -309,23 +315,46 @@ describe("The home page", () => {
       }
     });
 
-    it("keeps the loans right below what the budget shows, however many entries there are", async () => {
+    it("keeps the size of each part, which scrolls instead of the page, however much is in it", async () => {
+      const LOANS = 'section[aria-label="Loans"]';
+      const PARTS = ['section[aria-label="Budget"]', LOANS, 'section[aria-label="Recently added"]'];
+      const readHowFarItScrolls = (selector: string) =>
+        browser.execute((query: string) => {
+          const element = document.querySelector(query);
+          return element ? element.scrollHeight - element.clientHeight : Number.NaN;
+        }, selector);
       await setWindowSize(1000, 760);
+      await waitUntilBarStops();
+      const before = await measure(...PARTS);
       await openIncomeExpense();
       for (let count = 0; count < 8; count += 1) {
         await logEntry({ type: "Income", amount: "1", category: "Gifts" });
       }
+      await openLoans();
+      for (const name of ["Phone", "Laptop", "Fridge", "Bike"]) {
+        await addLoan({
+          kind: "installment",
+          name,
+          bill: "10",
+          totalPayments: "2",
+          nextDueDate: "2099-01-15",
+        });
+      }
       await openHome();
-      const [budget, budgetContent, loans, list] = await measure(
-        'section[aria-label="Budget"]',
-        'section[aria-label="Budget"] > :last-child > :last-child',
-        'section[aria-label="Loans"]',
-        'section[aria-label="Recently added"]',
-      );
 
-      // Only the border is below the content
-      expect((budget?.bottom ?? Number.NaN) - (budgetContent?.bottom ?? 0)).toBeLessThanOrEqual(1);
-      expect(loans?.bottom).toBe(list?.bottom);
+      expect(await measure(...PARTS)).toEqual(before);
+      expect(await readHowFarItScrolls("main")).toBe(0);
+      expect(before.at(-1)?.bottom).toBe(760 - 16);
+      for (const part of PARTS) {
+        expect(await readHowFarItScrolls(`${part} > :last-child`)).toBeGreaterThan(0);
+      }
+
+      await tabTo("Loans, scrollable");
+      // The driver's key presses cannot scroll
+      await browser.execute(() => document.activeElement?.scrollTo(0, 10_000));
+      const [panel, lastRow] = await measure(LOANS, `${LOANS} li:last-child`);
+      expect(lastRow?.bottom).toBeLessThanOrEqual(panel?.bottom ?? 0);
+      await expect(loanRow("Phone")).toBeDisplayed();
     });
 
     it("leads to all budgets, and says when there is none for today", async () => {
@@ -397,8 +426,10 @@ describe("The home page", () => {
       const [headerBefore] = await measure("header");
 
       await browser.execute(() => {
-        const page = document.querySelector("main");
-        page?.scrollTo(0, page.scrollHeight);
+        for (const query of ["main", 'section[aria-label="Recently added"] > :last-child']) {
+          const area = document.querySelector(query);
+          area?.scrollTo(0, area.scrollHeight);
+        }
       });
 
       const [header, page, lastRow] = await measure(
