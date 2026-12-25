@@ -4,15 +4,16 @@
  * The glass design, which follows Designs/design.md. These are the only colors, type sizes, and radii the
  * app uses. Tailwind's own are removed, so a one-off value cannot slip in.
  *
- * The colors here are those of the standard theme, black and white. The Sakura theme below replaces most of them.
+ * The colors here are those of the standard theme in the dark mode, black and white. The three looks below replace
+ * most of them.
  *
- * theme.test.ts reads both. It checks that only colors with a meaning have a tint in the standard theme, that
- * red cannot be mistaken for pink in the other, and that everything stays readable on the lightest background it
- * can appear on.
+ * theme.test.ts reads all four. It checks that only colors with a meaning have a tint in the standard theme, that
+ * red cannot be mistaken for pink in the other, and that everything stays readable on the lightest and the darkest
+ * background it can appear on.
  */
 @theme {
   --color-*: initial;
-  --color-canvas: #0a0a0a; /* page background, and text on solid white or pink */
+  --color-canvas: #0a0a0a; /* page background, and text on the solid accent color */
   --color-glow: rgb(255 255 255 / 14%); /* the light behind the glass */
 
   --color-glass-bright: rgb(255 255 255 / 10%); /* where light falls on glass */
@@ -42,8 +43,9 @@
   --color-income: #4ade80;
   --color-danger: #ffa0a0; /* errors and negative balances */
   --color-danger-tint: rgb(255 80 80 / 12%);
-  --color-danger-solid: #c62828; /* destructive buttons, with white text */
+  --color-danger-solid: #c62828; /* destructive buttons */
   --color-danger-solid-hover: #a61f1f;
+  --color-on-danger: #fafafa; /* text on them */
 
   --text-*: initial;
   --text-sm: 0.8125rem;
@@ -80,7 +82,7 @@
     0 1.5rem 3rem -1.5rem var(--color-shadow);
 }
 
-/* Glass over other content. It blurs and darkens that content to keep its own text readable */
+/* Glass over other content. It blurs and covers that content to keep its own text readable */
 @utility glass-floating {
   @apply glass;
   background-color: var(--floating-fill, var(--color-floating));
@@ -95,7 +97,7 @@
   }
 }
 
-/* Floating glass without a darkened page behind it, so it has to be darker itself */
+/* Floating glass without a darkened page behind it, so it has to cover more itself */
 @utility glass-notification {
   @apply glass-floating;
   --floating-fill: var(--color-notification);
@@ -158,7 +160,7 @@
     color-scheme: dark;
   }
 
-  /* Black and pink. Every color that is not here is the same in both themes */
+  /* Black and pink. Every color that is not here is the same as in black and white */
   :root[data-theme="sakura"] {
     --color-glow: rgb(255 150 200 / 18%);
 
@@ -180,6 +182,68 @@
     --color-faded: #d9b3c8;
 
     --color-danger: #ff9070; /* warmer than in the standard theme, so that it is not another pink */
+    --color-on-danger: #fff5fa;
+  }
+
+  /* White with black. This is after the pink theme, so that it replaces that too */
+  :root[data-mode="light"] {
+    color-scheme: light;
+
+    --color-canvas: #f7f7f7;
+    --color-glow: rgb(0 0 0 / 7%); /* a soft shade, as glass on white has no light to catch */
+
+    --color-glass-bright: rgb(255 255 255 / 85%);
+    --color-glass-dim: rgb(255 255 255 / 55%);
+    --color-glass-edge: rgb(0 0 0 / 14%);
+    --color-glass-shine: rgb(255 255 255 / 100%);
+    --color-shadow: rgb(0 0 0 / 18%);
+    --color-floating: rgb(255 255 255 / 80%);
+    --color-notification: rgb(255 255 255 / 88%);
+    --color-floating-solid: #ffffff;
+    --color-backdrop: rgb(0 0 0 / 35%);
+
+    --color-side: rgb(0 0 0 / 4%);
+
+    --color-control: rgb(0 0 0 / 5%);
+    --color-control-hover: rgb(0 0 0 / 10%);
+    --color-card-hover: rgb(0 0 0 / 5%);
+    --color-field: rgb(255 255 255 / 70%);
+    --color-outline: #737373;
+    --color-seam: rgb(0 0 0 / 12%);
+
+    --color-accent: #171717;
+    --color-accent-hover: #404040;
+    --color-ink: #171717;
+    --color-faded: #4a4a4a;
+
+    --color-income: #166534;
+    --color-danger: #b01919;
+    --color-danger-tint: rgb(200 30 30 / 8%);
+    --color-on-danger: #ffffff;
+  }
+
+  /* White with pink. Every color that is not here is the same as in white with black */
+  :root[data-mode="light"][data-theme="sakura"] {
+    --color-glow: rgb(200 20 120 / 12%);
+
+    --color-glass-edge: rgb(200 20 120 / 24%);
+    --color-shadow: rgb(90 10 50 / 20%);
+    --color-floating-solid: #fff7fb;
+
+    --color-side: rgb(200 20 120 / 4%);
+
+    --color-control: rgb(200 20 120 / 7%);
+    --color-control-hover: rgb(200 20 120 / 13%);
+    --color-card-hover: rgb(200 20 120 / 5%);
+    --color-outline: #a04f84;
+    --color-seam: rgb(200 20 120 / 18%);
+
+    --color-accent: #b3127d;
+    --color-accent-hover: #920d66;
+    --color-ink: #24101b;
+    --color-faded: #643a50;
+
+    --color-danger: #b81d00; /* warmer than in the standard theme, so that it is not another pink */
   }
 
   body {
@@ -187,7 +251,7 @@
   }
 
   /* Only once the theme is known, so that nobody sees the light of the wrong one when the app starts. The two
-     lights do not overlap, so the page never gets lighter than one of them */
+     lights do not overlap, so the page never gets lighter, or darker in the light mode, than with one of them */
   :root[data-theme] body {
     background-image:
       radial-gradient(circle at 85% -5%, var(--color-glow), transparent 45vmax),

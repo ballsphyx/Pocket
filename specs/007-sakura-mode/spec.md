@@ -102,6 +102,7 @@ wide, open the bar, and use the toggle there. Confirm that the theme switches bo
 
 - **FR-001**: The navigation bar MUST have a toggle named "Sakura Mode" at its bottom, on every page and in every form of the bar. It MUST be apart from the page
   buttons, which stay at the top.
+  *(Changed by [008 FR-001](../008-light-mode/spec.md): the toggle for the light mode is directly above it.)*
 - **FR-002**: The full bar and the open bar MUST show the words "Sakura Mode" and whether it is on or off. The icon strip MUST show only an icon, with a tooltip
   that says "Sakura Mode" while it is pointed at or has keyboard focus.
 - **FR-003**: In every form of the bar, on and off MUST be distinguishable by more than color. The toggle MUST NOT look like the button of the open page.
@@ -114,21 +115,26 @@ wide, open the bar, and use the toggle there. Confirm that the theme switches bo
 
 - **FR-006**: The Sakura theme MUST have near-black backgrounds. Main actions, selected options, the open page's button, focus outlines, borders, icons, and light effects MUST be pink or
   tinted with it, wherever the standard theme has white or gray.
+  *(Changed by [008 FR-007 and FR-009](../008-light-mode/spec.md): only in the dark mode.)*
 - **FR-007**: Main text and amounts in the Sakura theme MUST be white or a very pale pink, and secondary text a dimmer pink or gray, so that the user's numbers still stand out most.
+  *(Changed by [008 FR-007](../008-light-mode/spec.md): only in the dark mode.)*
 - **FR-008**: The theme MUST apply to everything that Pocket draws: every page, panel, form, question, notification, tooltip, message, and the navigation bar. No part may keep the colors of the other theme.
 - **FR-009**: Colors with a meaning MUST keep it in both themes: green for income, and red for everything that is red now. In the Sakura theme, red MUST be clearly different from the pink,
   and as before, color MUST NOT be the only sign of a meaning.
 - **FR-010**: Only colors may differ between the themes. Layout, sizes, type, wording, and behavior MUST be the same.
 - **FR-011**: The Sakura theme MUST meet WCAG 2.1 level AA for contrast against the lightest background that can appear behind a text or control, as the design rules demand of the standard theme.
 - **FR-012**: The standard theme MUST look exactly as it did before this feature, apart from the toggle.
+  *(Changed by [008 FR-015](../008-light-mode/spec.md): only in the dark mode.)*
 - **FR-013**: Switching MUST change the whole window at once, without an animation.
 
 **Remembering the choice**
 
 - **FR-014**: The choice MUST be remembered on the device after the app is closed. Without a choice, including after an update from an earlier version, the standard theme MUST be used.
+  *(Changed by [008 FR-018](../008-light-mode/spec.md): the mode is remembered with it.)*
 - **FR-015**: The app MUST open in the remembered theme without showing the other one first.
 - **FR-016**: When the choice cannot be saved, the theme MUST still switch until the app is closed, and the user MUST be told in words, which screen readers announce, that it could not be remembered. When it cannot be read,
   the app MUST open in the standard theme. Neither may keep the user from using the rest of the app.
+  *(Changed by [008 FR-020](../008-light-mode/spec.md): one message for the theme and the mode.)*
 
 **General**
 

@@ -1,7 +1,7 @@
 //! The commands the frontend can call, described in contracts/tauri-commands.md.
 
 use chrono::Local;
-use tauri::State;
+use tauri::{Runtime, State, WebviewWindow};
 
 use crate::accounts::model::{Account, AccountEdit, AccountInput};
 use crate::accounts::repository as accounts;
@@ -20,16 +20,29 @@ use crate::loans::repository as loans;
 use crate::loans::validation::{
     preview_loan_input, validate_loan_input, validate_loan_name, validate_payment_input,
 };
-use crate::theme::{self, Theme};
+use crate::look::{self, Look, Mode, NewestSaved};
+use crate::window::change_window_mode;
 
 #[tauri::command(async)]
-pub fn get_theme(database: State<'_, Database>) -> Result<Theme, CommandError> {
-    database.with_connection(|connection| theme::read_theme(connection))
+pub fn get_look(database: State<'_, Database>) -> Result<Look, CommandError> {
+    database.with_connection(|connection| look::read_look(connection))
 }
 
 #[tauri::command(async)]
-pub fn set_theme(database: State<'_, Database>, theme: Theme) -> Result<(), CommandError> {
-    database.with_connection(|connection| theme::save_theme(connection, theme))
+pub fn set_look(
+    database: State<'_, Database>,
+    newest: State<'_, NewestSaved>,
+    look: Look,
+    choice: u64,
+) -> Result<(), CommandError> {
+    database.with_connection(|connection| look::save_look(connection, &newest, look, choice))
+}
+
+/// Not `async`, so that several are done in the order in which they were asked for.
+#[tauri::command]
+pub fn set_window_mode<R: Runtime>(window: WebviewWindow<R>, mode: Mode) {
+    // If the system refuses, the page still has the right colors, and nothing could be done about it
+    change_window_mode(&window, mode).ok();
 }
 
 #[tauri::command]

@@ -6,7 +6,17 @@ type Color = [red: number, green: number, blue: number, opacity: number];
 
 const css = readFileSync("src/theme.css", "utf8");
 
-type Theme = "standard" | "sakura";
+interface Look {
+  mode: "dark" | "light";
+  theme: "standard" | "sakura";
+}
+
+const LOOKS: Look[] = [
+  { mode: "dark", theme: "standard" },
+  { mode: "dark", theme: "sakura" },
+  { mode: "light", theme: "standard" },
+  { mode: "light", theme: "sakura" },
+];
 
 /** The names and values of the colors that a part of the file sets. */
 function listColors(part: RegExp): Map<string, string> {
@@ -15,12 +25,16 @@ function listColors(part: RegExp): Map<string, string> {
   return new Map(colors.map(([, name = "", value = ""]) => [name, value]));
 }
 
-const STANDARD = listColors(/@theme \{(.*?)\n\}/s);
-/** Only those that differ from the standard theme. */
-const SAKURA = listColors(/:root\[data-theme="sakura"\] \{(.*?)\n\s*\}/s);
+/** Each has only those that differ from the ones before it. The browser combines them in the same order. */
+const DARK_STANDARD = listColors(/@theme \{(.*?)\n\}/s);
+const DARK_SAKURA = listColors(/:root\[data-theme="sakura"\] \{(.*?)\n\s*\}/s);
+const LIGHT_STANDARD = listColors(/:root\[data-mode="light"\] \{(.*?)\n\s*\}/s);
+const LIGHT_SAKURA = listColors(/:root\[data-mode="light"\]\[data-theme="sakura"\] \{(.*?)\n\s*\}/s);
 
-/** Those that are the same in both themes. */
-const SHARED = [
+const NAMES = [...DARK_STANDARD.keys()].filter((name) => DARK_STANDARD.get(name) !== "initial");
+
+/** Those that are the same in both themes in the dark mode. */
+const SHARED_WHEN_DARK = [
   "canvas",
   "shadow",
   "floating",
@@ -33,10 +47,34 @@ const SHARED = [
   "danger-solid",
   "danger-solid-hover",
 ];
+/** The same in the light mode. */
+const SHARED_WHEN_LIGHT = [
+  "canvas",
+  "glass-bright",
+  "glass-dim",
+  "glass-shine",
+  "floating",
+  "notification",
+  "backdrop",
+  "field",
+  "income",
+  "danger-tint",
+  "on-danger",
+];
+/** Those that are the same in both modes. */
+const SHARED_BY_MODES = ["danger-solid", "danger-solid-hover"];
 
-/** Reads a color of a theme, written as #rrggbb or as `rgb(r g b / n%)`. */
-function readThemeColor(theme: Theme, name: string): Color {
-  const value = (theme === "sakura" ? SAKURA.get(name) : undefined) ?? STANDARD.get(name) ?? "";
+/** Reads a color of a look, written as #rrggbb or as `rgb(r g b / n%)`. */
+function readLookColor({ mode, theme }: Look, name: string): Color {
+  const value =
+    [
+      mode === "light" && theme === "sakura" && LIGHT_SAKURA,
+      mode === "light" && LIGHT_STANDARD,
+      theme === "sakura" && DARK_SAKURA,
+      DARK_STANDARD,
+    ]
+      .map((colors) => (colors ? colors.get(name) : undefined))
+      .find((color) => color !== undefined) ?? "";
   const hex = value.match(/^#(..)(..)(..)$/);
   if (hex) {
     const [red = 0, green = 0, blue = 0] = hex.slice(1).map((part) => Number.parseInt(part, 16));
@@ -98,38 +136,42 @@ function compareHues(first: Color, second: Color): number {
 }
 
 const WHITE: Color = [255, 255, 255, 1];
+const BLACK: Color = [0, 0, 0, 1];
 /** Colors with a meaning. */
 const MEANINGFUL = /^(income|danger)/;
 
-describe("the standard theme", () => {
-  it("uses colors only for meaning", () => {
-    expect(STANDARD.size).toBeGreaterThan(10);
+describe.each(["dark", "light"] as const)("the standard theme in the %s mode", (mode) => {
+  const readColor = (name: string) => readLookColor({ mode, theme: "standard" }, name);
 
-    const tinted = [...STANDARD.keys()].filter((name) => {
-      const [red, green, blue] = readThemeColor("standard", name);
+  it("uses colors only for meaning", () => {
+    expect(NAMES.length).toBeGreaterThan(10);
+
+    const tinted = NAMES.filter((name) => {
+      const [red, green, blue] = readColor(name);
       return red !== green || green !== blue;
     });
 
     expect(tinted.filter((name) => !MEANINGFUL.test(name))).toEqual([]);
   });
 
-  it("gives controls the same white as text", () => {
-    const readColor = (name: string) => readThemeColor("standard", name);
+  it("gives controls the same color as text", () => {
     expect(readColor("accent")).toEqual(readColor("ink"));
-    expect(readColor("accent-hover")).toEqual([212, 212, 212, 1]);
+    const hovered = mode === "dark" ? [212, 212, 212, 1] : [64, 64, 64, 1];
+    expect(readColor("accent-hover")).toEqual(hovered);
   });
 });
 
-describe("the Sakura theme", () => {
-  const readColor = (name: string) => readThemeColor("sakura", name);
+describe.each(["dark", "light"] as const)("the Sakura theme in the %s mode", (mode) => {
+  const readColor = (name: string) => readLookColor({ mode, theme: "sakura" }, name);
+  const own = mode === "dark" ? DARK_SAKURA : LIGHT_SAKURA;
 
-  it("has a value of its own for every color that is not the same in both", () => {
-    const names = [...STANDARD.keys()].filter((name) => STANDARD.get(name) !== "initial");
-    expect([...SAKURA.keys(), ...SHARED].toSorted()).toEqual(names.toSorted());
+  it("has a value of its own for every color that is not the same in both themes", () => {
+    const shared = mode === "dark" ? SHARED_WHEN_DARK : [...SHARED_WHEN_LIGHT, ...SHARED_BY_MODES];
+    expect([...own.keys(), ...shared].toSorted()).toEqual(NAMES.toSorted());
   });
 
   it("is pink wherever it differs, except for the red with a meaning", () => {
-    const names = [...SAKURA.keys()].filter((name) => !MEANINGFUL.test(name));
+    const names = [...own.keys()].filter((name) => !MEANINGFUL.test(name));
     expect(names).toContain("accent");
     for (const name of names) {
       const [red, green, blue] = readColor(name);
@@ -145,20 +187,58 @@ describe("the Sakura theme", () => {
   });
 });
 
-describe.each(["standard", "sakura"] as const)("the colors of the %s theme", (theme) => {
-  const readColor = (name: string) => readThemeColor(theme, name);
-  const stack = (...colors: (string | Color)[]) =>
-    mixColors(colors.map((color) => (typeof color === "string" ? readColor(color) : color)));
+describe("the light mode", () => {
+  it("has a value of its own for every color that is not the same in both modes", () => {
+    expect([...LIGHT_STANDARD.keys(), ...SHARED_BY_MODES].toSorted()).toEqual(NAMES.toSorted());
+  });
 
-  /** The lightest that each background can become, wherever it is on screen. */
-  const page = () => stack("canvas", "glow");
-  const panel = () => stack(page(), "glass-bright");
-  const bar = () => stack(page(), "side", "glass-bright");
-  /** A dialog can open above the solid main button, and so can the bar in a narrow window. */
-  const dialog = () => stack(WHITE, "backdrop", "floating", "glass-bright");
-  /** A notification or tooltip can appear above the solid main button, with nothing darkened in between. */
-  const notification = () => stack(WHITE, "notification", "glass-bright");
-  const SURFACES: [string, () => Color][] = [
+  it("asks the system for light parts too", () => {
+    expect(css).toMatch(/:root\[data-mode="light"\] \{\s*color-scheme: light;/);
+  });
+});
+
+describe("the background, before anything of a theme is drawn", () => {
+  it.each(["dark", "light"] as const)("is the same for both themes in the %s mode", (mode) => {
+    const [standard, sakura] = (["standard", "sakura"] as const).map((theme) =>
+      readLookColor({ mode, theme }, "canvas"),
+    );
+    expect(standard).toEqual(sakura);
+  });
+});
+
+describe("text on red buttons in the dark mode", () => {
+  it.each(["standard", "sakura"] as const)("is as bright as main text in the %s theme", (theme) => {
+    const look: Look = { mode: "dark", theme };
+    expect(readLookColor(look, "on-danger")).toEqual(readLookColor(look, "ink"));
+  });
+});
+
+describe.each(LOOKS)("the colors of the $theme theme in the $mode mode", (look) => {
+  const readColor = (name: string) => readLookColor(look, name);
+
+  /** Every mix of some backgrounds with layers on them. Where a layer has several names, it can be any of them. */
+  const stack = (backgrounds: Color[], ...layers: (string | string[])[]) =>
+    layers.reduce<Color[]>(
+      (below, layer) =>
+        below.flatMap((background) =>
+          [layer].flat().map((name) => mixColors([background, readColor(name)])),
+        ),
+      backgrounds,
+    );
+  /** The contrast on the least favorable of some backgrounds. */
+  const worstContrast = (color: string, backgrounds: Color[]) =>
+    Math.min(...backgrounds.map((background) => calculateContrast(readColor(color), background)));
+
+  // The lightest and the darkest that each background can become, wherever it is on screen
+  const glass = ["glass-bright", "glass-dim"];
+  const page = () => [readColor("canvas"), ...stack([readColor("canvas")], "glow")];
+  const panel = () => stack(page(), glass);
+  const bar = () => stack(page(), "side", glass);
+  /** A dialog can open above a solid button of either color, and so can the bar in a narrow window. */
+  const dialog = () => stack([WHITE, BLACK], "backdrop", "floating", glass);
+  /** A notification or tooltip can appear above the same, with nothing in between. */
+  const notification = () => stack([WHITE, BLACK], "notification", glass);
+  const SURFACES: [string, () => Color[]][] = [
     ["the page", page],
     ["a panel", panel],
     ["the navigation bar", bar],
@@ -166,84 +246,80 @@ describe.each(["standard", "sakura"] as const)("the colors of the %s theme", (th
     ["a notification", notification],
   ];
 
-  describe.each(SURFACES)("on the lightest part of %s", (_, surface) => {
+  it("has the background and the main text of its mode", () => {
+    const [background, text] = [readColor("canvas"), readColor("ink")].map((color) => color.slice(0, 3));
+    const [light = [], dark = []] = look.mode === "light" ? [background, text] : [text, background];
+    expect(Math.min(...light)).toBeGreaterThanOrEqual(240);
+    expect(Math.max(...dark)).toBeLessThanOrEqual(40);
+  });
+
+  describe.each(SURFACES)("on every part of %s", (_, surface) => {
     it.each(["ink", "faded", "income", "danger"])("keeps %s text readable", (text) => {
-      expect(calculateContrast(readColor(text), surface())).toBeGreaterThanOrEqual(4.5);
+      expect(worstContrast(text, surface())).toBeGreaterThanOrEqual(4.5);
     });
 
     it("keeps text readable on controls, also while the pointer is over them", () => {
       for (const fill of ["control", "control-hover", "field", "danger-tint"]) {
-        const background = stack(surface(), fill);
-        expect(calculateContrast(readColor("ink"), background), fill).toBeGreaterThanOrEqual(4.5);
+        expect(worstContrast("ink", stack(surface(), fill)), fill).toBeGreaterThanOrEqual(4.5);
       }
     });
 
     it("keeps examples and hints inside fields readable", () => {
-      const field = stack(surface(), "field");
-      expect(calculateContrast(readColor("faded"), field)).toBeGreaterThanOrEqual(4.5);
+      expect(worstContrast("faded", stack(surface(), "field"))).toBeGreaterThanOrEqual(4.5);
     });
 
     it("shows where fields, the selected option, and the focus are", () => {
-      const field = stack(surface(), "field");
-      for (const background of [surface(), field]) {
-        for (const mark of ["outline", "danger", "accent"]) {
-          const contrast = calculateContrast(readColor(mark), background);
-          expect(contrast, mark).toBeGreaterThanOrEqual(3);
-        }
+      const backgrounds = [...surface(), ...stack(surface(), "field")];
+      for (const mark of ["outline", "danger", "accent"]) {
+        expect(worstContrast(mark, backgrounds), mark).toBeGreaterThanOrEqual(3);
       }
     });
   });
 
   it("keeps everything on a card readable while it is pointed at", () => {
     // Its glass lies on the color that it gets then
-    const card = stack(page(), "card-hover", "glass-bright");
+    const card = stack(page(), "card-hover", glass);
     for (const text of ["ink", "faded", "danger"]) {
-      expect(calculateContrast(readColor(text), card), text).toBeGreaterThanOrEqual(4.5);
+      expect(worstContrast(text, card), text).toBeGreaterThanOrEqual(4.5);
     }
   });
 
   it("keeps the icons of entries and accounts visible on their own glass", () => {
-    const icon = stack(panel(), "glass-bright");
+    const icon = stack(panel(), glass);
     for (const color of ["ink", "income", "danger"]) {
-      expect(calculateContrast(readColor(color), icon), color).toBeGreaterThanOrEqual(3);
+      expect(worstContrast(color, icon), color).toBeGreaterThanOrEqual(3);
     }
   });
 
   it("keeps the filled part of a bar visible on its track", () => {
-    for (const surface of [page, panel]) {
-      const track = stack(surface(), "control-hover");
-      for (const color of ["accent", "danger"]) {
-        expect(calculateContrast(readColor(color), track), color).toBeGreaterThanOrEqual(3);
-      }
+    const track = stack([...page(), ...panel()], "control-hover");
+    for (const color of ["accent", "danger"]) {
+      expect(worstContrast(color, track), color).toBeGreaterThanOrEqual(3);
     }
   });
 
   it("shows where a switch is, and whether it is on", () => {
     const off = stack(dialog(), "field");
     // Its edge and its knob
-    expect(calculateContrast(readColor("outline"), dialog())).toBeGreaterThanOrEqual(3);
-    expect(calculateContrast(readColor("outline"), bar())).toBeGreaterThanOrEqual(3);
-    expect(calculateContrast(readColor("outline"), off)).toBeGreaterThanOrEqual(3);
-    expect(calculateContrast(readColor("accent"), dialog())).toBeGreaterThanOrEqual(3);
-    expect(calculateContrast(readColor("canvas"), readColor("accent"))).toBeGreaterThanOrEqual(3);
-    expect(calculateContrast(readColor("accent"), off)).toBeGreaterThanOrEqual(3);
+    expect(worstContrast("outline", [...dialog(), ...bar(), ...off])).toBeGreaterThanOrEqual(3);
+    expect(worstContrast("accent", [...dialog(), ...bar(), ...off])).toBeGreaterThanOrEqual(3);
+    expect(worstContrast("canvas", [readColor("accent")])).toBeGreaterThanOrEqual(3);
   });
 
   it("keeps a choice that cannot be used recognizable", () => {
-    const field = stack(dialog(), "field");
     const [red, green, blue] = readColor("faded");
-    // ChoiceSwitch shows it at 60% opacity. WCAG has no limit for it, so this uses the one for controls
-    const disabled = stack(field, [red, green, blue, 0.6]);
-    expect(calculateContrast(disabled, field)).toBeGreaterThanOrEqual(3);
+    for (const field of stack(dialog(), "field")) {
+      // ChoiceSwitch shows it at 60% opacity. WCAG has no limit for it, so this uses the one for controls
+      const disabled = mixColors([field, [red, green, blue, 0.6]]);
+      expect(calculateContrast(disabled, field)).toBeGreaterThanOrEqual(3);
+    }
   });
 
   it("keeps text readable on solid buttons", () => {
-    for (const fill of ["accent", "accent-hover"]) {
-      expect(calculateContrast(readColor("canvas"), readColor(fill))).toBeGreaterThanOrEqual(4.5);
-    }
-    for (const fill of ["danger-solid", "danger-solid-hover"]) {
-      expect(calculateContrast(WHITE, readColor(fill))).toBeGreaterThanOrEqual(4.5);
-    }
+    const main = ["accent", "accent-hover"].map(readColor);
+    expect(worstContrast("canvas", main)).toBeGreaterThanOrEqual(4.5);
+    const red = ["danger-solid", "danger-solid-hover"].map(readColor);
+    expect(worstContrast("on-danger", red)).toBeGreaterThanOrEqual(4.5);
   });
 });
 
@@ -268,7 +344,7 @@ describe("movement", () => {
 });
 
 describe("the start of the app", () => {
-  it("shows no light of either theme before the theme is known", () => {
+  it("shows no light of any theme before the theme is known", () => {
     const [, body = ""] = css.match(/\n {2}body \{(.*?)\n {2}\}/s) ?? [];
     expect(body).toContain("bg-canvas");
     expect(body).not.toContain("glow");

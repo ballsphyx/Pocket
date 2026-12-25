@@ -2,7 +2,7 @@ import { $, browser, expect } from "@wdio/globals";
 import axe from "axe-core";
 import { Key } from "webdriverio";
 import {
-  refuseSavingTheme,
+  refuseSavingLook,
   startWithAccounts,
   startWithBudgets,
   startWithMoney,
@@ -18,6 +18,7 @@ import {
   budgetOverview,
   budgetRow,
   button,
+  chooseLook,
   chooseOption,
   chooseType,
   confirmation,
@@ -34,8 +35,11 @@ import {
   loanDetails,
   loanRow,
   loansPanel,
+  LOOKS,
+  type Look,
   logEntry,
   logTransfer,
+  modeToggle,
   openAccounts,
   openBudgets,
   openEditAccount,
@@ -51,15 +55,14 @@ import {
   pointAt,
   pressEscape,
   readFocus,
-  readTheme,
   sakuraToggle,
   setWindowSize,
-  showTheme,
+  showLook,
   tabTo,
   waitUntilBarStops,
 } from "./support/screen";
 
-/** Checks what is on screen against every WCAG 2.1 A and AA rule that can be automated, in both themes. */
+/** Checks what is on screen against every WCAG 2.1 A and AA rule that can be automated, in all four looks. */
 async function findAccessibilityProblems() {
   await browser.execute(axe.source);
   return browser.execute(async () => {
@@ -67,19 +70,20 @@ async function findAccessibilityProblems() {
     // While a dialog is open, nothing behind it can be used
     const context = [...document.querySelectorAll("dialog[open]")].at(-1) ?? document;
     const { dataset } = document.documentElement;
-    const chosenTheme = dataset.theme;
+    const { mode: chosenMode, theme: chosenTheme } = dataset;
     const problems: string[] = [];
     let hasRunChecks = true;
-    for (const theme of ["standard", "sakura"]) {
-      dataset.theme = theme;
+    for (const look of ["dark standard", "dark sakura", "light standard", "light sakura"]) {
+      [dataset.mode, dataset.theme] = look.split(" ");
       const { violations, passes } = await axe.run(context, {
         runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"],
       });
       hasRunChecks &&= passes.length > 0;
       for (const { id, nodes } of violations) {
-        problems.push(`${theme}, ${id}: ${nodes.map(({ html }) => html.slice(0, 120)).join(" | ")}`);
+        problems.push(`${look}, ${id}: ${nodes.map(({ html }) => html.slice(0, 120)).join(" | ")}`);
       }
     }
+    dataset.mode = chosenMode;
     dataset.theme = chosenTheme;
     return { hasRunChecks, problems };
   });
@@ -141,16 +145,19 @@ async function readTextLooks<Name extends string>(selectors: Record<Name, string
 }
 
 /** The color that fills in what is selected. */
-const SOLID = { standard: "rgb(250, 250, 250)", sakura: "rgb(255, 138, 200)" };
+const SOLID = {
+  dark: { standard: "rgb(250, 250, 250)", sakura: "rgb(255, 138, 200)" },
+  light: { standard: "rgb(23, 23, 23)", sakura: "rgb(179, 18, 125)" },
+};
 
-/** Lists everything in the header and the navigation bar that is filled in with the solid color of a theme. */
-function listSolid(theme: keyof typeof SOLID) {
+/** Lists everything in the header and the navigation bar that is filled in with the solid color of a look. */
+function listSolid({ mode, theme }: Look) {
   return browser.execute(
     (color: string) =>
       [...document.querySelectorAll("header, header *, nav, nav *")]
         .filter((element) => getComputedStyle(element).backgroundColor === color)
         .map((element) => element.textContent),
-    SOLID[theme],
+    SOLID[mode][theme],
   );
 }
 
@@ -210,6 +217,7 @@ describe("Accessibility", () => {
         "Accounts",
         "Budget",
         "Loans",
+        "Dark Mode",
         "Sakura Mode",
         "Home",
         "Wallet, Cash, ₱7.50, go to account",
@@ -219,13 +227,14 @@ describe("Accessibility", () => {
       ]);
 
       await openIncomeExpense();
-      expect((await listTabStops()).slice(0, 9)).toEqual([
+      expect((await listTabStops()).slice(0, 10)).toEqual([
         ...header,
         "Home",
         "Income/Expense",
         "Accounts",
         "Budget",
         "Loans",
+        "Dark Mode",
         "Sakura Mode",
         "Log entry",
       ]);
@@ -238,6 +247,7 @@ describe("Accessibility", () => {
         "Accounts",
         "Budget",
         "Loans",
+        "Dark Mode",
         "Sakura Mode",
         "Add account",
         "Edit Wallet, Cash",
@@ -263,6 +273,7 @@ describe("Accessibility", () => {
         "Accounts",
         "Budget",
         "Loans",
+        "Dark Mode",
         "Sakura Mode",
       ]);
       await barButton().click();
@@ -286,15 +297,10 @@ describe("Accessibility", () => {
     });
 
     it("make the most important text the most prominent", async () => {
-      for (const [width, theme] of [
-        [360, "standard"],
-        [1000, "standard"],
-        [360, "sakura"],
-        [1000, "sakura"],
-      ] as const) {
+      for (const [width, look] of [360, 1000].flatMap((width) => LOOKS.map((look) => [width, look] as const))) {
         await setWindowSize(width, 640);
         await openHome();
-        await showTheme(theme);
+        await showLook(look);
         const { balance, balanceLabel, heading, category, note, dateTime } = await readTextLooks({
           balance: 'section[aria-label="Total Balance"] > :last-child',
           balanceLabel: 'section[aria-label="Total Balance"] > :first-child',
@@ -315,23 +321,21 @@ describe("Accessibility", () => {
         for (const mainText of [category, note]) {
           expect(heading.size).toBeGreaterThan(mainText.size);
           expect(dateTime.size).toBeLessThan(mainText.size);
-          expect(balanceLabel.brightness).toBeLessThan(mainText.brightness);
+          // Closer to the background, which is dark or light
+          const [duller, clearer] = [balanceLabel.brightness, mainText.brightness];
+          expect(look.mode === "dark" ? clearer - duller : duller - clearer).toBeGreaterThan(20);
         }
       }
-      await showTheme("standard");
+      await showLook({ mode: "dark", theme: "standard" });
     });
 
-    it("fill in only the button of the open page, and the toggle while it is on", async () => {
-      for (const [width, theme] of [
-        [1000, "standard"],
-        [360, "standard"],
-        [1000, "sakura"],
-        [360, "sakura"],
-      ] as const) {
+    it("fill in only the button of the open page, and the tracks of toggles that are not off", async () => {
+      for (const look of LOOKS) {
+        await setWindowSize(1000, 760);
+        await chooseLook(look);
+        // Each mode and each theme in both window sizes, but not each look, because this takes long
+        const width = (look.mode === "dark") === (look.theme === "standard") ? 1000 : 360;
         await setWindowSize(width, 760);
-        if ((await readTheme()) !== theme) {
-          await sakuraToggle().click();
-        }
         await openHome();
         for (const [open, expected] of [
           [openHome, ["Home"]],
@@ -343,9 +347,8 @@ describe("Accessibility", () => {
           for (let count = 0; count < 2; count += 1) {
             // The strip has no room for the switch, which has no text of its own
             const hasSwitch = width < 768 || (await barButton().getAttribute("aria-expanded")) === "true";
-            expect(await listSolid(theme)).toEqual(
-              theme === "sakura" && hasSwitch ? [...expected, ""] : [...expected],
-            );
+            const tracks = look.theme === "sakura" ? ["", ""] : [""];
+            expect(await listSolid(look)).toEqual([...expected, ...(hasSwitch ? tracks : [])]);
             await barButton().click();
             await waitUntilBarStops();
           }
@@ -354,11 +357,12 @@ describe("Accessibility", () => {
     });
   });
 
-  describe("the message about a theme that cannot be saved", () => {
+  describe("the message about a look that cannot be saved", () => {
     before(async () => {
       await startWithoutEntries();
       await setWindowSize(1000, 760);
-      refuseSavingTheme();
+      refuseSavingLook();
+      await modeToggle().click();
       await sakuraToggle().click();
       await expect($('nav [role="alert"]')).toBeDisplayed();
     });
@@ -427,6 +431,7 @@ describe("Accessibility", () => {
         "Accounts",
         "Budget",
         "Loans",
+        "Dark Mode",
         "Sakura Mode",
         "Home",
         "Go to Accounts",

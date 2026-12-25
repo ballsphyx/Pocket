@@ -1,7 +1,7 @@
 import { $, browser, expect } from "@wdio/globals";
 import {
-  allowSavingTheme,
-  refuseSavingTheme,
+  allowSavingLook,
+  refuseSavingLook,
   restartApp,
   startWithBudgets,
   startWithMoney,
@@ -14,6 +14,7 @@ import {
   confirmation,
   dayFromToday,
   entryRow,
+  expectOnlyColorsOf,
   field,
   isInReach,
   logEntry,
@@ -25,8 +26,12 @@ import {
   openNewEntry,
   pointAt,
   pointAwayFrom,
+  readBudgetReds,
+  readColors,
+  readTextColor,
   readTheme,
   recentRow,
+  SAKURA_TOGGLE,
   sakuraToggle,
   setWindowSize,
   tooltip,
@@ -41,58 +46,8 @@ const PAGES = [
   openLoans,
 ] as const;
 
-const TOGGLE = 'nav button[role="switch"]';
 const RED = { standard: "rgb(255, 160, 160)", sakura: "rgb(255, 144, 112)" };
 const GREEN = "rgb(74, 222, 128)";
-
-/** Every color of every element on screen, in order, with what is drawn before and after it. */
-function readColors(): Promise<string[]> {
-  return browser.execute(() => {
-    const names = [
-      "color",
-      "background-color",
-      "background-image",
-      "border-top-color",
-      "border-bottom-color",
-      "outline-color",
-      "text-decoration-color",
-      "box-shadow",
-      "fill",
-      "stroke",
-    ];
-    return [document.body, ...document.querySelectorAll("body *")].map((element) =>
-      ["", "::before", "::after", "::placeholder"]
-        .flatMap((part) => {
-          const style = getComputedStyle(element, part || null);
-          return names.map((name) => style.getPropertyValue(name));
-        })
-        .join(" "),
-    );
-  });
-}
-
-/** Colors that only one of the themes has: its text, controls, borders, glass, and red. */
-const ONLY_IN = {
-  standard:
-    /rgb\(250, 250, 250\)|rgb\(212, 212, 212\)|rgb\(188, 188, 188\)|rgb\(153, 153, 153\)|rgb\(28, 28, 28\)|rgb\(255, 160, 160\)|rgba\(255, 255, 255, 0?\.\d+\)/g,
-  sakura:
-    /rgb\(255, 138, 200\)|rgb\(242, 111, 180\)|rgb\(255, 245, 250\)|rgb\(217, 179, 200\)|rgb\(192, 138, 168\)|rgb\(33, 22, 28\)|rgb\(255, 144, 112\)|rgba\(255, 150, 200, 0?\.\d+\)/g,
-};
-
-/** Fails when anything on screen has a color of the other theme, or nothing has one of this theme. */
-async function expectOnlyColorsOf(theme: "standard" | "sakura") {
-  const other = theme === "sakura" ? "standard" : "sakura";
-  const colors = (await readColors()).join(" ");
-  expect(await readTheme()).toBe(theme);
-  expect([...new Set(colors.match(ONLY_IN[other]))]).toEqual([]);
-  expect(new Set(colors.match(ONLY_IN[theme])).size).toBeGreaterThan(3);
-}
-
-/** The color of the text that an element shows. */
-async function readTextColor(element: ReturnType<typeof $>) {
-  const { value } = await element.getCSSProperty("color");
-  return value?.replace(/^rgba\((\d+),\s*(\d+),\s*(\d+),\s*1\)$/, "rgb($1, $2, $3)").replace(/,\s*/g, ", ");
-}
 
 describe("Sakura Mode", () => {
   before(async () => {
@@ -123,28 +78,28 @@ describe("Sakura Mode", () => {
 
     await expect(sakuraToggle()).toHaveText("Sakura Mode");
     await expect(sakuraToggle()).toHaveAttribute("aria-checked", "false");
-    expect(await isInReach(TOGGLE)).toEqual({ canBePressed: true, canHaveFocus: true });
+    expect(await isInReach(SAKURA_TOGGLE)).toEqual({ canBePressed: true, canHaveFocus: true });
     const bottom = await browser.execute(
       (query: string) => document.querySelector(query)?.getBoundingClientRect().bottom,
-      TOGGLE,
+      SAKURA_TOGGLE,
     );
     expect(bottom).toBe(760 - 12);
-    await expectOnlyColorsOf("standard");
+    await expectOnlyColorsOf({ mode: "dark", theme: "standard" });
   });
 
   it("turns every page black and pink at once, and back to exactly how it was", async () => {
     for (const open of PAGES) {
       await open();
       // The pointer and focus change colors too, so both are at the same place each time
-      await browser.execute((query: string) => document.querySelector<HTMLElement>(query)?.focus(), TOGGLE);
+      await browser.execute((query: string) => document.querySelector<HTMLElement>(query)?.focus(), SAKURA_TOGGLE);
       const before = await readColors();
 
       await sakuraToggle().click();
       await expect(sakuraToggle()).toHaveAttribute("aria-checked", "true");
-      await expectOnlyColorsOf("sakura");
+      await expectOnlyColorsOf({ mode: "dark", theme: "sakura" });
 
       await sakuraToggle().click();
-      await expectOnlyColorsOf("standard");
+      await expectOnlyColorsOf({ mode: "dark", theme: "standard" });
       expect(await readColors()).toEqual(before);
     }
   });
@@ -174,29 +129,23 @@ describe("Sakura Mode", () => {
     await openNewEntry();
     await button("Save expense").click();
     await expect(field("Amount")).toHaveAttribute("aria-invalid", "true");
-    await expectOnlyColorsOf("sakura");
-    expect(await isInReach(TOGGLE)).toEqual({ canBePressed: false, canHaveFocus: false });
+    await expectOnlyColorsOf({ mode: "dark", theme: "sakura" });
+    expect(await isInReach(SAKURA_TOGGLE)).toEqual({ canBePressed: false, canHaveFocus: false });
     await button("Cancel").click();
 
     await logEntry({ amount: "5", category: "Food" });
     await expect(confirmation()).toHaveText(/Successfully logged/);
-    await expectOnlyColorsOf("sakura");
+    await expectOnlyColorsOf({ mode: "dark", theme: "sakura" });
 
     await entryRow(1).$('button[aria-label^="Delete "]').click();
     await button("Keep entry").waitForDisplayed();
-    await expectOnlyColorsOf("sakura");
+    await expectOnlyColorsOf({ mode: "dark", theme: "sakura" });
     await button("Keep entry").click();
   });
 
   it("keeps green for income, and has a red of its own for spending above a budget", async () => {
     await openIncomeExpense();
     await logEntry({ type: "Income", amount: "2", category: "Gifts" });
-    const readBudgetReds = () =>
-      browser.execute(() =>
-        [...document.querySelectorAll('section[aria-label="Budgets"] .text-danger')].map(
-          (element) => getComputedStyle(element).color,
-        ),
-      );
     for (const theme of ["sakura", "standard"] as const) {
       if ((await readTheme()) !== theme) {
         await sakuraToggle().click();
@@ -212,7 +161,7 @@ describe("Sakura Mode", () => {
   });
 });
 
-const MESSAGE = "This choice could not be saved. It lasts until you close Pocket.";
+const MESSAGE = "Not saved. It lasts until you close Pocket.";
 const message = () => $('nav [role="alert"]');
 
 async function expectTheme(theme: "standard" | "sakura") {
@@ -244,7 +193,7 @@ describe("The chosen theme", () => {
         document.querySelector<HTMLElement>(query)?.click();
         await new Promise((resolve) => setTimeout(resolve));
       }
-    }, TOGGLE);
+    }, SAKURA_TOGGLE);
     await expectTheme("sakura");
 
     await restartApp();
@@ -253,7 +202,7 @@ describe("The chosen theme", () => {
   });
 
   it("stays when it cannot be saved, with a message until a choice is saved", async () => {
-    refuseSavingTheme();
+    refuseSavingLook();
     await sakuraToggle().click();
     await expectTheme("standard");
     await expect(message()).toHaveText(MESSAGE);
@@ -261,7 +210,7 @@ describe("The chosen theme", () => {
     await openAccounts();
     await expect(message()).toBeDisplayed();
 
-    allowSavingTheme();
+    allowSavingLook();
     await sakuraToggle().click();
     await expectTheme("sakura");
     await expect(message()).not.toBeExisting();
@@ -289,9 +238,9 @@ describe("The toggle in every form of the navigation bar", () => {
   it("is only the blossom in the strip, which keeps its form", async () => {
     await barButton().click();
     await waitUntilBarStops();
-    expect(await isInReach(TOGGLE)).toEqual({ canBePressed: true, canHaveFocus: true });
+    expect(await isInReach(SAKURA_TOGGLE)).toEqual({ canBePressed: true, canHaveFocus: true });
     const [toggle, lastPage] = await browser.execute(() =>
-      ['[role="switch"]', "button:not([role])"].map((query) => {
+      ['[role="switch"]', "button:not([role], [aria-describedby])"].map((query) => {
         const box = [...document.querySelectorAll(`nav ${query}`)].at(-1)?.getBoundingClientRect();
         return { left: box?.left, width: box?.width, height: box?.height, bottom: box?.bottom };
       }),
@@ -307,19 +256,19 @@ describe("The toggle in every form of the navigation bar", () => {
 
     await expectTheme("sakura");
     expect(await readBar()).toEqual({ isExpanded: "false", isInert: false });
-    await pointAt(TOGGLE);
+    await pointAt(SAKURA_TOGGLE);
     await expect(tooltip()).toHaveText("Sakura Mode");
-    await pointAwayFrom(TOGGLE);
+    await pointAwayFrom(SAKURA_TOGGLE);
   });
 
   it("says in the tooltip of the strip that a choice could not be saved", async () => {
-    refuseSavingTheme();
+    refuseSavingLook();
     await sakuraToggle().click();
     await expectTheme("standard");
-    await pointAt(TOGGLE);
+    await pointAt(SAKURA_TOGGLE);
     await expect(tooltip()).toHaveText("Sakura Mode (could not be saved)");
-    await pointAwayFrom(TOGGLE);
-    allowSavingTheme();
+    await pointAwayFrom(SAKURA_TOGGLE);
+    allowSavingLook();
     await sakuraToggle().click();
     await expect(message()).not.toBeExisting();
     await expectTheme("sakura");

@@ -15,8 +15,9 @@ Where a reference and these rules differ, these rules win.
 
 ## Look
 
-One look applies to every screen, dialog, and component, on every operating system. It is modern and
-dark, and its surfaces look like glass. It has two themes: black and white, and black and pink.
+One look applies to every screen, dialog, and component, on every operating system. It is modern, and
+its surfaces look like glass. It has two themes, one with neutral colors and one with pink, and each has a dark and a
+light mode.
 
 Rationale: one strict look makes the app recognizable and lets the user's numbers stand out.
 
@@ -49,22 +50,25 @@ Rationale: shared building blocks keep the interface predictable for users and c
 
 Rationale: clear levels of importance let users find their numbers and the next step without searching.
 
-## Themes
+## Themes and modes
 
 - There MUST be exactly two themes: the standard theme, which is used until the user chooses, and the Sakura
-  theme, which the user turns on with "Sakura Mode". Only their colors may differ. A screen or component MUST
-  NOT define a theme of its own, or depend on which one is used.
-- Both MUST have near-black backgrounds.
+  theme, which the user turns on with "Sakura Mode". Each MUST have exactly two modes: dark, which is used until the
+  user chooses, and light. Only their colors may differ. A screen or component MUST NOT define a theme or mode of its
+  own, or depend on which one is used. Only the toggles that switch them may show which one is on.
+- The dark mode MUST have near-black backgrounds and nearly white main text. The light mode MUST have white or nearly
+  white backgrounds and nearly black main text.
 - In the standard theme, backgrounds, surfaces, borders, text, icons, and light effects MUST be neutral: black,
   white, or a gray without any tint.
-- In the Sakura theme, they MUST be black, or pink or tinted with it. Main text MUST be nearly white, so that
-  the user's numbers stand out more than the controls.
+- In the Sakura theme, they MUST be neutral, or pink or tinted with it. The user's numbers MUST stand out more than
+  the controls.
 - Other colors MUST be used only for meaning: green for income, and red for errors, destructive
   actions, negative balances, spending above a budget, and the amounts of expenses in notifications. They MUST NOT be
   decoration, or the only sign of that meaning. In the Sakura theme, red MUST be clearly different from pink, and
   an automated test MUST check this.
-- The main action and the selected option MUST be solid white with black text, or solid pink with black text in
-  the Sakura theme. Other actions MUST be quieter.
+- The main action and the selected option MUST be solid, in the strongest contrast to the background: in the dark
+  mode, white or pink with black text, and in the light mode, black or dark pink with white text. Other actions MUST
+  be quieter.
 
 Rationale: keeping color for meaning makes that meaning clear. One accent color that never has a meaning does not
 change that.
@@ -77,11 +81,12 @@ change that.
 ## Glass
 
 - Panels, cards, dialogs, messages, and controls MUST use the shared glass styles in the Tailwind
-  theme: a see-through white fill, or a pink one in the Sakura theme, that fades across the surface, a thin light border, and a brighter
-  top edge. A component MUST NOT build its own version.
+  theme: a see-through white fill, or a pink one in the dark Sakura look, that fades across the surface, a thin
+  border that stands out from it, and a brighter top edge. A component MUST NOT build its own version.
 - Glass that appears over other content, such as a dialog, MUST also blur what is behind it.
-- Glass MUST NOT make anything harder to read. Contrast MUST meet WCAG 2.1 AA against the lightest
-  background that can appear behind the text or control, and an automated test MUST check this.
+- Glass MUST NOT make anything harder to read. Contrast MUST meet WCAG 2.1 AA against the least
+  favorable background that can appear behind the text or control: the lightest in the dark mode, and the darkest in
+  the light mode. An automated test MUST check this.
 - When the system asks for less transparency, or cannot blur, glass over other content MUST become
   solid.
 
@@ -125,8 +130,8 @@ interrupting them.
 
 | File | Contents |
 |---|---|
-| `src/theme.css` | The shared theme: the colors of both themes, type, corner sizes, and glass styles |
-| `src/theme.test.ts` | Checks for neutral colors in the standard theme, a red that is not pink in the Sakura theme, and worst-case contrast in both |
+| `src/theme.css` | The shared theme: the colors of both themes in both modes, type, corner sizes, and glass styles |
+| `src/theme.test.ts` | Checks for neutral colors in the standard theme, a red that is not pink in the Sakura theme, and worst-case contrast, all in both modes |
 | `src/components/` | Shared components |
 | `tests/e2e/responsive.e2e.ts` | Checks at the supported window sizes |
 | `tests/e2e/accessibility.e2e.ts` | Keyboard and automated WCAG 2.1 AA checks |

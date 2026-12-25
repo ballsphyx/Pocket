@@ -3,6 +3,7 @@
 // Each test file is built on its own and uses only some of these helpers
 #![allow(dead_code)]
 
+use std::cell::Cell;
 use std::path::Path;
 use std::process::Command;
 
@@ -23,8 +24,14 @@ pub const ACCOUNT_ID: i64 = 1;
 /// What the account that `TestApp::open_with_money` adds starts with.
 pub const OPENING_CENTAVOS: i64 = 100_000;
 
+/// A look as the frontend sends and receives it.
+pub fn look(mode: &str, theme: &str) -> Value {
+    json!({ "mode": mode, "theme": theme })
+}
+
 pub struct TestApp {
     webview: WebviewWindow<MockRuntime>,
+    look_choices: Cell<u64>,
     // Commands stop working once the app is dropped
     _app: App<MockRuntime>,
 }
@@ -39,7 +46,11 @@ impl TestApp {
         let webview = WebviewWindowBuilder::new(&app, "main", Default::default())
             .build()
             .unwrap();
-        Self { webview, _app: app }
+        Self {
+            webview,
+            look_choices: Cell::new(0),
+            _app: app,
+        }
     }
 
     /// Opens the app with one account, which `expense_input` and `insert_expenses` use.
@@ -81,12 +92,21 @@ impl TestApp {
         .map(|response| response.deserialize().unwrap())
     }
 
-    pub fn get_theme(&self) -> Result<Value, Value> {
-        self.call("get_theme", json!({}))
+    pub fn get_look(&self) -> Result<Value, Value> {
+        self.call("get_look", json!({}))
     }
 
-    pub fn set_theme(&self, theme: &str) -> Result<Value, Value> {
-        self.call("set_theme", json!({ "theme": theme }))
+    /// Chooses a look after all that were chosen before.
+    pub fn set_look(&self, mode: &str, theme: &str) -> Result<Value, Value> {
+        self.look_choices.set(self.look_choices.get() + 1);
+        self.set_numbered_look(mode, theme, self.look_choices.get())
+    }
+
+    pub fn set_numbered_look(&self, mode: &str, theme: &str, choice: u64) -> Result<Value, Value> {
+        self.call(
+            "set_look",
+            json!({ "look": look(mode, theme), "choice": choice }),
+        )
     }
 
     pub fn create_account(&self, name: &str, account_type: &str) -> Result<Value, Value> {

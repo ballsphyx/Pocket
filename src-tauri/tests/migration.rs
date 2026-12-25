@@ -11,7 +11,7 @@ use std::process::{Command, Stdio};
 use std::thread;
 use std::time::Duration;
 
-use common::{TestApp, expense_input};
+use common::{TestApp, expense_input, look};
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -214,8 +214,16 @@ const LOANS_SCHEMA: &str = "CREATE TABLE loans (
         WHERE entry_type IN ('borrowing', 'lending');
     PRAGMA user_version = 5;";
 
+/// What the version before the light mode added.
+const PREFERENCES_SCHEMA: &str = "
+    CREATE TABLE preferences (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        theme TEXT NOT NULL CHECK (theme IN ('standard', 'sakura'))
+    ) STRICT;
+    PRAGMA user_version = 6;";
+
 /// What `PRAGMA user_version` says after every step.
-const LATEST_VERSION: i64 = 6;
+const LATEST_VERSION: i64 = 7;
 
 const FOLDER_VARIABLE: &str = "POCKET_MIGRATION_TEST_FOLDER";
 const REPORT: &str = "about to move the entries";
@@ -966,7 +974,7 @@ fn a_database_from_before_sakura_mode_is_unchanged_and_has_the_standard_theme() 
 
         for _ in 0..2 {
             let app = TestApp::open(folder.path());
-            assert_eq!(app.get_theme(), Ok(json!("standard")));
+            assert_eq!(app.get_look(), Ok(look("dark", "standard")));
             let overview = app.get_overview(100);
 
             assert_eq!(read_version(folder.path()), LATEST_VERSION);
@@ -991,8 +999,8 @@ fn a_failure_to_allow_sakura_mode_changes_nothing_and_can_be_tried_again() {
     let app = TestApp::open(folder.path());
 
     for error in [
-        app.get_theme().unwrap_err(),
-        app.set_theme("sakura").unwrap_err(),
+        app.get_look().unwrap_err(),
+        app.set_look("dark", "sakura").unwrap_err(),
         get_overview_error(&app),
     ] {
         assert_eq!(error["kind"], "storage", "{error}");
@@ -1003,7 +1011,82 @@ fn a_failure_to_allow_sakura_mode_changes_nothing_and_can_be_tried_again() {
     connect(folder.path())
         .execute_batch("DROP TABLE preferences")
         .unwrap();
-    assert_eq!(app.set_theme("sakura"), Ok(json!(null)));
-    assert_eq!(app.get_theme(), Ok(json!("sakura")));
+    assert_eq!(app.set_look("dark", "sakura"), Ok(json!(null)));
+    assert_eq!(app.get_look(), Ok(look("dark", "sakura")));
+    assert_eq!(read_tables_with_loans(folder.path()), tables);
+}
+
+/// Creates a database as the version before the light mode left it.
+fn create_database_with_theme(folder: &Path, row_count: i64, theme: Option<&str>) {
+    create_database_with_loans(folder, row_count);
+    let connection = connect(folder);
+    connection.execute_batch(PREFERENCES_SCHEMA).unwrap();
+    if let Some(theme) = theme {
+        connection
+            .execute(
+                "INSERT INTO preferences (id, theme) VALUES (1, ?1)",
+                [theme],
+            )
+            .unwrap();
+    }
+}
+
+#[test]
+fn a_database_from_before_the_light_mode_is_dark_and_keeps_its_theme() {
+    for (row_count, theme) in [
+        (0, None),
+        (10_000, None),
+        (5, Some("standard")),
+        (10_000, Some("sakura")),
+    ] {
+        let folder = TempDir::new().unwrap();
+        create_database_with_theme(folder.path(), row_count, theme);
+        let tables = read_tables_with_loans(folder.path());
+
+        for _ in 0..2 {
+            let app = TestApp::open(folder.path());
+            assert_eq!(
+                app.get_look(),
+                Ok(look("dark", theme.unwrap_or("standard")))
+            );
+            assert_eq!(read_version(folder.path()), LATEST_VERSION);
+            assert!(
+                read_tables_with_loans(folder.path()) == tables,
+                "a row has changed"
+            );
+            assert_eq!(
+                read_rows(folder.path(), "preferences").len(),
+                usize::from(theme.is_some())
+            );
+        }
+    }
+}
+
+#[test]
+fn a_failure_to_allow_the_light_mode_changes_nothing_and_can_be_tried_again() {
+    let folder = TempDir::new().unwrap();
+    create_database_with_theme(folder.path(), 5, Some("sakura"));
+    connect(folder.path())
+        .execute_batch("ALTER TABLE preferences ADD COLUMN mode TEXT")
+        .unwrap();
+    let tables = read_tables_with_loans(folder.path());
+    let app = TestApp::open(folder.path());
+
+    for error in [
+        app.get_look().unwrap_err(),
+        app.set_look("light", "sakura").unwrap_err(),
+        get_overview_error(&app),
+    ] {
+        assert_eq!(error["kind"], "storage", "{error}");
+    }
+    assert_eq!(read_version(folder.path()), 6);
+    assert_eq!(read_tables_with_loans(folder.path()), tables);
+
+    connect(folder.path())
+        .execute_batch("ALTER TABLE preferences DROP COLUMN mode")
+        .unwrap();
+    assert_eq!(app.get_look(), Ok(look("dark", "sakura")));
+    assert_eq!(app.set_look("light", "sakura"), Ok(json!(null)));
+    assert_eq!(app.get_look(), Ok(look("light", "sakura")));
     assert_eq!(read_tables_with_loans(folder.path()), tables);
 }

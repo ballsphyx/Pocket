@@ -2,7 +2,7 @@ import { $, $$, browser, expect } from "@wdio/globals";
 import {
   LONGEST_NAME,
   LONGEST_UNUSED_NAME,
-  refuseSavingTheme,
+  refuseSavingLook,
   startWithExpenses,
   startWithLargestBalances,
   startWithLargestLoans,
@@ -29,6 +29,8 @@ import {
   isFocusFullyVisible,
   logEntry,
   logTransfer,
+  MODE_TOGGLE,
+  modeToggle,
   openAccounts,
   openBudgets,
   openEditAccount,
@@ -42,6 +44,7 @@ import {
   pointAt,
   pointAwayFrom,
   pressEscape,
+  SAKURA_TOGGLE,
   sakuraToggle,
   setWindowSize,
   waitUntilBarStops,
@@ -307,7 +310,7 @@ describe("The pages with entries, with every form of the navigation bar", () => 
         const controls = [
           'header button[aria-label="Navigation bar"]',
           'header button[aria-label^="Pocket"]',
-          ...(isStrip ? ["nav button", 'nav button[role="switch"]'] : []),
+          ...(isStrip ? ["nav button", MODE_TOGGLE, SAKURA_TOGGLE] : []),
         ];
         for (const control of controls) {
           await browser.execute(() => (document.activeElement as HTMLElement | null)?.blur());
@@ -320,11 +323,13 @@ describe("The pages with entries, with every form of the navigation bar", () => 
   }
 });
 
-describe("The navigation bar while the theme cannot be saved", () => {
+describe("The navigation bar while the look cannot be saved", () => {
   before(async () => {
     await startWithoutEntries();
     await setWindowSize(1000, 760);
-    refuseSavingTheme();
+    refuseSavingLook();
+    // Both choices, so that both icons of the strip are marked
+    await modeToggle().click();
     await sakuraToggle().click();
     await expect($('nav [role="alert"]')).toBeDisplayed();
   });
@@ -344,10 +349,12 @@ describe("The navigation bar while the theme cannot be saved", () => {
         if (width >= 768 && form === "collapsed") {
           // The bar's button still has focus, and so its own tooltip
           await browser.execute(() => (document.activeElement as HTMLElement | null)?.blur());
-          await pointAt('nav button[role="switch"]');
-          await expect($('[role="tooltip"]')).toHaveText(/could not be saved/);
-          expect(await findTooltipProblems()).toEqual([]);
-          await pointAwayFrom('nav button[role="switch"]');
+          for (const toggle of [MODE_TOGGLE, SAKURA_TOGGLE]) {
+            await pointAt(toggle);
+            await expect($('[role="tooltip"]')).toHaveText(/could not be saved/);
+            expect(await findTooltipProblems()).toEqual([]);
+            await pointAwayFrom(toggle);
+          }
         }
       });
     });

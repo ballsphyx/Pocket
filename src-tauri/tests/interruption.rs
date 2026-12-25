@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use common::{
     ACCOUNT_ID, TestApp, borrowed_input, budget_input, day_from_today, expense_input,
-    insert_account, insert_income, installment_input, lent_input, write_balance,
+    insert_account, insert_income, installment_input, lent_input, look, write_balance,
 };
 use rusqlite::Connection;
 use serde_json::{Value, json};
@@ -42,7 +42,7 @@ enum Changes {
     Payments,
     EditedLoan,
     DeletedLoans,
-    Themes,
+    Looks,
 }
 
 impl Changes {
@@ -57,7 +57,7 @@ impl Changes {
             Self::Payments => "payments",
             Self::EditedLoan => "editedLoan",
             Self::DeletedLoans => "deletedLoans",
-            Self::Themes => "themes",
+            Self::Looks => "looks",
         }
     }
 }
@@ -332,16 +332,17 @@ fn delete_loan(app: &TestApp, number: u64) {
     app.delete_loan(&json!(number + 1)).unwrap();
 }
 
-/// The first change turns Sakura Mode on, and every further one switches again.
-fn switch_theme(app: &TestApp, number: u64) {
-    app.set_theme(theme_after(number + 1)).unwrap();
+/// The first change turns on both the light mode and Sakura Mode, and every further one switches both again.
+fn switch_look(app: &TestApp, number: u64) {
+    let (mode, theme) = look_after(number + 1);
+    app.set_look(mode, theme).unwrap();
 }
 
-fn theme_after(finished_changes: u64) -> &'static str {
+fn look_after(finished_changes: u64) -> (&'static str, &'static str) {
     if finished_changes.is_multiple_of(2) {
-        "standard"
+        ("dark", "standard")
     } else {
-        "sakura"
+        ("light", "sakura")
     }
 }
 
@@ -358,7 +359,7 @@ fn make_changes_until_stopped() {
         "accounts" => change_account,
         "balances" => change_name_type_and_balance,
         "newBudgets" => add_budget,
-        "themes" => switch_theme,
+        "looks" => switch_look,
         "editedBudget" => {
             app.create_budget(budget_input_for(0)).unwrap();
             edit_budget
@@ -709,25 +710,26 @@ fn a_deleted_loan_is_gone_with_everything_or_fully_there_when_the_app_is_stopped
     }
 }
 
-/// 007 FR-014
+/// 007 FR-014 and 008 FR-018
 #[test]
-fn the_theme_is_the_last_one_that_was_saved_when_the_app_is_stopped() {
+fn the_look_is_the_last_one_that_was_saved_when_the_app_is_stopped() {
     for round in 0..ROUNDS {
         let folder = TempDir::new().unwrap();
-        let finished = make_changes_and_stop(folder.path(), running_time(round), Changes::Themes);
+        let finished = make_changes_and_stop(folder.path(), running_time(round), Changes::Looks);
 
         let app = TestApp::open(folder.path());
-        let theme = app.get_theme().unwrap();
+        let saved = app.get_look().unwrap();
 
         println!("stopped after {finished} switches");
         assert!(
             [finished, finished + 1]
-                .map(theme_after)
-                .contains(&theme.as_str().unwrap())
+                .map(look_after)
+                .map(|(mode, theme)| look(mode, theme))
+                .contains(&saved)
         );
 
         // The app must also still work
-        app.set_theme("sakura").unwrap();
-        assert_eq!(app.get_theme(), Ok(json!("sakura")));
+        app.set_look("light", "standard").unwrap();
+        assert_eq!(app.get_look(), Ok(look("light", "standard")));
     }
 }

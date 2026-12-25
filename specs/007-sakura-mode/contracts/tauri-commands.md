@@ -1,5 +1,7 @@
 # Command Contract: Sakura Mode
 
+> [008](../../008-light-mode/contracts/tauri-commands.md) replaced both commands by `get_look` and `set_look`.
+
 This adds to the command contracts of the earlier features. All existing commands stay the same.
 
 ```ts

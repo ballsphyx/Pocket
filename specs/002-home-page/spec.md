@@ -209,14 +209,16 @@ the page widens. Press it again and confirm that the full bar returns.
   as a full bar or an icon strip in wide windows (FR-018), and only when opened in narrow ones (FR-019).
 - **FR-010**: The navigation bar MUST contain exactly one page button, with an icon and the label
   "Income/Expense", which opens the page for logging, viewing, editing, and deleting entries. *(Extended by
-  [007 FR-001](../007-sakura-mode/spec.md): the toggle "Sakura Mode" is at the bottom of the bar.)*
+  [007 FR-001](../007-sakura-mode/spec.md): the toggle "Sakura Mode" is at the bottom of the bar, and by
+  [008 FR-001](../008-light-mode/spec.md): the one for the light mode is above it.)*
 - **FR-011**: The Pocket name MUST be visible at the top of every page, and choosing it MUST open the home
   page. It MUST get a soft highlight when it is pointed at or has keyboard focus, and a tooltip that
   says "Go to home page".
 - **FR-012**: When the Income/Expense page is open, its button MUST be solid white with a black icon and
   text, in the full bar and in the strip. The button that collapses the bar and the Pocket name MUST
   look quieter. Pages MUST NOT show their name as a visible heading. *(Changed by
-  [007 FR-006](../007-sakura-mode/spec.md): it is solid pink in the Sakura theme.)*
+  [007 FR-006](../007-sakura-mode/spec.md): it is solid pink in the Sakura theme, and by
+  [008 FR-008](../008-light-mode/spec.md): it is solid black with white text in the light mode.)*
 - **FR-013**: Everything users could do on the Income/Expense page before this feature MUST still be
   possible there, with the same layout, rules, and results.
 - **FR-014**: While the form or the delete question is open, users MUST NOT be able to change page.

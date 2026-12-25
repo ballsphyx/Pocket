@@ -1,5 +1,7 @@
 # UI Contract: Sakura Mode
 
+> [008](../../008-light-mode/contracts/ui.md) changed this: another toggle is above "Sakura Mode", the message is shorter and is for both, and the theme also has a light mode.
+
 This adds to the UI contract of [002](../../002-home-page/contracts/ui.md). The colors are in the [design rules](./design-rules.md).
 
 ## Layout

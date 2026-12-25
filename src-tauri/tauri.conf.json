@@ -12,13 +12,12 @@
   "app": {
     "windows": [
       {
+        "create": false,
         "title": "Pocket",
         "width": 1000,
         "height": 760,
         "minWidth": 360,
-        "minHeight": 480,
-        "backgroundColor": "#0a0a0a",
-        "theme": "Dark"
+        "minHeight": 480
       }
     ],
     "security": {

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { ToggleRow } from "./ToggleRow";
 
 interface ToggleSwitchProps {
   label: string;
@@ -16,42 +17,21 @@ interface ToggleSwitchProps {
 export function ToggleSwitch({
   label,
   icon,
-  isIconOnly = false,
+  isIconOnly,
   descriptionId,
   isOn,
   onChange,
 }: ToggleSwitchProps) {
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={isOn}
-      aria-describedby={descriptionId}
-      onClick={(event) => {
-        // On macOS, clicking a button does not focus it
-        event.currentTarget.focus();
-        onChange(!isOn);
-      }}
-      className={`flex min-h-10 cursor-pointer items-center rounded-control font-medium ${icon ? "w-full gap-3 px-2.5 hover:bg-control-hover" : "gap-2"}`}
-    >
-      {icon && (
-        <span aria-hidden="true" className="shrink-0">
-          {icon}
-        </span>
-      )}
-      {icon ? (
-        <span className={isIconOnly ? "sr-only" : "grow text-left whitespace-nowrap"}>{label}</span>
-      ) : (
-        label
-      )}
-      {!isIconOnly && (
-        <span
-          aria-hidden="true"
-          className={`flex h-6 w-11 shrink-0 items-center rounded-full border p-0.5 ${isOn ? "justify-end border-accent bg-accent" : "border-outline bg-field"}`}
-        >
-          <span className={`size-4.5 rounded-full ${isOn ? "bg-canvas" : "bg-outline"}`} />
-        </span>
-      )}
-    </button>
+    <ToggleRow
+      text={label}
+      icon={icon}
+      isIconOnly={isIconOnly}
+      descriptionIds={descriptionId}
+      isOn={isOn}
+      isSolid={isOn}
+      knobSide={isOn ? "right" : "left"}
+      onPress={() => onChange(!isOn)}
+    />
   );
 }

@@ -31,8 +31,8 @@ import type {
   Field,
   Loan,
   LoanEntry,
+  Look,
   Overview,
-  Theme,
 } from "./api/types";
 import { BudgetFormDialog } from "./budgets/BudgetFormDialog";
 import { BudgetPage } from "./budgets/BudgetPage";
@@ -54,7 +54,7 @@ import { PaymentFormDialog } from "./loans/PaymentFormDialog";
 import { NavigationBar } from "./navigation/NavigationBar";
 import { PAGE_NAMES, type Page } from "./navigation/pages";
 import { type NavigationBarForm, useNavigationBar } from "./navigation/use-navigation-bar";
-import { useTheme } from "./theme/use-theme";
+import { FIRST_LOOK, useLook } from "./theme/use-look";
 
 type OpenDialog =
   | { action: "addAccount" }
@@ -95,10 +95,10 @@ function isAboutOutdatedPage(error: CommandError): boolean {
 
 interface AppProps {
   /** The one to start with. */
-  startTheme?: Theme;
+  startLook?: Look;
 }
 
-export function App({ startTheme = "standard" }: AppProps) {
+export function App({ startLook = FIRST_LOOK }: AppProps) {
   const {
     categories,
     accounts,
@@ -120,7 +120,7 @@ export function App({ startTheme = "standard" }: AppProps) {
   const [openDialog, setOpenDialog] = useState<OpenDialog | null>(null);
   const [notification, setNotification] = useState<NotificationContent | null>(null);
 
-  const { theme, isUnsaved: isThemeUnsaved, switchTheme } = useTheme(startTheme);
+  const { look, unsavedParts, switchMode, switchTheme } = useLook(startLook);
   const navigationBar = useNavigationBar();
   const isBarOverPage = navigationBar.form === "overPage";
   const headingId = useId();
@@ -298,8 +298,9 @@ export function App({ startTheme = "standard" }: AppProps) {
           page={page}
           onToggle={navigationBar.toggle}
           onChoosePage={choosePage}
-          theme={theme}
-          isThemeUnsaved={isThemeUnsaved}
+          look={look}
+          unsavedParts={unsavedParts}
+          onSwitchMode={switchMode}
           onSwitchTheme={switchTheme}
         />
         {/* A new element for each page starts at the top. The home page may have no controls of its own,

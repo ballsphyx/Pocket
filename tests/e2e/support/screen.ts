@@ -31,9 +31,62 @@ export function pageButton(
   return $(`//nav//button[contains(normalize-space(.), "${page}")]`);
 }
 
+export const SAKURA_TOGGLE = 'nav button[role="switch"]';
+/** The only button in the bar with a description. Its name changes with the mode. */
+export const MODE_TOGGLE = "nav button[aria-describedby]:not([role])";
+
 /** The toggle at the bottom of the navigation bar. */
 export function sakuraToggle() {
-  return $('nav button[role="switch"]');
+  return $(SAKURA_TOGGLE);
+}
+
+/** The one above it. */
+export function modeToggle() {
+  return $(MODE_TOGGLE);
+}
+
+export interface Look {
+  mode: "dark" | "light";
+  theme: "standard" | "sakura";
+}
+
+export const LOOKS: Look[] = [
+  { mode: "dark", theme: "standard" },
+  { mode: "dark", theme: "sakura" },
+  { mode: "light", theme: "standard" },
+  { mode: "light", theme: "sakura" },
+];
+
+/** The look that the page is marked with. */
+export function readLook(): Promise<Look> {
+  return browser.execute(() => {
+    const { mode, theme } = document.documentElement.dataset;
+    return { mode, theme } as Look;
+  });
+}
+
+/** Chooses a look with the toggles, as a user would. */
+export async function chooseLook({ mode, theme }: Look) {
+  const look = await readLook();
+  if (look.mode !== mode) {
+    await modeToggle().click();
+  }
+  if (look.theme !== theme) {
+    await sakuraToggle().click();
+  }
+  await expectLook({ mode, theme });
+}
+
+/** Checks the page and both toggles, in any form of the bar. */
+export async function expectLook({ mode, theme }: Look) {
+  expect(await readLook()).toEqual({ mode, theme });
+  const names = await browser.execute(
+    (first: string, second: string) => [first, second].map((query) => document.querySelector(query)?.textContent),
+    MODE_TOGGLE,
+    SAKURA_TOGGLE,
+  );
+  expect(names).toEqual([mode === "dark" ? "Dark Mode" : "Light Mode", "Sakura Mode"]);
+  await expect(sakuraToggle()).toHaveAttribute("aria-checked", String(theme === "sakura"));
 }
 
 /** The theme that the page is marked with. */
@@ -41,11 +94,82 @@ export function readTheme() {
   return browser.execute(() => document.documentElement.dataset.theme);
 }
 
-/** Shows a theme without choosing it, also while the toggle is out of reach. */
-export function showTheme(theme: "standard" | "sakura") {
-  return browser.execute((name: string) => {
-    document.documentElement.dataset.theme = name;
-  }, theme);
+/** Shows a look without choosing it, also while the toggles are out of reach. */
+export function showLook(look: Look) {
+  return browser.execute((marks: Look) => {
+    Object.assign(document.documentElement.dataset, marks);
+  }, look);
+}
+
+/** Every color of every element on screen, in order, with what is drawn before and after it. */
+export function readColors(): Promise<string[]> {
+  return browser.execute(() => {
+    const names = [
+      "color",
+      "background-color",
+      "background-image",
+      "border-top-color",
+      "border-bottom-color",
+      "outline-color",
+      "text-decoration-color",
+      "box-shadow",
+      "fill",
+      "stroke",
+    ];
+    return [document.body, ...document.querySelectorAll("body *")].map((element) =>
+      ["", "::before", "::after", "::placeholder"]
+        .flatMap((part) => {
+          const style = getComputedStyle(element, part || null);
+          return names.map((name) => style.getPropertyValue(name));
+        })
+        .join(" "),
+    );
+  });
+}
+
+/** Colors that only one of the looks has: its text, controls, borders, glass, and red. */
+const ONLY_IN_LOOK = {
+  "dark standard":
+    /rgb\(250, 250, 250\)|rgb\(212, 212, 212\)|rgb\(188, 188, 188\)|rgb\(153, 153, 153\)|rgb\(28, 28, 28\)|rgb\(255, 160, 160\)|rgba\(255, 255, 255, 0?\.(03|04|07|1|14|28)\)/g,
+  "dark sakura":
+    /rgb\(255, 138, 200\)|rgb\(242, 111, 180\)|rgb\(255, 245, 250\)|rgb\(217, 179, 200\)|rgb\(192, 138, 168\)|rgb\(33, 22, 28\)|rgb\(255, 144, 112\)|rgba\(255, 150, 200, 0?\.\d+\)/g,
+  "light standard":
+    /rgb\(23, 23, 23\)|rgb\(64, 64, 64\)|rgb\(74, 74, 74\)|rgb\(115, 115, 115\)|rgb\(176, 25, 25\)|rgba\(0, 0, 0, 0?\.(04|05|07|1|12|14|18)\)/g,
+  "light sakura":
+    /rgb\(179, 18, 125\)|rgb\(146, 13, 102\)|rgb\(36, 16, 27\)|rgb\(100, 58, 80\)|rgb\(160, 79, 132\)|rgb\(255, 247, 251\)|rgb\(184, 29, 0\)|rgba\(200, 20, 120, 0?\.\d+\)|rgba\(90, 10, 50, 0?\.\d+\)/g,
+};
+
+/** Colors that both themes have, but only in one of the modes: the background, green, and what covers other things. */
+const ONLY_IN_MODE = {
+  dark: /rgb\(10, 10, 10\)|rgb\(74, 222, 128\)|rgba\(10, 10, 10, 0?\.\d+\)|rgba\(0, 0, 0, 0?\.[67]\)/g,
+  light: /rgb\(247, 247, 247\)|rgb\(22, 101, 52\)|rgba\(255, 255, 255, 0?\.(55|7|8|85|88)\)/g,
+};
+
+/** Fails when anything on screen has a color of another look, or nothing has one of this look. */
+export async function expectOnlyColorsOf({ mode, theme }: Look) {
+  const colors = (await readColors()).join(" ");
+  expect(await readLook()).toEqual({ mode, theme });
+  const name = `${mode} ${theme}` as const;
+  const others = LOOKS.map((look) => `${look.mode} ${look.theme}` as const).filter((other) => other !== name);
+  const wrong = [...others.map((other) => ONLY_IN_LOOK[other]), ONLY_IN_MODE[mode === "dark" ? "light" : "dark"]];
+  expect([...new Set(wrong.flatMap((pattern) => colors.match(pattern) ?? []))]).toEqual([]);
+  expect(new Set(colors.match(ONLY_IN_LOOK[name])).size).toBeGreaterThan(3);
+  expect(new Set(colors.match(ONLY_IN_MODE[mode])).size).toBeGreaterThan(0);
+}
+
+/** The color of the text that an element shows. */
+export async function readTextColor(element: ReturnType<typeof $>) {
+  const { value } = await element.getCSSProperty("color");
+  return value?.replace(/^rgba\((\d+),\s*(\d+),\s*(\d+),\s*1\)$/, "rgb($1, $2, $3)").replace(/,\s*/g, ", ");
+}
+
+/** What is wrong with the budgets on the budget page is red. */
+export function readBudgetReds() {
+  return browser.execute(() =>
+    [...document.querySelectorAll('section[aria-label="Budgets"] .text-danger')].map(
+      (element) => getComputedStyle(element).color,
+    ),
+  );
 }
 
 /** The Pocket name in the header. */

@@ -39,52 +39,6 @@ describe("SakuraToggle", () => {
     expect(toggle()).not.toHaveClass("bg-accent");
   });
 
-  describe("when the choice could not be saved", () => {
-    const MESSAGE = "This choice could not be saved. It lasts until you close Pocket.";
-    const unsaved = (isIconOnly: boolean) => (
-      <SakuraToggle theme="sakura" onSwitchTheme={() => {}} isUnsaved isIconOnly={isIconOnly} />
-    );
-
-    it("says so above the toggle, at once and as its description", () => {
-      const { rerender } = render(<SakuraToggle theme="sakura" onSwitchTheme={() => {}} />);
-      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-      expect(toggle()).not.toHaveAccessibleDescription();
-
-      rerender(unsaved(false));
-
-      const message = screen.getByRole("alert");
-      expect(message).toHaveTextContent(MESSAGE);
-      expect(message.closest(".sr-only")).toBeNull();
-      expect(message.compareDocumentPosition(toggle())).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-      expect(toggle()).toHaveAccessibleDescription(MESSAGE);
-      expect(toggle()).toHaveAccessibleName("Sakura Mode");
-    });
-
-    it("says so in the tooltip of the strip, with a mark on the blossom", async () => {
-      const { rerender } = render(<SakuraToggle theme="sakura" onSwitchTheme={() => {}} isIconOnly />);
-      expect(screen.queryByTestId("unsaved-mark")).not.toBeInTheDocument();
-
-      rerender(unsaved(true));
-
-      expect(screen.getByRole("alert")).toHaveTextContent(MESSAGE);
-      expect(screen.getByRole("alert").closest(".sr-only")).not.toBeNull();
-      expect(toggle()).toHaveAccessibleDescription(MESSAGE);
-      expect(screen.getByTestId("unsaved-mark").closest('[aria-hidden="true"]')).not.toBeNull();
-      await userEvent.hover(toggle());
-      expect(screen.getByRole("tooltip")).toHaveTextContent("Sakura Mode (could not be saved)");
-    });
-
-    it("does not announce it again when the bar changes its form", () => {
-      const { rerender } = render(unsaved(false));
-      const message = screen.getByRole("alert");
-
-      rerender(unsaved(true));
-
-      expect(screen.getByRole("alert")).toBe(message);
-      expect(screen.getByTestId("unsaved-mark")).toBeInTheDocument();
-    });
-  });
-
   it("shows only the blossom in the strip, with the same name and a tooltip", async () => {
     render(<SakuraToggle theme="standard" onSwitchTheme={() => {}} isIconOnly />);
     expect(toggle()).not.toBeChecked();

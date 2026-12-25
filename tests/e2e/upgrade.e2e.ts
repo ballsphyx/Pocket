@@ -2,6 +2,7 @@ import { $, expect } from "@wdio/globals";
 import {
   changeDatabase,
   restartWithDatabaseBeforeBudgets,
+  restartWithDatabaseBeforeLightMode,
   restartWithDatabaseBeforeLoans,
   restartWithDatabaseBeforeSakuraMode,
   startWithAccounts,
@@ -16,9 +17,11 @@ import {
   budgetsPanel,
   button,
   dayFromToday,
+  chooseLook,
   editAccount,
   entryRow,
   entryRows,
+  expectLook,
   logEntry,
   loansPanel,
   logTransfer,
@@ -27,8 +30,6 @@ import {
   openHome,
   openIncomeExpense,
   openLoans,
-  readTheme,
-  sakuraToggle,
   totalBalance,
 } from "./support/screen";
 
@@ -149,8 +150,8 @@ describe("Opening data from before loans existed", () => {
   });
 });
 
-describe("Opening data from before Sakura Mode existed", () => {
-  it("shows everything as it was, in the standard theme", async () => {
+describe("Opening data from before the look could be chosen", () => {
+  it("shows everything as it was, dark, and in the theme that was chosen if there was one", async () => {
     await startWithAccounts([
       { name: "Wallet", type: "cash", startCentavos: 100_000 },
       { name: "GCash", type: "eWallet" },
@@ -175,17 +176,20 @@ describe("Opening data from before Sakura Mode existed", () => {
     });
     const budgets = await budgetsPanel().getText();
     const before = await readEverything();
-    await sakuraToggle().click();
-    expect(await readTheme()).toBe("sakura");
+    await chooseLook({ mode: "light", theme: "sakura" });
 
-    await restartWithDatabaseBeforeSakuraMode();
+    for (const [restart, theme] of [
+      [restartWithDatabaseBeforeLightMode, "sakura"],
+      [restartWithDatabaseBeforeSakuraMode, "standard"],
+    ] as const) {
+      await restart();
 
-    expect(await readTheme()).toBe("standard");
-    await expect(sakuraToggle()).toHaveAttribute("aria-checked", "false");
-    expect(await readEverything()).toEqual(before);
-    await openBudgets();
-    expect(await budgetsPanel().getText()).toBe(budgets);
-    await openLoans();
-    expect(await loansPanel().getText()).toBe(loans);
+      await expectLook({ mode: "dark", theme });
+      expect(await readEverything()).toEqual(before);
+      await openBudgets();
+      expect(await budgetsPanel().getText()).toBe(budgets);
+      await openLoans();
+      expect(await loansPanel().getText()).toBe(loans);
+    }
   });
 });
